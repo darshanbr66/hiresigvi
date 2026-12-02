@@ -222,6 +222,24 @@ properties, all implemented in `app/services/email_verification_service.py`:
   records, notes or calendar events (`RESTRICT`) is refused with 409
   `user_has_history` and stays deactivated, so that history keeps its
   author. The deletion is recorded in Activities (`USER_DELETED`).
+- Administrative password management (no self-service "forgot password",
+  email or OTP recovery exists). Passwords are write-only: the new one is
+  hashed with Argon2id under the same 10-128 character policy used at
+  account creation, and no endpoint returns, logs or exposes a password or
+  hash. An Org Admin (`user.manage_admins`) resets team members of their own
+  organization only (`POST /api/v1/recruiter/users/{id}/password`) — never an
+  `ORG_ADMIN` account, including their own (403 `org_admin_password`), and
+  never another tenant's user or a Super Admin (404). The Super Admin resets
+  an organization's Org Admins
+  (`POST /api/v1/admin/organizations/{org}/admins/{id}/password`, 404 for any
+  account that isn't an `ORG_ADMIN` of that org) and changes their own
+  password with the current one (`POST /api/v1/admin/account/password`).
+  Every change revokes all of the account's refresh tokens, so no session
+  can be renewed; an access token already issued stays valid until its short
+  expiry (`ACCESS_TOKEN_EXPIRE_MINUTES`). Resets are recorded in the
+  organization's Activities (`USER_PASSWORD_RESET`); the Super Admin's own
+  change has no tenant Activities trail, so it is written to the structured
+  application log (account id only).
 - Assessments: correct options, accepted answers, grading notes,
   explanations, per-answer marks and grader comments exist only in recruiter
   schemas. Candidate assessment responses (`app/schemas/public_assessment.py`)

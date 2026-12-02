@@ -4,8 +4,14 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
-from app.core.security import hash_password
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnprocessableError,
+)
+from app.core.logging import get_logger
+from app.core.security import hash_password, verify_password
 from app.models.assessment import Assessment
 from app.models.calendar_event import CalendarEvent
 from app.models.campus_drive import CampusDrive
@@ -15,7 +21,9 @@ from app.models.rbac import Role, UserRole
 from app.models.team_hierarchy import Employee
 from app.models.user import User
 from app.schemas.user import UserUpdateRequest
-from app.services import activity_service
+from app.services import activity_service, auth_service
+
+logger = get_logger(__name__)
 
 _ORG_ADMIN_ROLE = "ORG_ADMIN"
 
@@ -395,3 +403,132 @@ async def delete_team_member(db: AsyncSession, *, actor: User, target: User) -> 
             "This account is still referenced by recruitment records and can't be deleted.",
             code="user_has_history",
         ) from exc
+
+
+# --- Administrative password management ------------------------------------
+#
+# Passwords are write-only: hashed with Argon2id (`hash_password`), never
+# returned, logged or readable. Every change ends all of the account's
+# sessions (`auth_service.revoke_all_refresh_tokens`), and administrative
+# resets are written to Activities (the password itself never is).
+
+
+async def _apply_new_password(db: AsyncSession, user: User, new_password: str) -> None:
+    user.hashed_password = hash_password(new_password)
+    await db.flush()
+    await auth_service.revoke_all_refresh_tokens(db, user.id)
+
+
+async def reset_team_member_password(
+    db: AsyncSession, *, actor: User, target: User, new_password: str
+) -> None:
+    """An Org Admin sets a new password for a team member of their own
+    organization (recruiter/HR, hiring manager, interviewer). The route
+    requires `user.manage_admins` (ORG_ADMIN only).
+
+    Never an Org Admin account — including the caller's own — since an Org
+    Admin's password is managed by the platform Super Admin; never a
+    Super Admin (no organization); never another tenant (404, as RLS
+    already hides it)."""
+    if target.organization_id is None or target.organization_id != actor.organization_id:
+        raise NotFoundError("User not found.")
+    if _ORG_ADMIN_ROLE in await get_user_role_names(db, target.id):
+        raise ForbiddenError(
+            "An Org Admin's password can only be reset by the platform administrator.",
+            code="org_admin_password",
+        )
+
+    await _apply_new_password(db, target, new_password)
+    await activity_service.record_activity(
+        db,
+        organization_id=target.organization_id,
+        actor=actor,
+        action="USER_PASSWORD_RESET",
+        entity_type="user",
+        entity_id=target.id,
+        entity_label=f"{target.full_name} ({target.email})",
+        description=(
+            f"{actor.full_name} reset the password of team member {target.full_name}; "
+            "their existing sessions were signed out."
+        ),
+    )
+
+
+async def list_organization_admins(db: AsyncSession, organization_id: uuid.UUID) -> list[User]:
+    """Every ORG_ADMIN account of one organization — Super Admin path only
+    (the caller, `get_current_super_admin`, has enabled RLS bypass)."""
+    result = await db.execute(
+        select(User)
+        .join(UserRole, UserRole.user_id == User.id)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(User.organization_id == organization_id, Role.name == _ORG_ADMIN_ROLE)
+        .order_by(User.created_at)
+    )
+    return list(result.scalars().unique().all())
+
+
+async def reset_organization_admin_password(
+    db: AsyncSession,
+    *,
+    actor: User,
+    organization_id: uuid.UUID,
+    user_id: uuid.UUID,
+    new_password: str,
+) -> User:
+    """The platform Super Admin sets a new password for one Org Admin of
+    `organization_id`. Super Admin path only (RLS bypass active). Any
+    account that isn't an Org Admin of that organization is a 404, so this
+    can't be used on a Super Admin or on ordinary team members."""
+    target = await db.get(User, user_id)
+    if (
+        target is None
+        or target.organization_id != organization_id
+        or _ORG_ADMIN_ROLE not in await get_user_role_names(db, target.id)
+    ):
+        raise NotFoundError("Organization admin not found.")
+
+    await _apply_new_password(db, target, new_password)
+    await activity_service.record_activity(
+        db,
+        organization_id=organization_id,
+        actor=actor,
+        action="USER_PASSWORD_RESET",
+        entity_type="user",
+        entity_id=target.id,
+        entity_label=f"{target.full_name} ({target.email})",
+        description=(
+            f"The platform administrator reset the password of Org Admin {target.full_name}; "
+            "their existing sessions were signed out."
+        ),
+    )
+    return target
+
+
+async def change_own_password(
+    db: AsyncSession, *, user: User, current_password: str, new_password: str
+) -> None:
+    """A signed-in account changes its own password (used by the Super
+    Admin). The current password must be correct, and the new one must
+    differ from it. All of the account's sessions end, including the one
+    making this request, so it signs in again with the new password.
+
+    Audit: a Super Admin belongs to no organization, so there is no tenant
+    Activities trail to write to — the change is written to the structured
+    application log instead (account id only, never a password)."""
+    if not verify_password(current_password, user.hashed_password):
+        # 422, not 401: the caller *is* authenticated — this is a form error,
+        # and a 401 would read as "session expired" to the client.
+        raise UnprocessableError(
+            "Your current password is incorrect.", code="invalid_current_password"
+        )
+    if verify_password(new_password, user.hashed_password):
+        raise UnprocessableError(
+            "The new password must be different from your current password.",
+            code="password_unchanged",
+        )
+
+    await _apply_new_password(db, user, new_password)
+    logger.info(
+        "account password changed by its owner; all sessions revoked",
+        extra={"extra_fields": {"user_id": str(user.id)}},
+    )

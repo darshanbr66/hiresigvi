@@ -328,6 +328,44 @@ a {
   color: var(--color-text-muted);
 }
 
+/* PasswordInput: the show/hide toggle sits inside the input's right edge;
+   the input keeps every `.field input` style and only reserves room for it. */
+.password-input {
+  position: relative;
+  display: block;
+}
+
+.field .password-input input:not([type="checkbox"]):not([type="radio"]) {
+  padding-right: 2.6rem;
+}
+
+.password-input-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.password-input-toggle:hover:not(:disabled) {
+  color: var(--color-text);
+}
+
+.password-input-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .btn {
   border: none;
   border-radius: var(--radius-md);

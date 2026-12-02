@@ -1,0 +1,109 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../lib/apiClient";
+import { ToastProvider } from "../../../shared/components/ToastContext";
+import type { OrganizationResponse, UserResponse } from "../../../types/auth";
+import * as authApi from "../../auth/api";
+import { OrganizationsPage } from "./OrganizationsPage";
+
+vi.mock("../../auth/AuthContext", () => ({
+  useAuth: () => ({ accessToken: "sa-token", user: { id: "sa", roles: ["SUPER_ADMIN"] } }),
+}));
+
+const NOW = new Date().toISOString();
+
+const org: OrganizationResponse = {
+  id: "org-1",
+  name: "Acme Corp",
+  slug: "acme",
+  status: "ACTIVE",
+  careers_contact_email: null,
+  created_at: NOW,
+};
+
+const admin: UserResponse = {
+  id: "oa-1",
+  organization_id: "org-1",
+  email: "admin@acme.dev",
+  full_name: "Ada Admin",
+  is_active: true,
+  created_at: NOW,
+  roles: ["ORG_ADMIN"],
+};
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <OrganizationsPage />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+async function openAdmins() {
+  fireEvent.click(await screen.findByRole("button", { name: "Manage org admins of Acme Corp" }));
+  return within(await screen.findByRole("dialog"));
+}
+
+async function submitReset(admins: ReturnType<typeof within>) {
+  fireEvent.click(await admins.findByRole("button", { name: "Reset password for Ada Admin" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Reset password" }));
+  fireEvent.change(dialog.getByLabelText(/^New password/), { target: { value: "BrandNewPass42" } });
+  fireEvent.change(dialog.getByLabelText("Confirm new password"), {
+    target: { value: "BrandNewPass42" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Reset password" }));
+  return dialog;
+}
+
+describe("OrganizationsPage: Org Admin password reset", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(authApi, "listOrganizations").mockResolvedValue([org]);
+  });
+
+  it("lists the organization's admins, each with a reset action", async () => {
+    const list = vi.spyOn(authApi, "listOrganizationAdmins").mockResolvedValue([admin]);
+    renderPage();
+
+    const dialog = await openAdmins();
+
+    expect(await dialog.findByText("Ada Admin")).toBeInTheDocument();
+    expect(dialog.getByText("admin@acme.dev")).toBeInTheDocument();
+    expect(list).toHaveBeenCalledWith("org-1", "sa-token");
+    expect(dialog.getByRole("button", { name: "Reset password for Ada Admin" })).toBeInTheDocument();
+  });
+
+  it("resets an admin's password, sending only the new password", async () => {
+    vi.spyOn(authApi, "listOrganizationAdmins").mockResolvedValue([admin]);
+    const reset = vi.spyOn(authApi, "resetOrganizationAdminPassword").mockResolvedValue(undefined);
+    renderPage();
+
+    await submitReset(await openAdmins());
+
+    await waitFor(() =>
+      expect(reset).toHaveBeenCalledWith(
+        "org-1",
+        "oa-1",
+        { new_password: "BrandNewPass42" },
+        "sa-token",
+      ),
+    );
+    expect(await screen.findByText("Ada Admin's password was reset.")).toBeInTheDocument();
+  });
+
+  it("shows the server's error and keeps the dialog open", async () => {
+    vi.spyOn(authApi, "listOrganizationAdmins").mockResolvedValue([admin]);
+    vi.spyOn(authApi, "resetOrganizationAdminPassword").mockRejectedValue(
+      new ApiError("Organization admin not found.", 404, "not_found"),
+    );
+    renderPage();
+
+    const dialog = await submitReset(await openAdmins());
+
+    expect(await dialog.findByText("Organization admin not found.")).toBeInTheDocument();
+  });
+});

@@ -29,6 +29,7 @@ const ProgramApplyPage = page(() => import("../features/careers/ProgramApplyPage
 const CareersPage = page(() => import("../features/careers/CareersPage"), "CareersPage");
 const JobDetailPage = page(() => import("../features/careers/JobDetailPage"), "JobDetailPage");
 const OrganizationsPage = page(() => import("../features/admin/organizations/OrganizationsPage"), "OrganizationsPage");
+const AdminAccountPage = page(() => import("../features/admin/account/AccountPage"), "AccountPage");
 const ActivitiesPage = page(() => import("../features/recruiter/activities/ActivitiesPage"), "ActivitiesPage");
 const AiWorkspacePage = page(() => import("../features/recruiter/ai/AiWorkspacePage"), "AiWorkspacePage");
 const ApplicationDetailPage = page(() => import("../features/recruiter/applications/ApplicationDetailPage"), "ApplicationDetailPage");
@@ -155,6 +156,7 @@ export function AppRoutes() {
           }
         >
           <Route index element={<OrganizationsPage />} />
+          <Route path="account" element={<AdminAccountPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

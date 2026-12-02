@@ -7,7 +7,7 @@ it exists (docs/security.md § 3).
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_super_admin
@@ -18,7 +18,8 @@ from app.schemas.organization import (
     OrganizationResponse,
     OrganizationSettingsUpdateRequest,
 )
-from app.services import organization_service
+from app.schemas.user import PasswordResetRequest, UserResponse
+from app.services import organization_service, user_service
 
 router = APIRouter(prefix="/organizations", tags=["admin-organizations"])
 
@@ -62,3 +63,47 @@ async def update_organization_settings(
         db, organization_id=organization_id, payload=payload
     )
     return OrganizationResponse.model_validate(organization)
+
+
+@router.get("/{organization_id}/admins", response_model=list[UserResponse])
+async def list_organization_admins(
+    organization_id: uuid.UUID,
+    _: User = Depends(get_current_super_admin),
+    db: AsyncSession = Depends(get_db),
+) -> list[UserResponse]:
+    """The organization's Org Admin accounts (never any password data) —
+    so the Super Admin can pick one to reset."""
+    admins = await user_service.list_organization_admins(db, organization_id)
+    return [
+        UserResponse(
+            id=admin.id,
+            organization_id=admin.organization_id,
+            email=admin.email,
+            full_name=admin.full_name,
+            is_active=admin.is_active,
+            created_at=admin.created_at,
+            roles=await user_service.get_user_role_names(db, admin.id),
+        )
+        for admin in admins
+    ]
+
+
+@router.post("/{organization_id}/admins/{user_id}/password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_organization_admin_password(
+    organization_id: uuid.UUID,
+    user_id: uuid.UUID,
+    payload: PasswordResetRequest,
+    current_user: User = Depends(get_current_super_admin),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Set a new password for one of the organization's Org Admins. Ends
+    that admin's existing sessions and is recorded in the organization's
+    Activities; the password is never returned."""
+    await user_service.reset_organization_admin_password(
+        db,
+        actor=current_user,
+        organization_id=organization_id,
+        user_id=user_id,
+        new_password=payload.new_password,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

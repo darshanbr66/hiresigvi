@@ -2,9 +2,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { Alert } from "../../../shared/components/Alert";
+import { Modal } from "../../../shared/components/Modal";
+import { useToast } from "../../../shared/components/ToastContext";
 import { useAuth } from "../../auth/AuthContext";
-import type { OrganizationResponse } from "../../../types/auth";
-import { createOrganization, listOrganizations, updateOrganizationSettings } from "../../auth/api";
+import type { OrganizationResponse, UserResponse } from "../../../types/auth";
+import {
+  createOrganization,
+  listOrganizationAdmins,
+  listOrganizations,
+  resetOrganizationAdminPassword,
+  updateOrganizationSettings,
+} from "../../auth/api";
+import { PasswordResetModal } from "../../auth/PasswordResetModal";
 
 const ORGANIZATIONS_QUERY_KEY = ["admin", "organizations"];
 
@@ -79,6 +88,98 @@ function CareersContactCell({ org }: { org: OrganizationResponse }) {
   );
 }
 
+/** The organization's Org Admin accounts, each with a password reset. No
+ * password is ever fetched or shown — the reset is write-only. */
+function OrgAdminsDialog({ org, onClose }: { org: OrganizationResponse; onClose: () => void }) {
+  const { accessToken } = useAuth();
+  const { showToast } = useToast();
+  const [pendingReset, setPendingReset] = useState<UserResponse | null>(null);
+
+  const adminsQuery = useQuery({
+    queryKey: ["admin", "organizations", org.id, "admins"],
+    queryFn: () => listOrganizationAdmins(org.id, accessToken as string),
+    enabled: accessToken !== null,
+  });
+
+  if (pendingReset) {
+    return (
+      <PasswordResetModal
+        accountName={pendingReset.full_name}
+        accountEmail={pendingReset.email}
+        onClose={() => setPendingReset(null)}
+        onSubmit={async (newPassword) => {
+          await resetOrganizationAdminPassword(
+            org.id,
+            pendingReset.id,
+            { new_password: newPassword },
+            accessToken as string,
+          );
+          showToast(`${pendingReset.full_name}'s password was reset.`, "success");
+          setPendingReset(null);
+        }}
+      />
+    );
+  }
+
+  return (
+    <Modal title={`Org admins — ${org.name}`} onClose={onClose} wide>
+      {adminsQuery.isPending && <p role="status">Loading admins…</p>}
+      {adminsQuery.isError && (
+        <Alert>
+          {adminsQuery.error instanceof ApiError
+            ? adminsQuery.error.message
+            : "Could not load this organization's admins."}
+        </Alert>
+      )}
+      {adminsQuery.isSuccess &&
+        (adminsQuery.data.length === 0 ? (
+          <p className="muted">This organization has no Org Admin accounts.</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {adminsQuery.data.map((admin) => (
+                  <tr key={admin.id}>
+                    <td>{admin.full_name}</td>
+                    <td>{admin.email}</td>
+                    <td>
+                      <span className={`badge ${admin.is_active ? "badge-active" : "badge-inactive"}`}>
+                        {admin.is_active ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setPendingReset(admin)}
+                        aria-label={`Reset password for ${admin.full_name}`}
+                      >
+                        Reset password
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      <div className="btn-group" style={{ marginTop: "1rem" }}>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 /**
  * Platform-admin console: bootstraps a brand-new tenant (Organization +
  * its first ORG_ADMIN user) in one call — see
@@ -104,6 +205,7 @@ export function OrganizationsPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [justCreatedSlug, setJustCreatedSlug] = useState<string | null>(null);
+  const [adminsOrg, setAdminsOrg] = useState<OrganizationResponse | null>(null);
 
   const createOrgMutation = useMutation({
     mutationFn: () =>
@@ -171,6 +273,7 @@ export function OrganizationsPage() {
                     <th>Status</th>
                     <th>Careers contact</th>
                     <th>Created</th>
+                    <th>Org admins</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -187,6 +290,16 @@ export function OrganizationsPage() {
                         <CareersContactCell org={org} />
                       </td>
                       <td>{new Date(org.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => setAdminsOrg(org)}
+                          aria-label={`Manage org admins of ${org.name}`}
+                        >
+                          Manage
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -195,6 +308,8 @@ export function OrganizationsPage() {
           )}
         </section>
       )}
+
+      {adminsOrg && <OrgAdminsDialog org={adminsOrg} onClose={() => setAdminsOrg(null)} />}
 
       <section className="card">
         <h2>Register a new organization</h2>

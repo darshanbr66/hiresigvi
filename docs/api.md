@@ -238,6 +238,12 @@ DELETE        /api/v1/recruiter/users/{user_id}               (user.manage_admin
                                                                 employee records/notes/calendar events (data.authored
                                                                 has the counts), 403 cannot_delete_self / last_org_admin,
                                                                 404 for another tenant's or an unknown user)
+POST          /api/v1/recruiter/users/{user_id}/password      (user.manage_admins, ORG_ADMIN; {new_password}, 10-128 chars;
+                                                                204, never returns a password. Team members only: 403
+                                                                org_admin_password for any Org Admin account incl. one's
+                                                                own, 404 for another tenant's user or a Super Admin. Revokes
+                                                                every refresh token of the account; USER_PASSWORD_RESET
+                                                                activity)
 GET           /api/v1/recruiter/auth/me                       (includes organization_name)
 GET           /api/v1/recruiter/activities                    (activity.read, ORG_ADMIN)
 GET           /api/v1/recruiter/activities/count              (activity.read, ORG_ADMIN; the org's total)
@@ -321,7 +327,19 @@ action via a dependency (e.g. `require_permission("application.status.change")`)
 ```
 GET/POST /api/v1/admin/organizations
 PATCH    /api/v1/admin/organizations/{org_id}      (SUPER_ADMIN; {careers_contact_email} — null or "" un-publishes it)
+GET      /api/v1/admin/organizations/{org_id}/admins                    (SUPER_ADMIN; the org's ORG_ADMIN accounts, no password data)
+POST     /api/v1/admin/organizations/{org_id}/admins/{user_id}/password (SUPER_ADMIN; {new_password}, 10-128 chars; 204.
+                                                                         404 unless user_id is an ORG_ADMIN of org_id.
+                                                                         Revokes the admin's refresh tokens;
+                                                                         USER_PASSWORD_RESET activity in that org)
+POST     /api/v1/admin/account/password            (SUPER_ADMIN; own password: {current_password, new_password}; 204.
+                                                    422 invalid_current_password / password_unchanged. Revokes every
+                                                    refresh token of the account, so it signs in again)
 ```
+
+The Org Admin's initial password is the existing `admin_password` field of
+`POST /api/v1/admin/organizations`; team members' initial passwords are the
+existing `password` field of `POST /api/v1/recruiter/users`.
 
 ## 3. Conventions
 

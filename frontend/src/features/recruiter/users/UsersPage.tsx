@@ -10,7 +10,8 @@ import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
 import { useAuth } from "../../auth/AuthContext";
-import { createUser, deleteUser, listUsers, updateUser } from "../../auth/api";
+import { createUser, deleteUser, listUsers, resetUserPassword, updateUser } from "../../auth/api";
+import { PasswordResetModal } from "../../auth/PasswordResetModal";
 import { DepartmentsHierarchy } from "../team/DepartmentsHierarchy";
 
 const USERS_QUERY_KEY = ["recruiter", "users"];
@@ -44,6 +45,7 @@ export function UsersPage() {
   const [pendingDelete, setPendingDelete] = useState<UserResponse | null>(null);
   const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [pendingPasswordReset, setPendingPasswordReset] = useState<UserResponse | null>(null);
 
   const createUserMutation = useMutation({
     mutationFn: () => createUser({ email, password, full_name: fullName, role }, token),
@@ -262,6 +264,21 @@ export function UsersPage() {
                     const currentRole = (teamUser.roles[0] as AssignableRole | undefined) ?? "RECRUITER";
                     const canManageRow =
                       canManageUsers && !isSelf && (isOrgAdmin || !teamUser.roles.includes("ORG_ADMIN"));
+                    // Org Admins reset non-admin team members' passwords; an Org
+                    // Admin's password is managed by the platform administrator.
+                    // The backend enforces both.
+                    const canResetPassword =
+                      canManageRow && isOrgAdmin && !teamUser.roles.includes("ORG_ADMIN");
+                    const resetPasswordButton = canResetPassword ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setPendingPasswordReset(teamUser)}
+                        aria-label={`Reset password for ${teamUser.full_name}`}
+                      >
+                        Reset password
+                      </button>
+                    ) : null;
                     return (
                       <tr key={teamUser.id}>
                         <td>{index + 1}</td>
@@ -307,13 +324,16 @@ export function UsersPage() {
                                 —
                               </span>
                             ) : teamUser.is_active ? (
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                onClick={() => openDeactivateModal(teamUser)}
-                              >
-                                Deactivate
-                              </button>
+                              <div className="btn-group">
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => openDeactivateModal(teamUser)}
+                                >
+                                  Deactivate
+                                </button>
+                                {resetPasswordButton}
+                              </div>
                             ) : (
                               <div className="btn-group">
                                 <button
@@ -333,6 +353,7 @@ export function UsersPage() {
                                     Delete
                                   </button>
                                 )}
+                                {resetPasswordButton}
                               </div>
                             )}
                           </td>
@@ -517,6 +538,19 @@ export function UsersPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {pendingPasswordReset && (
+        <PasswordResetModal
+          accountName={pendingPasswordReset.full_name}
+          accountEmail={pendingPasswordReset.email}
+          onClose={() => setPendingPasswordReset(null)}
+          onSubmit={async (newPassword) => {
+            await resetUserPassword(pendingPasswordReset.id, { new_password: newPassword }, token);
+            showToast(`${pendingPasswordReset.full_name}'s password was reset.`, "success");
+            setPendingPasswordReset(null);
+          }}
+        />
       )}
 
       {pendingReactivate && (

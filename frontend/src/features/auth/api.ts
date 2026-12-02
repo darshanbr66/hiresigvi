@@ -2,6 +2,8 @@ import { apiClient } from "../../lib/apiClient";
 import type {
   OrganizationCreateRequest,
   OrganizationResponse,
+  OwnPasswordChangeRequest,
+  PasswordResetRequest,
   TokenResponse,
   UserCreateRequest,
   UserResponse,
@@ -50,6 +52,20 @@ export function deleteUser(userId: string, accessToken: string) {
   return apiClient.delete(`/api/v1/recruiter/users/${userId}`, accessToken);
 }
 
+/** Org Admins only: sets a new password for a team member of the caller's
+ * organization (never an Org Admin). Ends that member's sessions. */
+export function resetUserPassword(
+  userId: string,
+  payload: PasswordResetRequest,
+  accessToken: string,
+) {
+  return apiClient.post<void>(
+    `/api/v1/recruiter/users/${userId}/password`,
+    payload,
+    accessToken,
+  );
+}
+
 export function listOrganizations(accessToken: string) {
   return apiClient.get<OrganizationResponse[]>("/api/v1/admin/organizations", accessToken);
 }
@@ -69,4 +85,32 @@ export function updateOrganizationSettings(
     payload,
     accessToken,
   );
+}
+
+/** SUPER_ADMIN: the organization's Org Admin accounts. */
+export function listOrganizationAdmins(organizationId: string, accessToken: string) {
+  return apiClient.get<UserResponse[]>(
+    `/api/v1/admin/organizations/${organizationId}/admins`,
+    accessToken,
+  );
+}
+
+/** SUPER_ADMIN: sets a new password for one of the organization's Org Admins. */
+export function resetOrganizationAdminPassword(
+  organizationId: string,
+  userId: string,
+  payload: PasswordResetRequest,
+  accessToken: string,
+) {
+  return apiClient.post<void>(
+    `/api/v1/admin/organizations/${organizationId}/admins/${userId}/password`,
+    payload,
+    accessToken,
+  );
+}
+
+/** SUPER_ADMIN: changes the signed-in Super Admin's own password. Every
+ * session of the account ends, so the caller signs in again afterwards. */
+export function changeOwnAdminPassword(payload: OwnPasswordChangeRequest, accessToken: string) {
+  return apiClient.post<void>("/api/v1/admin/account/password", payload, accessToken);
 }

@@ -43,6 +43,21 @@ export interface UserUpdateRequest {
   reason?: string | null;
 }
 
+/** Write-only: an administrator sets another account's password. The
+ * backend hashes it (Argon2id) and never returns or exposes it. */
+export interface PasswordResetRequest {
+  new_password: string;
+}
+
+export interface OwnPasswordChangeRequest {
+  current_password: string;
+  new_password: string;
+}
+
+/** Mirrors the backend's staff password policy (10-128 characters). */
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 128;
+
 export interface OrganizationResponse {
   id: string;
   name: string;

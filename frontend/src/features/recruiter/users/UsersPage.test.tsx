@@ -290,3 +290,108 @@ describe("UsersPage: deleting a deactivated account", () => {
     expect(await dialog.findByText("Unable to reach the server.")).toBeInTheDocument();
   });
 });
+
+describe("UsersPage: resetting a team member's password", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mockUser = { id: "u-admin", roles: ["ORG_ADMIN"], organization_name: "Acme Corp" };
+    vi.spyOn(teamApi, "listDepartments").mockResolvedValue([]);
+    vi.spyOn(teamApi, "listEmployees").mockResolvedValue([]);
+  });
+
+  const roster = () => [
+    ...team,
+    makeUser("u-admin2", "Otto Admin", "ORG_ADMIN"),
+    makeUser("u-old", "Olga Old", "HIRING_MANAGER", false),
+  ];
+
+  it("is offered to an Org Admin for non-admin members only, never for admins or self", async () => {
+    vi.spyOn(authApi, "listUsers").mockResolvedValue(roster());
+    renderPage();
+    const table = await openAccounts();
+
+    for (const name of ["Harini HR", "Ivan Interviewer", "Olga Old"]) {
+      expect(
+        rowFor(table, name).getByRole("button", { name: `Reset password for ${name}` }),
+      ).toBeInTheDocument();
+    }
+    for (const name of ["Otto Admin", "Ada Admin"]) {
+      expect(
+        rowFor(table, name).queryByRole("button", { name: /^Reset password/ }),
+      ).not.toBeInTheDocument();
+    }
+  });
+
+  it("is not offered to HR", async () => {
+    mockUser = { id: "u-hr", roles: ["RECRUITER"], organization_name: "Acme Corp" };
+    vi.spyOn(authApi, "listUsers").mockResolvedValue(roster());
+    renderPage();
+    await openAccounts();
+
+    expect(screen.queryByRole("button", { name: /^Reset password/ })).not.toBeInTheDocument();
+  });
+
+  async function openResetDialog() {
+    const table = await openAccounts();
+    fireEvent.click(
+      rowFor(table, "Ivan Interviewer").getByRole("button", {
+        name: "Reset password for Ivan Interviewer",
+      }),
+    );
+    return within(await screen.findByRole("dialog"));
+  }
+
+  function fillPasswords(dialog: ReturnType<typeof within>, next: string, confirm: string) {
+    fireEvent.change(dialog.getByLabelText(/^New password/), { target: { value: next } });
+    fireEvent.change(dialog.getByLabelText("Confirm new password"), { target: { value: confirm } });
+  }
+
+  it("validates length and confirmation before calling the server", async () => {
+    vi.spyOn(authApi, "listUsers").mockResolvedValue(roster());
+    const reset = vi.spyOn(authApi, "resetUserPassword").mockResolvedValue(undefined);
+    renderPage();
+    const dialog = await openResetDialog();
+
+    fillPasswords(dialog, "short", "short");
+    fireEvent.click(dialog.getByRole("button", { name: "Reset password" }));
+    expect(await dialog.findByText(/at least 10 characters\./)).toBeInTheDocument();
+
+    fillPasswords(dialog, "LongEnough123", "Different1234");
+    fireEvent.click(dialog.getByRole("button", { name: "Reset password" }));
+    expect(await dialog.findByText("The two passwords don't match.")).toBeInTheDocument();
+    expect(reset).not.toHaveBeenCalled();
+  });
+
+  it("sends only the new password and closes on success", async () => {
+    vi.spyOn(authApi, "listUsers").mockResolvedValue(roster());
+    const reset = vi.spyOn(authApi, "resetUserPassword").mockResolvedValue(undefined);
+    renderPage();
+    const dialog = await openResetDialog();
+
+    fillPasswords(dialog, "BrandNewPass42", "BrandNewPass42");
+    fireEvent.click(dialog.getByRole("button", { name: "Reset password" }));
+
+    await waitFor(() =>
+      expect(reset).toHaveBeenCalledWith("u-int", { new_password: "BrandNewPass42" }, "test-token"),
+    );
+    expect(await screen.findByText("Ivan Interviewer's password was reset.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows the server's refusal and keeps the dialog open", async () => {
+    vi.spyOn(authApi, "listUsers").mockResolvedValue(roster());
+    vi.spyOn(authApi, "resetUserPassword").mockRejectedValue(
+      new ApiError("You do not have permission to perform this action.", 403, "forbidden"),
+    );
+    renderPage();
+    const dialog = await openResetDialog();
+
+    fillPasswords(dialog, "BrandNewPass42", "BrandNewPass42");
+    fireEvent.click(dialog.getByRole("button", { name: "Reset password" }));
+
+    expect(
+      await dialog.findByText("You do not have permission to perform this action."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});

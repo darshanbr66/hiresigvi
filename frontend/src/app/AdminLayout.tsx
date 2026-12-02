@@ -3,7 +3,12 @@ import { useAuth } from "../features/auth/AuthContext";
 import { AppShell, type NavSection } from "./AppShell";
 
 const SECTIONS: NavSection[] = [
-  { items: [{ to: "/admin", label: "Organizations", icon: "graph", end: true }] },
+  {
+    items: [
+      { to: "/admin", label: "Organizations", icon: "graph", end: true },
+      { to: "/admin/account", label: "My account", icon: "lock" },
+    ],
+  },
 ];
 
 /**

@@ -13,7 +13,12 @@ from app.api.deps import granted_permission_codes, require_permission
 from app.core.exceptions import NotFoundError
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.user import UserCreateRequest, UserResponse, UserUpdateRequest
+from app.schemas.user import (
+    PasswordResetRequest,
+    UserCreateRequest,
+    UserResponse,
+    UserUpdateRequest,
+)
 from app.services import user_service
 
 router = APIRouter(prefix="/users", tags=["recruiter-users"])
@@ -106,6 +111,26 @@ async def update_user(
         can_manage_admins=await _can_manage_admins(db, current_user),
     )
     return await _to_response(db, updated)
+
+
+@router.post("/{user_id}/password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_user_password(
+    user_id: uuid.UUID,
+    payload: PasswordResetRequest,
+    current_user: User = Depends(require_permission(user_service.MANAGE_ADMINS_PERMISSION)),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Set a new password for a team member — Org Admins only
+    (`user.manage_admins`). Never an Org Admin's account (the platform
+    administrator manages those), never another tenant's user (404). Ends
+    the member's existing sessions; the password is never returned."""
+    target = await user_service.get_organization_user(db, user_id)
+    if target is None:
+        raise NotFoundError("User not found.")
+    await user_service.reset_team_member_password(
+        db, actor=current_user, target=target, new_password=payload.new_password
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

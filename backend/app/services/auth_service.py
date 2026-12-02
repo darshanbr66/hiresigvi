@@ -191,3 +191,24 @@ async def revoke_refresh_token(db: AsyncSession, raw_token: str) -> None:
         if token_row is not None and token_row.revoked_at is None:
             token_row.revoked_at = datetime.now(UTC)
             await db.flush()
+
+
+async def revoke_all_refresh_tokens(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """Ends every session of one account by revoking all of its still-active
+    refresh tokens — used after a password change or reset, so a session
+    opened with the old password can't be renewed. Access tokens already
+    issued are short-lived (`access_token_expire_minutes`) and are not
+    refreshable afterwards. Returns how many tokens were revoked.
+
+    Runs under the caller's current RLS context on purpose — it must be one
+    that can see `user_id` (its own tenant's context, or the bypass a
+    Super Admin route already holds). Not wrapped in `rls_bypass`: that
+    context manager switches bypass *off* on exit, which would silently
+    end a Super Admin request's bypass for the rest of the request."""
+    result = await db.execute(
+        update(UserRefreshToken)
+        .where(UserRefreshToken.user_id == user_id, UserRefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+    await db.flush()
+    return int(getattr(result, "rowcount", 0) or 0)

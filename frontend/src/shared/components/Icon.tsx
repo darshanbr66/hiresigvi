@@ -203,6 +203,9 @@ const PATHS = {
       <path d="M8 14h1M12 14h1M16 14h1M8 17.5h1M12 17.5h1" />
     </>
   ),
+  eyeOff: (
+    <path d="M3 3l18 18M10.6 10.7a3 3 0 0 0 4.2 4.2M6.6 6.7C3.9 8.4 1.5 12 1.5 12S5 19 12 19c1.8 0 3.4-.4 4.7-1M17.4 17.3C20.1 15.6 22.5 12 22.5 12S19.4 6.2 14 5.2" />
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

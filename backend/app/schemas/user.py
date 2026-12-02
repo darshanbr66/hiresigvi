@@ -43,6 +43,28 @@ class UserUpdateRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=1000)
 
 
+#: The one staff password policy — the same bounds `UserCreateRequest`,
+#: `OrganizationCreateRequest` and the `create-superadmin` CLI already enforce.
+PASSWORD_MIN_LENGTH = 10
+PASSWORD_MAX_LENGTH = 128
+
+
+class PasswordResetRequest(BaseModel):
+    """An administrator sets a new password for another account (OA for a
+    team member, SA for an Org Admin). Write-only: the password is hashed
+    with Argon2id and never returned, logged or retrievable."""
+
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+
+class OwnPasswordChangeRequest(BaseModel):
+    """A signed-in account changes its own password — the current one is
+    required, so a stolen access token alone can't take the account over."""
+
+    current_password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

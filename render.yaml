@@ -69,16 +69,21 @@ services:
         value: ai_recruitment
       # Optional integrations — the app runs correctly with these unset
       # (email/AI screening report "not configured" rather than failing).
-      # Outbound email. PRODUCTION uses Resend over HTTPS: set RESEND_API_KEY
-      # and EMAIL_FROM below (Render's free web services block outbound SMTP
-      # ports 25/465/587, so the SMTP_* variables cannot work there). Resend is
-      # preferred whenever both are configured. SMTP_* is kept for local
-      # development. Every secret is filled in the Render dashboard only —
-      # never in this file.
+      # Outbound email: Resend over HTTPS first, Hostinger SMTP as the
+      # fallback — values as in deploy/vps/env/backend.env.example
+      # (EMAIL_FROM=Zodiac Patent <zpr@zodiacpatent.com>, SMTP_HOST=
+      # smtp.hostinger.com, SMTP_PORT=465, SMTP_USE_SSL=true, ...). All are
+      # set in the Render dashboard (sync: false), never in this file. NOTE:
+      # Render's free web services block outbound SMTP ports (25/465/587), so
+      # on that plan the SMTP fallback cannot connect and only Resend works.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
-        value: "587"
+        sync: false
       - key: SMTP_USERNAME
         sync: false
       - key: SMTP_PASSWORD
@@ -86,12 +91,10 @@ services:
       - key: SMTP_FROM_EMAIL
         sync: false
       - key: SMTP_FROM_NAME
-        value: AI Recruitment Platform
-      - key: SMTP_USE_TLS
-        value: "true"
-      - key: RESEND_API_KEY
         sync: false
-      - key: EMAIL_FROM
+      - key: SMTP_USE_TLS
+        sync: false
+      - key: SMTP_USE_SSL
         sync: false
       - key: OLLAMA_BASE_URL
         sync: false

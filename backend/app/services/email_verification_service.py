@@ -42,7 +42,11 @@ from app.core.exceptions import (
 from app.core.logging import get_logger
 from app.core.security import generate_opaque_token, hash_opaque_token
 from app.email_templates.system import render_verification_code_email
-from app.integrations.email import EmailError, EmailNotConfiguredError
+from app.integrations.email import (
+    EmailDeliveryUncertainError,
+    EmailError,
+    EmailNotConfiguredError,
+)
 from app.models.email_verification import EmailVerification, EmailVerificationPurpose
 from app.models.organization import Organization
 from app.services import notification_service
@@ -61,6 +65,9 @@ NOT_VERIFIED_MESSAGE = (
 class CodeSent:
     expires_in_seconds: int
     resend_available_in_seconds: int
+    #: False when the email service didn't confirm delivery in time: the
+    #: code may or may not have arrived (it is valid if it did).
+    delivery_confirmed: bool = True
 
 
 @dataclass(frozen=True)
@@ -164,11 +171,12 @@ async def request_code(
     row.consumed_at = None
     await db.flush()
 
+    contact_email = notification_service.contact_email_for(organization)
     rendered = render_verification_code_email(
         company_name=organization.name,
         code=code,
         expires_in_minutes=settings.email_otp_ttl_minutes,
-        contact_email=organization.careers_contact_email,
+        contact_email=contact_email,
     )
     try:
         await notification_service.send_email(
@@ -176,8 +184,16 @@ async def request_code(
             subject=rendered.subject,
             html=rendered.html,
             text=rendered.text,
-            reply_to=organization.careers_contact_email,
+            reply_to=contact_email,
             kind="email_verification_code",
+        )
+    except EmailDeliveryUncertainError:
+        # The code may already be on its way: keep it valid (the request
+        # commits normally) and tell the candidate delivery is unconfirmed.
+        return CodeSent(
+            expires_in_seconds=int(ttl.total_seconds()),
+            resend_available_in_seconds=settings.email_otp_resend_cooldown_seconds,
+            delivery_confirmed=False,
         )
     except EmailNotConfiguredError as exc:
         raise ServiceUnavailableError(

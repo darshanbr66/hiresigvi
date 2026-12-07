@@ -54,6 +54,14 @@ function OutcomeCard({
 /** Whether the acknowledgement email went out — only claimed when the email
  * provider actually accepted it. */
 function EmailStatus({ result }: { result: PublicApplicationResult }) {
+  if (!result.confirmation_email_sent && result.confirmation_email_status === "UNCERTAIN") {
+    return (
+      <p className="muted">
+        We couldn't confirm that the confirmation email was sent to{" "}
+        <strong>{result.candidate_email}</strong>, but your application has been received safely.
+      </p>
+    );
+  }
   return result.confirmation_email_sent ? (
     <p className="muted">
       A confirmation email has been sent to <strong>{result.candidate_email}</strong>.

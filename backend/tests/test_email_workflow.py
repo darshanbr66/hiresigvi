@@ -2,19 +2,16 @@
 happens only through an explicit compose -> preview -> send action by an
 authorized user of the same organization."""
 
-import smtplib
 from unittest.mock import patch
 
+import httpx
 import pytest
 from httpx import AsyncClient
-from pydantic import SecretStr
 
-from app.core.config import Settings
-from app.integrations import email as email_module
 from app.integrations.email import EmailError
 from app.models.user import User
 from app.services import notification_service
-from tests.conftest import RecordingEmailProvider, login
+from tests.conftest import DUMMY_RESEND_KEY, RecordingEmailProvider, login
 from tests.public_apply import apply_publicly, apply_to_campus_drive
 from tests.test_assessments import (
     _ASSESSMENT_PAYLOAD,
@@ -24,9 +21,6 @@ from tests.test_assessments import (
 )
 from tests.test_campus_drives import _bootstrap_org_with_job, _create_drive
 from tests.test_public_applications import _bootstrap_org_with_open_job
-
-_DUMMY_SMTP_PASSWORD = "dummy-test-password-not-real"
-
 
 # --- helpers --------------------------------------------------------------
 
@@ -579,7 +573,7 @@ async def test_html_email_escapes_candidate_supplied_text(
     assert "&lt;script&gt;" in email.html
 
 
-# --- 10. SMTP failure is reported honestly ----------------------------------
+# --- 10. a delivery failure is reported honestly ----------------------------
 
 
 async def test_provider_failure_returns_an_honest_error_and_is_audited(
@@ -624,41 +618,27 @@ async def test_unconfigured_email_returns_a_configuration_error(
     assert response.json()["error"]["code"] == "email_not_configured"
 
 
-# --- 11. the SMTP password is never exposed ---------------------------------
+# --- 11. the Resend API key is never exposed --------------------------------
 
 
-async def test_smtp_password_never_appears_in_any_response_or_log(
+def _rejecting_with_key(request: httpx.Request) -> httpx.Response:
+    """Resend refusing the key — echoing it back in its free-text message,
+    the worst case for a leak."""
+    key = request.headers["Authorization"].removeprefix("Bearer ")
+    return httpx.Response(
+        401, json={"name": "invalid_api_key", "message": f"API key {key} is invalid"}
+    )
+
+
+async def test_resend_api_key_never_appears_in_any_response_or_log(
     client: AsyncClient,
     super_admin: User,
-    monkeypatch: pytest.MonkeyPatch,
+    resend_api,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    settings = Settings(  # type: ignore[call-arg]
-        _env_file=None,
-        database_url="postgresql+psycopg://u:p@localhost/db",
-        jwt_secret_key="x" * 32,
-        smtp_host="smtp.example.test",
-        smtp_username="sender@example.test",
-        smtp_password=SecretStr(_DUMMY_SMTP_PASSWORD),
-        smtp_from_email="sender@example.test",
-    )
-    monkeypatch.setattr(email_module, "get_settings", lambda: settings)
+    api = resend_api(_rejecting_with_key, configure=True)
 
-    class _RejectingSmtp:
-        def __init__(self, *args: object, **kwargs: object) -> None: ...
-        def __enter__(self) -> "_RejectingSmtp":
-            return self
-
-        def __exit__(self, *exc: object) -> None:
-            return None
-
-        def starttls(self, **kwargs: object) -> None: ...
-        def login(self, username: str, password: str) -> None:
-            raise smtplib.SMTPAuthenticationError(535, f"bad credentials {password}".encode())
-
-    monkeypatch.setattr(smtplib, "SMTP", _RejectingSmtp)
-
-    ctx = await _bootstrap_org_with_open_job(client, "wf-password")
+    ctx = await _bootstrap_org_with_open_job(client, "wf-api-key")
     application_id = await _public_apply(client, ctx)
     headers = ctx["admin_headers"]
     composed = await _compose(client, headers, application_id, "GENERAL")
@@ -670,13 +650,16 @@ async def test_smtp_password_never_appears_in_any_response_or_log(
         _email_url(application_id, "send"), json=_draft(composed.json()), headers=headers
     )
 
+    assert api.requests, "the send must have reached the (mocked) Resend API"
     assert failed_send.status_code == 502
+    assert failed_send.json()["error"]["message"] == (
+        "The email service rejected the configured API key."
+    )
     for response in (composed, templates, preview, failed_send):
-        assert _DUMMY_SMTP_PASSWORD not in response.text
-    assert _DUMMY_SMTP_PASSWORD not in caplog.text
-    assert _DUMMY_SMTP_PASSWORD not in repr(settings)
-    # SMTP configuration is not part of any response body at all.
-    assert "smtp" not in templates.text.lower()
+        assert DUMMY_RESEND_KEY not in response.text
+    assert DUMMY_RESEND_KEY not in caplog.text
+    # Email-provider configuration is not part of any response body at all.
+    assert "resend" not in templates.text.lower()
 
 
 # --- assessment invitation: prepare, then explicitly send -------------------

@@ -75,29 +75,43 @@ class Settings(BaseSettings):
     mongodb_uri: str | None = None
     mongodb_database: str = "ai_recruitment"
 
-    # Outbound email. Resend (HTTPS) is used when RESEND_API_KEY and EMAIL_FROM
-    # are set — it is the production provider, since hosts like Render's free
-    # web services block outbound SMTP ports. Otherwise SMTP is used when fully
-    # configured (local development). See app/integrations/email/__init__.py.
-    # The SMTP password and Resend API key are SecretStr so they can never
-    # leak through a repr/log of Settings — each is only unwrapped inside its
+    # Outbound email (app/integrations/email): Resend (HTTPS API) first; if
+    # Resend definitely fails, Hostinger SMTP; if both fail, the send is
+    # reported as failed (never SMTP after an ambiguous Resend timeout). The
+    # same variables are used locally and in production. The
+    # Resend API key and the SMTP password are SecretStr so they can never
+    # leak through a repr/log of Settings — each is unwrapped only inside its
     # provider at send time.
+    #
+    # `email_from` is the Resend sender: an address on a domain verified in
+    # Resend, with the display name — `Zodiac Patent <zpr@zodiacpatent.com>`
+    # (a bare address gets "Zodiac Patent"; a name carrying the retired
+    # SIGVITAS brand is never sent, app/integrations/email/branding.py). Its
+    # address is also the contact / Reply-To when an organization has none.
+    resend_api_key: SecretStr | None = None
+    email_from: str | None = None
+
+    # The SMTP fallback (Hostinger: smtp.hostinger.com, port 465, implicit
+    # SSL). SMTP_FROM_EMAIL / SMTP_FROM_NAME should be the same identity as
+    # EMAIL_FROM (zpr@zodiacpatent.com / "Zodiac Patent").
+    #   SMTP_USE_SSL=true  -> implicit TLS from the first byte (SMTPS, 465);
+    #                         SMTP_USE_TLS is then ignored.
+    #   SMTP_USE_SSL=false, SMTP_USE_TLS=true -> plaintext + STARTTLS (587).
+    #   Neither -> refused: the password is never sent unencrypted.
+    #   SMTP_USE_SSL unset -> implicit SSL exactly when SMTP_PORT is 465.
     smtp_host: str | None = None
-    smtp_port: int = 587
+    smtp_port: int = 465
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
     smtp_from_email: str | None = None
-    #: The sender display name ("From: Zodiac Patent <…>"). A name carrying
-    #: the retired SIGVITAS brand is never sent (app/integrations/email/
-    #: branding.py).
     smtp_from_name: str = "Zodiac Patent"
-    smtp_use_tls: bool = True
+    smtp_use_tls: bool = False
+    smtp_use_ssl: bool | None = None
 
-    # `email_from` is the Resend sender: a verified-domain address, optionally
-    # with a display name, e.g. `Zodiac Patent <hr@zodiacpatent.com>` (a bare address
-    # gets the display name "Zodiac Patent").
-    resend_api_key: SecretStr | None = None
-    email_from: str | None = None
+    @property
+    def smtp_implicit_ssl(self) -> bool:
+        """Whether SMTP connects with implicit SSL (see the table above)."""
+        return self.smtp_use_ssl if self.smtp_use_ssl is not None else self.smtp_port == 465
 
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
@@ -232,6 +246,13 @@ class Settings(BaseSettings):
     def _blank_thinking_budget_means_none(cls, value: object) -> object:
         # An empty env var means "send no thinkingConfig" / "no reasoning
         # parameters", not a parse error.
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("smtp_use_ssl", mode="before")
+    @classmethod
+    def _blank_smtp_use_ssl_means_unset(cls, value: object) -> object:
+        # `SMTP_USE_SSL=` (blank) means "decide from the port", not a
+        # startup failure.
         return None if isinstance(value, str) and not value.strip() else value
 
     @model_validator(mode="after")

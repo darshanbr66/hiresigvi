@@ -1122,8 +1122,6 @@ async def test_candidate_emails_carry_the_organizations_brand_not_sigvitas(
 ) -> None:
     """The verification code and the welcome email speak in the
     organization's own name (the careers organization is "Zodiac Patent")."""
-    from app.core.config import get_settings
-
     ctx = await bootstrap_org(client, "flow-brand", name="Zodiac Patent")
     job = await open_job(client, ctx, title="Patent Engineer")
     ctx.update(job=job, base=f"/api/v1/public/organizations/flow-brand/jobs/{job['id']}")
@@ -1146,9 +1144,8 @@ async def test_candidate_emails_carry_the_organizations_brand_not_sigvitas(
     for sent in recording_email.sent:
         for part in (sent.subject, sent.text, sent.html):
             assert "sigvitas" not in part.lower()
-    # The configured sender display name (the address itself is the
-    # deployment's, see docs/deployment.md).
-    assert get_settings().smtp_from_name == "Zodiac Patent Recruitment"
+    # The From header's display name is enforced by the Resend provider
+    # (tests/test_email_resend.py::test_resend_sender_is_always_branded_zodiac_patent).
 
 
 # --- Ambiguous requirements: general list + eligibility review flag ----------------

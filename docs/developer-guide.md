@@ -88,7 +88,7 @@ workflow rule is enforced by the backend ([`security.md`](security.md) § 2).
   invented amounts. [`programs.md`](programs.md).
 - **Email & notifications** — recruiter emails are manual (composer +
   templates, `app/email_templates/`), sent through `EmailProvider`
-  (Resend or SMTP, `app/integrations/email/`); the only automatic emails
+  (Resend first, Hostinger SMTP fallback, `app/integrations/email/`); the only automatic emails
   are the verification code and the application welcome. In-app
   notifications: `in_app_notification_service`. README § Running locally
   lists the configuration.

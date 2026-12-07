@@ -437,6 +437,22 @@ describe("JobApplicationForm — progressive apply flow", () => {
       expect(screen.getByRole("button", { name: /Resend code in 60s/ })).toBeDisabled();
     });
 
+    it("says the code's delivery is unconfirmed when the email service didn't confirm it", async () => {
+      const api = mockApi();
+      api.requestCode.mockResolvedValue({
+        expires_in_seconds: 600,
+        resend_available_in_seconds: 60,
+        delivery_confirmed: false,
+      });
+      renderForm();
+      await completeDetails();
+      expect(api.requestCode).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/We couldn't confirm that your 6-digit code was sent to/)).toHaveTextContent(
+        "eli@example.com",
+      );
+      expect(screen.queryByText(/We sent a 6-digit code to/)).not.toBeInTheDocument();
+    });
+
     it("keeps the candidate here with the server's message for a wrong code", async () => {
       const api = mockApi();
       api.verifyCode.mockRejectedValue(

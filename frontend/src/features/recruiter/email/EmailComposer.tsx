@@ -117,8 +117,8 @@ function TemplateFieldInput({
  *
  * Which fields show, the placeholder rules and the final HTML all come from the
  * server (the same code path renders the preview and the sent email), so
- * nothing here can drift from what the recipient actually receives. The SMTP
- * account is server-side only; nothing in this component can see or choose it.
+ * nothing here can drift from what the recipient actually receives. The sending
+ * accounts (Resend, SMTP fallback) are server-side only; nothing in this component can see or choose them.
  */
 export function EmailComposer({
   target,

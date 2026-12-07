@@ -222,7 +222,7 @@ sudo -u zphirex nano /opt/zphirex/app/backend/.env      # fill in every <...>
 | `MONGODB_DATABASE` | `zphirex` |
 | `MAX_RESUME_SIZE_MB` / `MAX_MARKS_CARD_SIZE_MB` | `10` / `5` |
 | `DEFAULT_PHONE_REGION` | `IN` (also read by a data migration) |
-| Email | `RESEND_API_KEY` + `EMAIL_FROM`, **or** `SMTP_HOST`, `SMTP_PORT=587`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`, `SMTP_USE_TLS=true` |
+| Email | `RESEND_API_KEY` + `EMAIL_FROM` (`Zodiac Patent <zpr@zodiacpatent.com>`) — tried first; Hostinger SMTP fallback: `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_USERNAME=zpr@zodiacpatent.com`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL=zpr@zodiacpatent.com`, `SMTP_FROM_NAME=Zodiac Patent`, `SMTP_USE_TLS=false`, `SMTP_USE_SSL=true` (see `deploy/vps/env/backend.env.example`) |
 | AI (optional) | `GROQ_API_KEY`, `GEMINI_API_KEY`, plus the model settings in the template |
 | **Never set** | `OLLAMA_BASE_URL`: it would point at a machine that isn't there |
 

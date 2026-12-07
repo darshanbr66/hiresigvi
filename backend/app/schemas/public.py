@@ -82,6 +82,9 @@ class PublicApplicationResult(BaseModel):
     #: True only when the email provider actually accepted the confirmation
     #: email — the UI must never claim an email that wasn't sent.
     confirmation_email_sent: bool
+    #: SENT / FAILED / UNCERTAIN (delivery not confirmed in time — may or may
+    #: not have been sent). `confirmation_email_sent` is True only for SENT.
+    confirmation_email_status: str
     careers_contact_email: str | None
     submitted_at: datetime
 
@@ -120,6 +123,9 @@ class ApplicantStatus(BaseModel):
 class EmailVerificationRequested(BaseModel):
     expires_in_seconds: int
     resend_available_in_seconds: int
+    #: False when the email service didn't confirm delivery in time: the code
+    #: may or may not arrive (and is valid if it does).
+    delivery_confirmed: bool = True
 
 
 class EmailVerificationConfirm(BaseModel):

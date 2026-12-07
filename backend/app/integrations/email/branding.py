@@ -1,5 +1,5 @@
 """The sender display name on every outgoing email ("From: Zodiac Patent
-<…>"), shared by the SMTP and Resend providers.
+<…>"), applied by both the Resend and the SMTP provider.
 
 ZPHIREX is the platform brand and Zodiac Patent the company brand; the
 former company name (SIGVITAS) must never reach a recipient. The display
@@ -8,8 +8,8 @@ name comes from configuration (`SMTP_FROM_NAME`, or the display part of
 or one that still carries the former name, is replaced by
 `DEFAULT_SENDER_NAME` (and logged, so the configuration gets fixed).
 
-Only the display name is touched — the sending address and the mailbox's
-credentials are deployment configuration and stay exactly as configured.
+Only the display name is touched — the sending address is deployment
+configuration and stays exactly as configured.
 """
 
 from email.utils import formataddr, parseaddr

@@ -33,7 +33,7 @@ each prefix (not per-endpoint, to avoid one endpoint being forgotten).
 ```
 GET  /api/v1/public/organizations/{org_slug}                                -- name + careers_contact_email
 POST /api/v1/public/organizations/{org_slug}/applicant-status              -- {email?, phone?, job_id?} -> {already_applied}
-POST /api/v1/public/organizations/{org_slug}/email-verification/request     -- {email, job_id?} -> 202, code emailed; 409 already_applied
+POST /api/v1/public/organizations/{org_slug}/email-verification/request     -- {email, job_id?} -> 202 {expires_in_seconds, resend_available_in_seconds, delivery_confirmed}, code emailed (delivery_confirmed false: sending was not confirmed in time); 409 already_applied
 POST /api/v1/public/organizations/{org_slug}/email-verification/verify      -- {email, code, job_id?} -> {verification_token, existing_profile, ...}
 GET  /api/v1/public/organizations/{org_slug}/jobs
 GET  /api/v1/public/organizations/{org_slug}/jobs/{job_id}
@@ -114,7 +114,10 @@ organization, matched by email or normalized mobile number. A duplicate is
 refused with 409 `already_registered` and nothing is created; an existing
 profile is never updated or merged by an anonymous submission. The response
 is `{id, job_title, candidate_email, confirmation_email_sent,
-careers_contact_email, submitted_at}`, and it is the same whatever the AI
+confirmation_email_status, careers_contact_email, submitted_at}`
+(`confirmation_email_status`: `SENT`, `FAILED`, or `UNCERTAIN` when the email
+service didn't confirm delivery in time; `confirmation_email_sent` is true
+only for `SENT`), and it is the same whatever the AI
 screening decided. It never includes a screening outcome, the internal
 status, AI decision, score, skills or reasoning; any decision reaches the
 candidate by email only. Errors: 422 `email_not_verified`, `otp_invalid`,
@@ -278,12 +281,13 @@ POST          /api/v1/recruiter/email/compose                 (general email, no
 POST          /api/v1/recruiter/email/preview                 (draft + to/cc/bcc; nothing sent)
 POST          /api/v1/recruiter/email/send                    (general email to typed addresses: 1-10 in each of
                                                                 to/cc/bcc, 20 total, validated & de-duplicated;
-                                                                same 422/503/502 errors as application send)
+                                                                same 422/503/502/504 errors as application send)
 POST          /api/v1/recruiter/applications/{application_id}/email/compose   (load a template; nothing sent)
 POST          /api/v1/recruiter/applications/{application_id}/email/preview   (render the draft; nothing sent)
 POST          /api/v1/recruiter/applications/{application_id}/email/send      (the only way a candidate is emailed;
                                                                                 422 unresolved_placeholders /
-                                                                                503 email_not_configured / 502 email_delivery_failed)
+                                                                                503 email_not_configured / 502 email_delivery_failed /
+                                                                                504 email_delivery_uncertain — may or may not have been sent)
 ```
 ### Applications list (`GET /api/v1/recruiter/applications`)
 

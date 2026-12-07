@@ -71,7 +71,7 @@ class EmailSendResponse(BaseModel):
 # --- general email (no application) --------------------------------------
 
 # Generous for a recruiting team, small enough that this can't be turned into
-# a bulk-mailer through the company's SMTP account.
+# a bulk-mailer through the company's email account.
 MAX_RECIPIENTS_PER_FIELD = 10
 MAX_RECIPIENTS_TOTAL = 20
 

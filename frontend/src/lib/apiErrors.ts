@@ -37,6 +37,10 @@ const TOO_LARGE_MESSAGE = "That file is too large to upload.";
 /** Codes whose wording the product prefers over the server's. */
 const CODE_MESSAGES: Record<string, string> = {
   user_active: "Deactivate this account before deleting it.",
+  // Neither "sent" nor "failed": the email service didn't answer in time and
+  // may already be delivering it, so sending again could duplicate it.
+  email_delivery_uncertain:
+    "The email service didn't confirm delivery in time, so this email may or may not have been sent. Check with the recipient before sending it again.",
 };
 
 /** Server messages that are framework/generic defaults, never authored for users. */

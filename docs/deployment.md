@@ -244,15 +244,16 @@ nothing sensitive is stored in the Blueprint file itself.
 | `MAX_RESUME_SIZE_MB` | No (default `10`) | |
 | `MONGODB_URI` | Yes, if `RESUME_STORAGE_PROVIDER=mongodb_gridfs` | Connection string for the MongoDB deployment storing resume files (e.g. an Atlas cluster). Never commit the real value. |
 | `MONGODB_DATABASE` | No (default `ai_recruitment`) | Database name within the MongoDB deployment; the `resumes` GridFS bucket is created inside it. |
-| `RESEND_API_KEY` | **For email in production** | **Secret** — a Resend API key (`re_…`); set only in the Render dashboard (`sync: false`). Render's free web services block outbound SMTP (ports 25/465/587), so production email must use Resend's HTTPS API. Never commit it. |
-| `EMAIL_FROM` | **For email in production** | The Resend `From:` — an address on a domain you have **verified in Resend**, optionally with a display name: `Zodiac Patent <hr@zodiacpatent.com>` (a bare address is sent as `Zodiac Patent <address>`). |
-| `SMTP_HOST` | Local development only | SMTP server, e.g. `smtp.gmail.com`. Ignored whenever `RESEND_API_KEY` + `EMAIL_FROM` are both set. |
-| `SMTP_PORT` | No (default `587`) | `587` = STARTTLS, `465` = implicit TLS. |
-| `SMTP_USERNAME` | For email | SMTP login (also usually the from address). |
-| `SMTP_PASSWORD` | For email | **Secret** — set only in the Render dashboard (`sync: false` in `render.yaml`). For Gmail this must be an app password. Never commit it, never put it in `.env.example`. |
-| `SMTP_FROM_EMAIL` | For email | The `From:` address. |
-| `SMTP_FROM_NAME` | No (default `Zodiac Patent`) | Display name on the `From:` header. A name containing "SIGVITAS" is replaced by "Zodiac Patent". |
-| `SMTP_USE_TLS` | No (default `true`) | STARTTLS on non-465 ports. |
+| `RESEND_API_KEY` | **For email** (local and production) | **Secret** — a Resend API key (`re_…`); set only in the host's environment (Render dashboard, `sync: false`) and your own local `.env`. Resend is tried first. Never commit it. |
+| `EMAIL_FROM` | **For email** (local and production) | The Resend sender — an address on a domain **verified in Resend**, with the display name: `Zodiac Patent <zpr@zodiacpatent.com>` (a bare address is sent as `Zodiac Patent <address>`; a name containing "SIGVITAS" is replaced by "Zodiac Patent"). Its address is also the contact / Reply-To for an organization with no `careers_contact_email`. |
+| `SMTP_HOST` | For the fallback | `smtp.hostinger.com`. The SMTP fallback is used only when Resend definitely failed (never after an ambiguous timeout). |
+| `SMTP_PORT` | No (default `465`) | `465` (implicit SSL) for Hostinger; `587` for STARTTLS. |
+| `SMTP_USERNAME` | For the fallback | `zpr@zodiacpatent.com` |
+| `SMTP_PASSWORD` | For the fallback | **Secret** — the mailbox password; host environment / local `.env` only. Never commit it. |
+| `SMTP_FROM_EMAIL` | For the fallback | `zpr@zodiacpatent.com` — the same sender as `EMAIL_FROM`. |
+| `SMTP_FROM_NAME` | No (default `Zodiac Patent`) | Display name on the `From:` header ("SIGVITAS" is replaced by "Zodiac Patent"). |
+| `SMTP_USE_SSL` | No (default: SSL exactly when the port is 465) | `true` = implicit SSL from the first byte (Hostinger 465); `SMTP_USE_TLS` is then ignored. |
+| `SMTP_USE_TLS` | No (default `false`) | `true` with `SMTP_USE_SSL=false` = plaintext then STARTTLS (587). With neither SSL nor TLS, SMTP is refused — the password is never sent unencrypted. |
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | No | Optional, free/local AI screening — not reachable from Render, only useful if you run Ollama somewhere Render can reach it. |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | No | Optional paid AI screening providers. Do not set unless you intend to enable AI screening. |
 | `GEMINI_API_KEY` | **For the Sigvi assistant** | **Secret** — a Google Gemini API key (free tier: <https://aistudio.google.com/apikey>); set only in the Render dashboard (`sync: false`). Unset ⇒ Sigvi answers "temporarily unavailable"; nothing else is affected. Never commit it. |
@@ -657,42 +658,58 @@ safe.**
 **Candidate-facing branding.** The verification code and welcome emails
 take the company name from the organization row ("Zodiac Patent" for the
 careers organization) and are signed "Recruitment Team, Zodiac Patent".
-The sender display name is "Zodiac Patent" (`SMTP_FROM_NAME`, or the
-display part of `EMAIL_FROM`; a bare `EMAIL_FROM` address gets "Zodiac
-Patent"). `app/integrations/email/branding.py` guarantees it: an empty name,
-or one containing "SIGVITAS" in any case, is replaced by "Zodiac Patent"
-(with a warning in the log). On Gmail / Google Workspace SMTP, the From
-address must be the authenticated mailbox or one of its verified "Send
-mail as" aliases — otherwise Google rewrites the From header to the
-authenticated account, including that account's own name. The sender
-*address* is deployment configuration and may still be a `@sigvitas.com`
-mailbox. Changing it needs a
-verified Zodiac Patent sending domain (Resend) or mailbox (SMTP), which has
-to be supplied — none is invented here.
+The sender is `EMAIL_FROM` = `Zodiac Patent <zpr@zodiacpatent.com>`
+(zodiacpatent.com is verified in Resend). `app/integrations/email/branding.py`
+guarantees the display name: an empty name, or one containing "SIGVITAS" in
+any case, is replaced by "Zodiac Patent" (with a warning in the log). The
+sender *address* is deployment configuration only — it is never hard-coded.
 
 **Housekeeping.** Schedule `python -m app.cli purge-expired-drafts` (e.g.
 daily) so that unsubmitted application drafts and their academic documents
 are removed after `APPLICATION_DRAFT_TTL_DAYS`.
 
-Outbound email goes through `app/integrations/email/get_email_provider()`,
-which picks, in this order:
+Every email goes through `app/services/notification_service.send_email` ->
+`app/integrations/email/get_email_provider()`. The same variables are read
+locally and in production (set separately in each environment):
 
-1. **Resend** (HTTPS, `api.resend.com`) when `RESEND_API_KEY` and `EMAIL_FROM`
-   are both set — the production provider.
-2. **SMTP** when `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` and
-   `SMTP_FROM_EMAIL` are all set — local development.
-3. Otherwise an always-raising "not configured" provider (`503`, never a fake
-   success).
+| Resend configured | SMTP configured | Delivery |
+|---|---|---|
+| yes | yes | **Resend first; Hostinger SMTP only if Resend definitely failed** (`FallbackEmailProvider`) |
+| yes | no | Resend only |
+| no | yes | SMTP only |
+| no | no | `503 email_not_configured`, naming the missing variables — never a fake success |
 
-**Why production uses Resend.** Render's free web services block outbound
-traffic to SMTP ports 25, 465 and 587
+**Delivery order for one message.** One Resend request, then:
+
+| Resend outcome | What happens | Reported as |
+|---|---|---|
+| Accepted | Done; SMTP is not called | sent |
+| **Definite failure** — an error response (4xx/5xx, rejected key, `429` rate limit, service unavailable), connection refused / unreachable, connect timeout | One SMTP attempt (`email_fallback_to_smtp` in the log). SMTP accepts -> sent. SMTP fails -> `502 email_delivery_failed`, message naming both outcomes (`email_delivery_failed_all_providers`) | sent / failed |
+| **Ambiguous** — read or write timeout, connection dropped after the request went out (Resend may have accepted it and be delivering it) | **SMTP is not tried** — a second copy could reach the recipient. Logged with `resend_outcome_ambiguous: true` (`email_delivery_uncertain`) | **uncertain** |
+
+Neither provider is ever retried, and Resend is never re-sent after SMTP. An
+uncertain outcome is never shown as sent or as failed:
+
+* HR application / general email: `504 email_delivery_uncertain` ("may or may
+  not have been sent — check with the recipient before sending it again"),
+  audited as `CANDIDATE_EMAIL_UNCERTAIN` / `GENERAL_EMAIL_UNCERTAIN`. A fresh
+  assessment link in such an email stays valid (the candidate may hold it);
+  `emailed_at` is left unset.
+* Welcome email: the application succeeds with `confirmation_email_status:
+  "UNCERTAIN"` (`confirmation_email_sent: false`), audited as
+  `CANDIDATE_WELCOME_EMAIL_UNCERTAIN`.
+* Verification code: `202` with `delivery_confirmed: false`; the code stays
+  valid if it arrives, and the candidate can request a new one after the
+  cooldown.
+
+To settle an uncertain send, look the message up in the Resend dashboard
+(Emails) at that time.
+
+**Hosting note.** Render's free web services block outbound SMTP ports 25,
+465 and 587
 ([changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)),
-so Gmail SMTP fails there with `SMTP send failed` / `error_type: OSError` (a
-`502 email_delivery_failed`) even though it works locally. Resend is a plain
-HTTPS POST, which is not blocked, and keeps the free tier free (Resend's free
-plan: 100 emails/day, 3,000/month, up to 3 verified domains). Resend is
-preferred whenever both are configured, so leaving the old `SMTP_*` variables
-on Render is harmless; the SMTP provider is kept for local development.
+so there only Resend can work and the fallback fails to connect. On the
+Hostinger VPS (docs/deployment-vps.md) both work.
 
 **Required Render variables** (Environment tab, then **Save and deploy** —
 "Save only" does not restart the service, and settings are read at startup):
@@ -700,7 +717,8 @@ on Render is harmless; the SMTP provider is kept for local development.
 | Variable | Value |
 |---|---|
 | `RESEND_API_KEY` | An API key from the Resend dashboard (API Keys). A "sending access" key is enough. |
-| `EMAIL_FROM` | `Zodiac Patent <hr@zodiacpatent.com>` — the domain must be verified in Resend (Domains -> add the DNS records it shows, wait for "Verified"). |
+| `EMAIL_FROM` | `Zodiac Patent <zpr@zodiacpatent.com>` — the domain must be verified in Resend (Domains -> add the DNS records it shows, wait for "Verified"). |
+| `SMTP_*` | Optional on Render (the ports are blocked on the free plan); the Hostinger values above where SMTP is reachable. |
 
 **Sender-domain requirement.** Until a domain is verified, Resend only lets an
 account send test mail *to its own address* and rejects anything else with a
@@ -734,12 +752,15 @@ recipients or the message body.
 - **HTML.** One shared table-based layout (company header, content, optional
   button, footer with a contact address), inline CSS only — no images,
   scripts or external resources — with a plain-text alternative. The message
-  is sent from the configured sender (`EMAIL_FROM` on Resend;
-  `SMTP_FROM_NAME <SMTP_FROM_EMAIL>` on SMTP, display name "Zodiac Patent"
-  by default). The footer contact, the `{{recruiter_email}}`
-  placeholder and `Reply-To` are the organization's published recruitment
-  contact (`careers_contact_email`, e.g. hr@zodiacpatent.com); only when an
-  organization has none is the sending staff member's own address used.
+  is sent from the configured sender (`EMAIL_FROM` via Resend, `SMTP_FROM_NAME
+  <SMTP_FROM_EMAIL>` via the fallback — both `Zodiac Patent
+  <zpr@zodiacpatent.com>`). The footer contact, the
+  `{{recruiter_email}}` placeholder and `Reply-To` — of every email, the
+  automatic verification code and welcome emails included — are the
+  organization's published recruitment contact (`careers_contact_email`;
+  zpr@zodiacpatent.com for Zodiac Patent), or, when it has none, the
+  `EMAIL_FROM` address. A staff member's own login address is never used
+  (`notification_service.contact_email_for`).
 - **General email.** The **Email** page (`/recruiter/email`, visible to
   ORG_ADMIN and RECRUITER) sends the same templates to addresses the sender
   types, with no application: `POST /api/v1/recruiter/email/{compose,preview,send}`
@@ -755,15 +776,15 @@ recipients or the message body.
   subject, not the body). No configuration change: it uses whichever provider
   is configured above.
 - **Honest failures.** Not configured -> `503` with code
-  `email_not_configured`; the provider (Resend or the SMTP server) rejecting the
+  `email_not_configured`; Resend and then SMTP both rejecting the
   credentials or the message, or being unreachable -> `502` with code
   `email_delivery_failed`. Both attempts are
   recorded in Activities (`CANDIDATE_EMAIL_FAILED` / `CANDIDATE_EMAIL_SENT`).
   Nothing is ever reported as sent when it was not.
 - **No credentials in code.** `RESEND_API_KEY` and `SMTP_PASSWORD` are read
   from the environment into `SecretStr`s, are never logged, never returned by
-  any endpoint, and are absent from `.env.example`. Set them only in the
-  Render dashboard.
+  any endpoint, and are empty in `.env.example`. Set them only in the host's
+  environment.
 
 ## 13. AI provider — production behavior
 

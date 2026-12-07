@@ -1,4 +1,5 @@
-"""SMTP email delivery and the manual-only send workflow.
+"""SMTP email delivery — the fallback used when Resend fails (Hostinger:
+smtp.hostinger.com:465, implicit SSL).
 
 `smtplib` and the provider are faked here on purpose: there is no real SMTP
 server in the test environment, and tests must never deliver real mail (see
@@ -15,6 +16,7 @@ from app.core.config import Settings
 from app.integrations import email as email_module
 from app.integrations.email import (
     EmailError,
+    EmailNotConfiguredError,
     SmtpEmailProvider,
     UnconfiguredEmailProvider,
     get_email_provider,
@@ -56,16 +58,24 @@ class _FakeSmtp:
         self.sent = message
 
 
+class _FakeSmtpSsl(_FakeSmtp):
+    """smtplib.SMTP_SSL: encrypted from the first byte."""
+
+    ssl = True
+
+
 @pytest.fixture
 def fake_smtp(monkeypatch: pytest.MonkeyPatch) -> type[_FakeSmtp]:
     _FakeSmtp.instances = []
     _FakeSmtp.login_error = None
     monkeypatch.setattr(smtplib, "SMTP", _FakeSmtp)
-    monkeypatch.setattr(smtplib, "SMTP_SSL", _FakeSmtp)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _FakeSmtpSsl)
     return _FakeSmtp
 
 
-def _provider(port: int = 587) -> SmtpEmailProvider:
+def _provider(
+    port: int = 587, *, implicit_ssl: bool = False, starttls: bool = True
+) -> SmtpEmailProvider:
     return SmtpEmailProvider(
         host="smtp.example.test",
         port=port,
@@ -73,7 +83,8 @@ def _provider(port: int = 587) -> SmtpEmailProvider:
         password=SecretStr(_DUMMY_PASSWORD),
         from_email="sender@example.test",
         from_name="AI Recruitment Platform",
-        use_tls=True,
+        implicit_ssl=implicit_ssl,
+        starttls=starttls,
     )
 
 
@@ -84,6 +95,7 @@ async def test_smtp_provider_uses_starttls_login_and_sends_multipart(fake_smtp) 
 
     (connection,) = fake_smtp.instances
     assert (connection.host, connection.port) == ("smtp.example.test", 587)
+    assert connection.ssl is False
     assert connection.calls == ["starttls", "login", "send_message"]
     assert connection.login_args == ("sender@example.test", _DUMMY_PASSWORD)
 
@@ -125,12 +137,94 @@ async def test_smtp_provider_never_splits_a_bare_address_into_characters(fake_sm
     assert connection.sent["Cc"] is None and connection.sent["Bcc"] is None
 
 
-async def test_smtp_provider_uses_implicit_tls_on_port_465(fake_smtp) -> None:
-    await _provider(port=465).send(to="cara@example.test", subject="S", html="<p>x</p>")
+async def test_smtp_provider_uses_implicit_ssl_when_configured(fake_smtp) -> None:
+    await _provider(port=465, implicit_ssl=True, starttls=False).send(
+        to="cara@example.test", subject="S", html="<p>x</p>"
+    )
 
     (connection,) = fake_smtp.instances
-    assert "starttls" not in connection.calls  # already TLS from the first byte
-    assert "send_message" in connection.calls
+    assert connection.ssl is True
+    assert connection.calls == ["login", "send_message"]  # already TLS from the first byte
+
+
+def test_smtp_without_any_encryption_is_refused() -> None:
+    with pytest.raises(ValueError, match="never send a password in the clear"):
+        _provider(implicit_ssl=False, starttls=False)
+
+
+# Exactly the Hostinger values from the deployment instructions.
+_HOSTINGER = {
+    "smtp_host": "smtp.hostinger.com",
+    "smtp_port": 465,
+    "smtp_username": "zpr@zodiacpatent.com",
+    "smtp_password": _DUMMY_PASSWORD,
+    "smtp_from_email": "zpr@zodiacpatent.com",
+    "smtp_from_name": "Zodiac Patent",
+    "smtp_use_tls": False,
+    "smtp_use_ssl": True,
+}
+
+
+async def test_the_hostinger_configuration_connects_over_ssl_as_zpr(
+    monkeypatch: pytest.MonkeyPatch, fake_smtp
+) -> None:
+    monkeypatch.setattr(email_module, "get_settings", lambda: _settings(**_HOSTINGER))
+    provider = get_email_provider()
+    assert isinstance(provider, SmtpEmailProvider)
+
+    await provider.send(
+        to="cara@example.test",
+        subject="S",
+        html="<p>x</p>",
+        text="x",
+        reply_to="zpr@zodiacpatent.com",
+    )
+
+    (connection,) = fake_smtp.instances
+    assert (connection.host, connection.port, connection.ssl) == ("smtp.hostinger.com", 465, True)
+    assert connection.calls == ["login", "send_message"]
+    assert connection.login_args == ("zpr@zodiacpatent.com", _DUMMY_PASSWORD)
+    assert connection.sent["From"] == "Zodiac Patent <zpr@zodiacpatent.com>"
+    assert connection.sent["Reply-To"] == "zpr@zodiacpatent.com"
+
+
+@pytest.mark.parametrize(
+    ("values", "implicit_ssl", "starttls"),
+    [
+        ({"smtp_port": 465, "smtp_use_ssl": True, "smtp_use_tls": False}, True, False),
+        # SSL wins: STARTTLS can't run on an already-encrypted connection.
+        ({"smtp_port": 465, "smtp_use_ssl": True, "smtp_use_tls": True}, True, False),
+        ({"smtp_port": 587, "smtp_use_ssl": False, "smtp_use_tls": True}, False, True),
+        # SMTP_USE_SSL unset: implicit SSL exactly on port 465.
+        ({"smtp_port": 465, "smtp_use_ssl": None, "smtp_use_tls": False}, True, False),
+        ({"smtp_port": 587, "smtp_use_ssl": None, "smtp_use_tls": True}, False, True),
+    ],
+)
+async def test_ssl_and_tls_settings_are_interpreted_correctly(
+    monkeypatch: pytest.MonkeyPatch, fake_smtp, values: dict, implicit_ssl: bool, starttls: bool
+) -> None:
+    monkeypatch.setattr(
+        email_module, "get_settings", lambda: _settings(**{**_HOSTINGER, **values})
+    )
+    await get_email_provider().send(to="cara@example.test", subject="S", html="<p>x</p>")
+    (connection,) = fake_smtp.instances
+    assert connection.ssl is implicit_ssl
+    assert ("starttls" in connection.calls) is starttls
+
+
+async def test_unencrypted_smtp_configuration_is_not_used_and_says_why(
+    monkeypatch: pytest.MonkeyPatch, fake_smtp
+) -> None:
+    monkeypatch.setattr(
+        email_module,
+        "get_settings",
+        lambda: _settings(**{**_HOSTINGER, "smtp_port": 25, "smtp_use_ssl": False}),
+    )
+    provider = get_email_provider()
+    assert isinstance(provider, UnconfiguredEmailProvider)
+    with pytest.raises(EmailNotConfiguredError, match="SMTP_USE_SSL=true"):
+        await provider.send(to="cara@example.test", subject="S", html="<p>x</p>")
+    assert fake_smtp.instances == []
 
 
 async def test_smtp_auth_failure_is_reported_without_leaking_the_password(fake_smtp) -> None:
@@ -229,7 +323,8 @@ async def test_the_mime_from_header_never_carries_the_retired_brand(
         password=SecretStr(_DUMMY_PASSWORD),
         from_email="mailer@sigvitas.example",
         from_name=configured,
-        use_tls=True,
+        implicit_ssl=False,
+        starttls=True,
     )
     await provider.send(to="cara@example.test", subject="Code", html="<p>1</p>", text="1")
 
@@ -242,3 +337,9 @@ async def test_the_mime_from_header_never_carries_the_retired_brand(
 
 def test_the_default_sender_name_is_zodiac_patent() -> None:
     assert Settings.model_fields["smtp_from_name"].default == "Zodiac Patent"
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("", True), ("  ", True), ("false", False)])
+def test_a_blank_smtp_use_ssl_means_decide_from_the_port(raw: str, expected: bool) -> None:
+    settings = _settings(smtp_port=465, smtp_use_ssl=raw)
+    assert settings.smtp_implicit_ssl is expected

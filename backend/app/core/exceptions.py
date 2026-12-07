@@ -73,7 +73,7 @@ class UnprocessableError(AppError):
 
 class ServiceUnavailableError(AppError):
     """A required capability isn't configured on this deployment (e.g. no
-    SMTP settings) — a server-side condition the caller cannot fix."""
+    RESEND_API_KEY / EMAIL_FROM) — a server-side condition the caller cannot fix."""
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = "service_unavailable"
@@ -95,7 +95,7 @@ class GatewayTimeoutError(AppError):
 
 
 class BadGatewayError(AppError):
-    """An upstream provider (e.g. the SMTP server) failed or refused the
+    """An upstream provider (e.g. the Resend email API) failed or refused the
     request."""
 
     status_code = status.HTTP_502_BAD_GATEWAY

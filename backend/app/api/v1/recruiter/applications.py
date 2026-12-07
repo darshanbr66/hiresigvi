@@ -593,10 +593,11 @@ async def send_email(
 ) -> EmailSendResponse:
     """The only way a candidate is emailed: an explicit action by an
     authorized recruiter/admin (never triggered by applying, assigning an
-    assessment, or a status change). Delivery is never faked: no SMTP
-    configuration -> 503 `email_not_configured`; the provider failing or
-    refusing -> 502 `email_delivery_failed`. Both outcomes are recorded in
-    Activities."""
+    assessment, or a status change). Delivery is never faked: no email
+    configuration -> 503 `email_not_configured`; Resend and the SMTP
+    fallback failing or refusing -> 502 `email_delivery_failed`; delivery
+    not confirmed in time (it may or may not have been sent) -> 504
+    `email_delivery_uncertain`. Every outcome is recorded in Activities."""
     sent = await email_composer.send_email(
         db, application_id=application_id, actor=current_user, draft=payload
     )

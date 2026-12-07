@@ -13,7 +13,7 @@ exactly what a send would deliver):
 
   compose  template + template fields  -> editable subject/body
   preview  the (possibly edited) draft  -> rendered HTML/text, nothing sent
-  send     the same draft              -> delivered via the SMTP provider
+  send     the same draft              -> delivered via notification_service (Resend, SMTP fallback)
 
 Server-authoritative facts (company, recruiter, and for application emails the
 candidate/job/assessment link) come from the database and the signed-in user;
@@ -35,6 +35,7 @@ from app.core.config import get_settings
 from app.core.exceptions import (
     BadGatewayError,
     ConflictError,
+    GatewayTimeoutError,
     NotFoundError,
     ServiceUnavailableError,
     UnprocessableError,
@@ -50,7 +51,11 @@ from app.email_templates import (
     render_email,
     resolve_placeholders,
 )
-from app.integrations.email import EmailError, EmailNotConfiguredError
+from app.integrations.email import (
+    EmailDeliveryUncertainError,
+    EmailError,
+    EmailNotConfiguredError,
+)
 from app.models.application import Application
 from app.models.assessment import AssessmentInvitation, InvitationStatus
 from app.models.organization import Organization
@@ -193,12 +198,13 @@ async def _load_organization(db: AsyncSession, organization_id: uuid.UUID | None
 
 def _contact_email(organization: Organization, actor: User) -> str:
     """The address an outgoing email names as its contact (footer, and the
-    `{{recruiter_email}}` placeholder) and sets as Reply-To: the
-    organization's published recruitment contact
-    (`organizations.careers_contact_email`) when it has one, so recipients
-    reach the recruitment team rather than one staff member's login
-    address; otherwise the sender's own address."""
-    return organization.careers_contact_email or actor.email
+    `{{recruiter_email}}` placeholder) and sets as Reply-To — see
+    `notification_service.contact_email_for`: the organization's recruitment
+    contact, else the platform sender address. Recipients reach the
+    recruitment team, never one staff member's login address. The sender's
+    own address is used only when email isn't configured at all, so a
+    preview still renders (a send then fails with `email_not_configured`)."""
+    return notification_service.contact_email_for(organization) or actor.email
 
 
 async def _prepare_for_application(
@@ -354,6 +360,17 @@ def _render_draft(prepared: _Prepared, subject: str, body: str) -> tuple[Rendere
     return rendered, has_cta
 
 
+UNCERTAIN_DELIVERY_MESSAGE = (
+    "The email service didn't confirm delivery in time, so this email may or may not have "
+    "been sent. Check with the recipient before sending it again."
+)
+
+
+def _raise_uncertain_delivery(exc: EmailDeliveryUncertainError) -> NoReturn:
+    """Neither "sent" nor "failed": 504 `email_delivery_uncertain`."""
+    raise GatewayTimeoutError(UNCERTAIN_DELIVERY_MESSAGE, code="email_delivery_uncertain") from exc
+
+
 def _raise_delivery_error(exc: EmailError) -> NoReturn:
     if isinstance(exc, EmailNotConfiguredError):
         raise ServiceUnavailableError(str(exc), code="email_not_configured") from exc
@@ -415,6 +432,27 @@ async def send_email(
             text=rendered.text,
             reply_to=prepared.values["recruiter_email"],
         )
+    except EmailDeliveryUncertainError as exc:
+        # The email may have reached the candidate, so the fresh assessment
+        # link it carries is kept (rolling it back could break a link the
+        # candidate now holds); `emailed_at` stays unset — not confirmed.
+        # Committed first: the exception below rolls the request back.
+        await activity_service.record_activity(
+            db,
+            organization_id=application.organization_id,
+            actor=actor,
+            action="CANDIDATE_EMAIL_UNCERTAIN",
+            entity_type="application",
+            entity_id=application.id,
+            entity_label=label,
+            description=(
+                f"{prepared.template.name} email to {candidate.full_name} "
+                f'("{rendered.subject}") may or may not have been delivered: the email '
+                "service did not confirm it in time."
+            ),
+        )
+        await db.commit()
+        _raise_uncertain_delivery(exc)
     except EmailError as exc:
         if invitation is not None and previous_token_hash is not None:
             # Nothing was delivered, so the link the candidate may already
@@ -510,7 +548,7 @@ async def send_general_email(
     """Sends to the addresses the sender typed. The audit entry records who
     sent what kind of email to which addresses and whether it worked — the
     subject, but never the body (which can hold personal detail) and never
-    any SMTP configuration."""
+    any email-provider configuration."""
     prepared = await _prepare_general(db, actor, draft.template_key, draft.variables)
     rendered, has_cta = _render_draft(prepared, draft.subject, draft.body)
 
@@ -529,6 +567,21 @@ async def send_general_email(
             text=rendered.text,
             reply_to=prepared.values["recruiter_email"],
         )
+    except EmailDeliveryUncertainError as exc:
+        await activity_service.record_activity(
+            db,
+            organization_id=organization_id,
+            actor=actor,
+            action="GENERAL_EMAIL_UNCERTAIN",
+            entity_type="email",
+            entity_label=label,
+            description=(
+                f'{prepared.template.name} email "{rendered.subject}" to {summary} may or may '
+                "not have been delivered: the email service did not confirm it in time."
+            ),
+        )
+        await db.commit()  # see send_email: the exception below rolls the request back
+        _raise_uncertain_delivery(exc)
     except EmailError as exc:
         await activity_service.record_activity(
             db,

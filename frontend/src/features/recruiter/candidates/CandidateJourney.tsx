@@ -32,6 +32,7 @@ const TIMELINE_LABELS: Record<string, string> = {
   AI_SCREENING_OVERRIDDEN: "AI decision overridden by HR",
   CANDIDATE_WELCOME_EMAIL_SENT: "Welcome email sent",
   CANDIDATE_WELCOME_EMAIL_FAILED: "Welcome email failed",
+  CANDIDATE_WELCOME_EMAIL_UNCERTAIN: "Welcome email delivery unconfirmed",
 };
 
 const MATCHABLE_JOB_STATUSES = ["OPEN", "DRAFT", "ON_HOLD"];

@@ -455,6 +455,7 @@ class PublicProgramApplicationResult(BaseModel):
     program_title: str
     candidate_email: str
     confirmation_email_sent: bool
+    confirmation_email_status: str  # SENT / FAILED / UNCERTAIN (see schemas/public.py)
     careers_contact_email: str | None
     submitted_at: datetime
 

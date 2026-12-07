@@ -1,78 +1,45 @@
-"""Resend (HTTPS) email delivery — the production provider, since Render's free
-web services block outbound SMTP ports — and provider selection.
+"""Resend (HTTPS API) email delivery — the primary provider, with Hostinger
+SMTP as the fallback (tests/test_email_fallback.py) — and provider selection.
 
-The HTTP layer is faked with `httpx.MockTransport`: tests must never reach the
-real Resend API or deliver mail (tests/conftest.py also blanks RESEND_API_KEY /
-EMAIL_FROM from a local .env). The API key below is a test literal, not a real
-credential.
+The HTTP layer is faked with `httpx.MockTransport` (the `resend_api` fixture,
+tests/conftest.py): tests never reach the real Resend API or deliver mail
+(conftest also blanks RESEND_API_KEY / EMAIL_FROM from a local .env). The API
+key is a test literal, not a real credential.
 """
 
-import json
 import logging
-from collections.abc import Callable
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.integrations import email as email_module
 from app.integrations.email import (
+    EmailDeliveryUncertainError,
     EmailError,
+    EmailNotConfiguredError,
+    FallbackEmailProvider,
     ResendEmailProvider,
     SmtpEmailProvider,
     UnconfiguredEmailProvider,
+    configured_sender_address,
     get_email_provider,
 )
-from app.integrations.email import resend_provider as resend_module
+from app.models.organization import Organization
 from app.services import notification_service
+from tests.conftest import DUMMY_RESEND_KEY as _DUMMY_KEY
+from tests.conftest import OFFICIAL_EMAIL_FROM
 
-_DUMMY_KEY = "re_dummy_test_key_not_real"
 _FROM = "Zodiac Patent Recruitment <hr@example.test>"
 _SECRET_BODY = "CONFIDENTIAL-BODY-TEXT"
 
 
-class _Recorder:
-    def __init__(self) -> None:
-        self.requests: list[httpx.Request] = []
-
-    def json(self, index: int = 0) -> dict:
-        return json.loads(self.requests[index].content)
-
-
-@pytest.fixture
-def resend_api(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _Recorder]:
-    """Routes the provider's HTTP client through a mock transport. Call with a
-    `respond` callable (request -> Response) or an exception to raise."""
-    real_client = httpx.AsyncClient
-
-    def install(respond: Callable[[httpx.Request], httpx.Response] | Exception | None = None):
-        recorder = _Recorder()
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            recorder.requests.append(request)
-            if isinstance(respond, Exception):
-                raise respond
-            if respond is None:
-                return httpx.Response(200, json={"id": "email_123"})
-            return respond(request)
-
-        monkeypatch.setattr(
-            resend_module.httpx,
-            "AsyncClient",
-            lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
-        )
-        return recorder
-
-    return install
-
-
 def _provider() -> ResendEmailProvider:
-    from pydantic import SecretStr
-
     return ResendEmailProvider(api_key=SecretStr(_DUMMY_KEY), from_email=_FROM)
 
 
-def _error_response(status: int, name: str | None, message: str = "provider detail") -> Callable:
+def _error_response(status: int, name: str | None, message: str = "provider detail"):
     def respond(_: httpx.Request) -> httpx.Response:
         body = {"statusCode": status, "message": message}
         if name is not None:
@@ -171,7 +138,7 @@ async def test_resend_non_json_error_body_is_still_an_email_error(resend_api) ->
 
 @pytest.mark.parametrize(
     "failure",
-    [httpx.ConnectError("boom to api.resend.com"), httpx.ReadTimeout("slow")],
+    [httpx.ConnectError("boom to api.resend.com"), httpx.ConnectTimeout("slow to connect")],
 )
 async def test_resend_network_failure_is_an_email_error_without_leaking_detail(
     resend_api, failure: Exception
@@ -181,7 +148,20 @@ async def test_resend_network_failure_is_an_email_error_without_leaking_detail(
     with pytest.raises(EmailError) as excinfo:
         await _provider().send(to=["c@example.test"], subject="s", html="<p>x</p>")
 
+    assert not isinstance(excinfo.value, EmailDeliveryUncertainError)
     assert str(excinfo.value) == "Could not reach the email service."
+
+
+async def test_resend_read_timeout_is_uncertain_without_leaking_detail(resend_api) -> None:
+    """The request may have reached Resend: neither sent nor failed."""
+    api = resend_api(httpx.ReadTimeout("slow answer from api.resend.com"))
+
+    with pytest.raises(EmailDeliveryUncertainError) as excinfo:
+        await _provider().send(to=["c@example.test"], subject="s", html="<p>x</p>")
+
+    assert len(api.requests) == 1
+    assert "may or may not have been sent" in str(excinfo.value)
+    assert "api.resend.com" not in str(excinfo.value)
 
 
 async def test_resend_failure_logs_diagnostics_but_never_the_key_or_the_body(
@@ -263,13 +243,16 @@ def _settings(**overrides: object) -> Settings:
     )
 
 
-_SMTP = {
-    "smtp_host": "smtp.example.test",
-    "smtp_username": "sender@example.test",
-    "smtp_password": "dummy-test-password-not-real",
-    "smtp_from_email": "sender@example.test",
-}
 _RESEND = {"resend_api_key": _DUMMY_KEY, "email_from": _FROM}
+_DUMMY_PASSWORD = "dummy-smtp-password-not-real"
+_SMTP = {
+    "smtp_host": "smtp.hostinger.com",
+    "smtp_port": 465,
+    "smtp_username": "zpr@zodiacpatent.com",
+    "smtp_password": _DUMMY_PASSWORD,
+    "smtp_from_email": "zpr@zodiacpatent.com",
+    "smtp_use_ssl": True,
+}
 
 
 def _select(monkeypatch: pytest.MonkeyPatch, **values: object):
@@ -277,39 +260,147 @@ def _select(monkeypatch: pytest.MonkeyPatch, **values: object):
     return get_email_provider()
 
 
-def test_resend_is_preferred_when_both_resend_and_smtp_are_configured(
+def test_resend_with_smtp_configured_is_resend_first_then_smtp(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Production has both sets of variables; SMTP is blocked there, so
-    Resend must win."""
-    assert isinstance(_select(monkeypatch, **_SMTP, **_RESEND), ResendEmailProvider)
+    assert isinstance(_select(monkeypatch, **_RESEND, **_SMTP), FallbackEmailProvider)
 
 
-def test_resend_is_used_when_only_resend_is_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_resend_configured_is_resend(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(_select(monkeypatch, **_RESEND), ResendEmailProvider)
 
 
-def test_smtp_is_still_used_for_local_development(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_smtp_configured_is_smtp(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(_select(monkeypatch, **_SMTP), SmtpEmailProvider)
 
 
-def test_nothing_configured_is_an_unconfigured_provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert isinstance(_select(monkeypatch), UnconfiguredEmailProvider)
-
-
 @pytest.mark.parametrize("missing", ["resend_api_key", "email_from"])
-def test_incomplete_resend_configuration_falls_back_to_smtp_then_unconfigured(
-    monkeypatch: pytest.MonkeyPatch, missing: str
-) -> None:
+def test_half_configured_resend_is_not_used(monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
     partial = {**_RESEND, missing: ""}
-    assert isinstance(_select(monkeypatch, **_SMTP, **partial), SmtpEmailProvider)
+    assert isinstance(_select(monkeypatch, **partial, **_SMTP), SmtpEmailProvider)
     assert isinstance(_select(monkeypatch, **partial), UnconfiguredEmailProvider)
 
 
-def test_resend_api_key_never_appears_in_settings_repr() -> None:
-    settings = _settings(**_RESEND)
-    assert _DUMMY_KEY not in repr(settings)
-    assert _DUMMY_KEY not in str(settings.model_dump())
+@pytest.mark.parametrize(
+    ("values", "not_set"),
+    [
+        (
+            {},
+            "Not set: RESEND_API_KEY, EMAIL_FROM, SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, "
+            "SMTP_FROM_EMAIL.",
+        ),
+        (
+            {"email_from": _FROM, "smtp_host": "smtp.hostinger.com"},
+            "Not set: RESEND_API_KEY, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM_EMAIL.",
+        ),
+        (
+            {"resend_api_key": "   ", **{k: v for k, v in _SMTP.items() if k != "smtp_password"}},
+            "Not set: RESEND_API_KEY, EMAIL_FROM, SMTP_PASSWORD.",
+        ),
+    ],
+)
+async def test_missing_configuration_is_a_clear_error_naming_what_is_missing(
+    monkeypatch: pytest.MonkeyPatch, values: dict, not_set: str
+) -> None:
+    provider = _select(monkeypatch, **values)
+    assert isinstance(provider, UnconfiguredEmailProvider)
+    with pytest.raises(EmailNotConfiguredError) as raised:
+        await provider.send(to="candidate@example.test", subject="s", html="<p>x</p>")
+    message = str(raised.value)
+    assert message.startswith(f"Email is not configured on the server. {not_set}")
+    assert "RESEND_API_KEY and EMAIL_FROM (Resend, used first)" in message
+    assert "(Hostinger SMTP, the fallback)" in message
+    assert _DUMMY_KEY not in message and _DUMMY_PASSWORD not in message
+
+
+def test_secrets_never_appear_in_settings_repr() -> None:
+    settings = _settings(**_RESEND, **_SMTP)
+    for secret in (_DUMMY_KEY, _DUMMY_PASSWORD):
+        assert secret not in repr(settings)
+        assert secret not in str(settings.model_dump())
+
+
+# --- no retries: no duplicate emails ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.ReadTimeout("timed out"),
+        httpx.ConnectError("unreachable"),
+        lambda _r: httpx.Response(500, json={"name": "application_error"}),
+        lambda _r: httpx.Response(429, json={"name": "rate_limit_exceeded"}),
+    ],
+)
+async def test_a_failed_send_is_attempted_exactly_once(resend_api, failure) -> None:
+    """A request Resend may already have accepted (e.g. before a timeout) is
+    never repeated, so a recipient can't get the same email twice."""
+    api = resend_api(failure)
+    with pytest.raises(EmailError):
+        await _provider().send(to="candidate@example.test", subject="s", html="<p>x</p>")
+    assert len(api.requests) == 1
+
+
+# --- official sender and contact ---------------------------------------------
+
+
+async def test_the_official_sender_is_used_exactly(resend_api) -> None:
+    api = resend_api(configure=True)
+    await notification_service.send_email(
+        to=["candidate@example.test"],
+        subject="s",
+        html="<p>x</p>",
+        text="x",
+        reply_to="zpr@zodiacpatent.com",
+    )
+    payload = api.json()
+    assert payload["from"] == "Zodiac Patent <zpr@zodiacpatent.com>"
+    assert payload["reply_to"] == "zpr@zodiacpatent.com"
+    assert api.requests[0].headers["Authorization"] == f"Bearer {_DUMMY_KEY}"
+
+
+@pytest.mark.parametrize(
+    ("email_from", "expected"),
+    [
+        (OFFICIAL_EMAIL_FROM, "zpr@zodiacpatent.com"),
+        ("zpr@zodiacpatent.com", "zpr@zodiacpatent.com"),
+        ("  ", None),
+        (None, None),
+    ],
+)
+def test_the_configured_sender_address_is_the_bare_address(
+    monkeypatch: pytest.MonkeyPatch, email_from: str | None, expected: str | None
+) -> None:
+    monkeypatch.setattr(email_module, "get_settings", lambda: _settings(email_from=email_from))
+    assert configured_sender_address() == expected
+
+
+@pytest.mark.parametrize(
+    ("org_contact", "expected"),
+    [
+        ("careers@acme.example", "careers@acme.example"),
+        (" careers@acme.example ", "careers@acme.example"),
+        (None, "zpr@zodiacpatent.com"),
+        ("   ", "zpr@zodiacpatent.com"),
+        # Not a valid address: never used as Reply-To.
+        ("not-an-email", "zpr@zodiacpatent.com"),
+        ("careers@", "zpr@zodiacpatent.com"),
+        # The retired brand's addresses are never a contact or Reply-To.
+        ("dbr@sigvitas.com", "zpr@zodiacpatent.com"),
+        ("HR@SIGVITAS.COM", "zpr@zodiacpatent.com"),
+        ("hr@mail.sigvitas.com", "zpr@zodiacpatent.com"),
+        # ...but a lookalike domain is someone else's, not the retired brand.
+        ("hr@notsigvitas.com", "hr@notsigvitas.com"),
+    ],
+)
+def test_the_contact_is_the_organizations_else_the_official_sender(
+    monkeypatch: pytest.MonkeyPatch, org_contact: str | None, expected: str
+) -> None:
+    monkeypatch.setattr(
+        email_module, "get_settings", lambda: _settings(email_from=OFFICIAL_EMAIL_FROM)
+    )
+    organization = Organization(name="Acme", slug="acme", careers_contact_email=org_contact)
+    assert notification_service.contact_email_for(organization) == expected
 
 
 # --- sender display name (branding) ---------------------------------------------
@@ -324,14 +415,20 @@ def test_resend_api_key_never_appears_in_settings_repr() -> None:
         ("SIGVITAS <noreply@sigvitas.example>", "Zodiac Patent <noreply@sigvitas.example>"),
         ('"Sigvitas Pvt. Ltd." <hr@example.test>', "Zodiac Patent <hr@example.test>"),
         (_FROM, _FROM),
+        (OFFICIAL_EMAIL_FROM, OFFICIAL_EMAIL_FROM),
     ],
 )
 async def test_resend_sender_is_always_branded_zodiac_patent(
     resend_api, email_from: str, expected: str
 ) -> None:
-    from pydantic import SecretStr
-
     api = resend_api()
     provider = ResendEmailProvider(api_key=SecretStr(_DUMMY_KEY), from_email=email_from)
     await provider.send(to="candidate@example.test", subject="Code", html="<p>1</p>")
     assert api.json()["from"] == expected
+
+
+def test_without_email_from_the_sender_address_is_the_smtp_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(email_module, "get_settings", lambda: _settings(**_SMTP))
+    assert configured_sender_address() == "zpr@zodiacpatent.com"

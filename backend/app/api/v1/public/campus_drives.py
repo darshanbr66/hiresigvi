@@ -78,6 +78,7 @@ async def request_email_verification(
     return EmailVerificationRequested(
         expires_in_seconds=sent.expires_in_seconds,
         resend_available_in_seconds=sent.resend_available_in_seconds,
+        delivery_confirmed=sent.delivery_confirmed,
     )
 
 

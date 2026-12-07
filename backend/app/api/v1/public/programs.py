@@ -155,6 +155,7 @@ async def request_email_verification(
     return EmailVerificationRequested(
         expires_in_seconds=sent.expires_in_seconds,
         resend_available_in_seconds=sent.resend_available_in_seconds,
+        delivery_confirmed=sent.delivery_confirmed,
     )
 
 
@@ -271,6 +272,7 @@ async def apply_to_program(
         program_title=result.program.title,
         candidate_email=application.candidate.email,
         confirmation_email_sent=result.submission.confirmation_email_sent,
+        confirmation_email_status=result.submission.confirmation_email_status,
         careers_contact_email=result.organization.careers_contact_email,
         submitted_at=application.applied_at,
     )

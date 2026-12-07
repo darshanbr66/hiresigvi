@@ -256,7 +256,7 @@ describe("EmailComposerModal", () => {
     expect(screen.queryByTitle("Email preview")).not.toBeInTheDocument();
   });
 
-  it("reports an SMTP problem honestly and does not claim success", async () => {
+  it("reports an email delivery problem honestly and does not claim success", async () => {
     vi.spyOn(api, "composeEmail").mockResolvedValue(composed("APPLICATION_RECEIVED"));
     vi.spyOn(api, "previewEmail").mockResolvedValue(preview);
     vi.spyOn(api, "sendEmail").mockRejectedValue(

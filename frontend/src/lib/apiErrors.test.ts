@@ -8,6 +8,16 @@ describe("friendlyMessage", () => {
     ).toBe("A passing result is required.");
   });
 
+  it("reports an unconfirmed email delivery as uncertain, never as sent or failed", () => {
+    const text = friendlyMessage({
+      status: 504,
+      code: "email_delivery_uncertain",
+      message: "The email service didn't confirm delivery in time.",
+    });
+    expect(text).toMatch(/may or may not have been sent/);
+    expect(text).toMatch(/before sending it again/);
+  });
+
   it("uses the product's wording for specific codes", () => {
     expect(
       friendlyMessage({ status: 409, code: "user_active", message: "Only a deactivated account can be deleted." }),

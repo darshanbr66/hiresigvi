@@ -274,7 +274,7 @@ describe("EmailPage (general email)", () => {
     expect(screen.queryByTitle("Email preview")).not.toBeInTheDocument();
   });
 
-  it("reports an SMTP problem honestly and does not claim success", async () => {
+  it("reports an email delivery problem honestly and does not claim success", async () => {
     vi.spyOn(api, "composeGeneralEmail").mockResolvedValue(composed());
     vi.spyOn(api, "previewGeneralEmail").mockResolvedValue(preview);
     vi.spyOn(api, "sendGeneralEmail").mockRejectedValue(

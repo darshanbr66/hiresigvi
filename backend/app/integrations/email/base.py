@@ -14,6 +14,14 @@ class EmailError(Exception):
     responses (CLAUDE.md § 2: "Email provider != business logic")."""
 
 
+class EmailDeliveryUncertainError(EmailError):
+    """The provider may or may not have delivered the message: the request
+    reached Resend but no answer came back (read timeout, dropped
+    connection). Neither a success nor a definite failure — the caller must
+    report it as uncertain, and nothing may resend it automatically (no SMTP
+    fallback, no retry), or the recipient could get it twice."""
+
+
 class EmailNotConfiguredError(EmailError):
     """Raised instead of pretending to send. No provider configured in the
     environment means no email can go out — the caller must never report
@@ -41,8 +49,13 @@ class EmailProvider(ABC):
 
 
 class UnconfiguredEmailProvider(EmailProvider):
-    """Selected when no provider is configured. Always raises — this is
-    the honest alternative to a fake success response."""
+    """Selected when neither Resend nor SMTP is usable. Always raises — this
+    is the honest alternative to a fake success response. The message names
+    the missing environment variables (names only, never values)."""
+
+    def __init__(self, missing: Sequence[str] = (), problems: Sequence[str] = ()) -> None:
+        self._missing = list(missing)
+        self._problems = list(problems)
 
     async def send(
         self,
@@ -55,8 +68,13 @@ class UnconfiguredEmailProvider(EmailProvider):
         cc: Sequence[str] = (),
         bcc: Sequence[str] = (),
     ) -> None:
+        detail = ""
+        if self._missing:
+            detail += " Not set: " + ", ".join(self._missing) + "."
+        for problem in self._problems:
+            detail += " " + problem
         raise EmailNotConfiguredError(
-            "Email is not configured. Set RESEND_API_KEY and EMAIL_FROM (production), or "
-            "SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD and SMTP_FROM_EMAIL (local "
-            "development), on the server to enable outbound email."
+            "Email is not configured on the server." + detail + " Set RESEND_API_KEY and "
+            "EMAIL_FROM (Resend, used first) and/or SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD "
+            "and SMTP_FROM_EMAIL (Hostinger SMTP, the fallback)."
         )

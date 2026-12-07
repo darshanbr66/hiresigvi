@@ -672,6 +672,7 @@ export interface PublicProgramApplicationResult {
   program_title: string;
   candidate_email: string;
   confirmation_email_sent: boolean;
+  confirmation_email_status?: "SENT" | "FAILED" | "UNCERTAIN";
   careers_contact_email: string | null;
   submitted_at: string;
 }

@@ -44,7 +44,7 @@ from app.core.logging import get_logger
 from app.core.phone import InvalidPhoneNumberError, normalize_phone
 from app.db.rls import set_tenant_context
 from app.email_templates.system import render_welcome_email
-from app.integrations.email import EmailError
+from app.integrations.email import EmailDeliveryUncertainError, EmailError
 from app.integrations.storage import ResumeStorage
 from app.models.application import Application, ApplicationSource, ApplicationStatus
 from app.models.campus_drive import CampusDrive, CampusDriveStatus
@@ -159,11 +159,22 @@ class VerifiedApplicant:
     existing_candidate: Candidate | None
 
 
+CONFIRMATION_EMAIL_SENT = "SENT"
+CONFIRMATION_EMAIL_FAILED = "FAILED"
+#: Delivery not confirmed in time — it may or may not have been sent.
+CONFIRMATION_EMAIL_UNCERTAIN = "UNCERTAIN"
+
+
 @dataclass(frozen=True)
 class SubmissionResult:
     application: Application
     outcome: PublicApplicationOutcome
-    confirmation_email_sent: bool
+    #: SENT / FAILED / UNCERTAIN.
+    confirmation_email_status: str
+
+    @property
+    def confirmation_email_sent(self) -> bool:
+        return self.confirmation_email_status == CONFIRMATION_EMAIL_SENT
 
 
 async def _already_applied_to(
@@ -808,7 +819,7 @@ async def submit_application(
     await db.commit()
     await set_tenant_context(db, organization.id)
 
-    email_sent = await _send_welcome_email(
+    email_status = await _send_welcome_email(
         db,
         organization=organization,
         candidate=candidate,
@@ -820,7 +831,7 @@ async def submit_application(
     reloaded = await application_service.get_application(db, application.id)
     assert reloaded is not None
     return SubmissionResult(
-        application=reloaded, outcome=outcome, confirmation_email_sent=email_sent
+        application=reloaded, outcome=outcome, confirmation_email_status=email_status
     )
 
 
@@ -919,17 +930,19 @@ async def _send_welcome_email(
     job: Job,
     application: Application,
     eligible_for_role: bool,
-) -> bool:
+) -> str:
     """Sent after every successful verified submission, whatever the
     screening decided (`eligible_for_role=False` = the screened-out version).
     Best-effort by design: the application is already committed, so a
-    delivery failure is logged and audited — and reported as "not sent" to
-    the candidate — but never undoes or fails the submission."""
+    delivery failure is logged and audited — and reported as "not sent" (or,
+    when delivery wasn't confirmed in time, "uncertain") to the candidate —
+    but never undoes or fails the submission."""
+    contact_email = notification_service.contact_email_for(organization)
     rendered = render_welcome_email(
         company_name=organization.name,
         candidate_name=candidate.full_name,
         job_title=job.title,
-        contact_email=organization.careers_contact_email,
+        contact_email=contact_email,
         eligible_for_role=eligible_for_role,
     )
     label = f"{candidate.full_name} — {job.title}"
@@ -939,9 +952,24 @@ async def _send_welcome_email(
             subject=rendered.subject,
             html=rendered.html,
             text=rendered.text,
-            reply_to=organization.careers_contact_email,
+            reply_to=contact_email,
             kind="candidate_welcome",
         )
+    except EmailDeliveryUncertainError:
+        await activity_service.record_activity(
+            db,
+            organization_id=organization.id,
+            actor=None,
+            action="CANDIDATE_WELCOME_EMAIL_UNCERTAIN",
+            entity_type="application",
+            entity_id=application.id,
+            entity_label=label,
+            description=(
+                f"The automatic welcome email to {candidate.full_name} may or may not have "
+                "been delivered: the email service did not confirm it in time."
+            ),
+        )
+        return CONFIRMATION_EMAIL_UNCERTAIN
     except EmailError as exc:
         await activity_service.record_activity(
             db,
@@ -954,7 +982,7 @@ async def _send_welcome_email(
             description=f"The automatic welcome email to {candidate.full_name} could not be sent.",
             reason=str(exc)[:500],
         )
-        return False
+        return CONFIRMATION_EMAIL_FAILED
 
     await activity_service.record_activity(
         db,
@@ -966,7 +994,7 @@ async def _send_welcome_email(
         entity_label=label,
         description=f'Welcome email sent to {candidate.full_name} ("{rendered.subject}").',
     )
-    return True
+    return CONFIRMATION_EMAIL_SENT
 
 
 async def identify_applicant(

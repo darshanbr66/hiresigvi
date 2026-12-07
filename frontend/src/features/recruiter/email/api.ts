@@ -7,7 +7,7 @@ import type {
   GeneralEmailSendResult,
 } from "../../../types/email";
 
-/** General (non-application) email. The SMTP account is server-side only —
+/** General (non-application) email. The sending accounts (Resend, SMTP fallback) are server-side only —
  * nothing here can choose or see it. */
 
 export function composeGeneralEmail(payload: EmailComposeRequest, accessToken: string) {

@@ -269,6 +269,8 @@ export function JobApplicationForm(
   const [submitProgress, setSubmitProgress] = useState<number | null>(null);
 
   const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
+  // false when the email service didn't confirm the code's delivery in time.
+  const [codeDeliveryConfirmed, setCodeDeliveryConfirmed] = useState(true);
   const [code, setCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
   const [verification, setVerification] = useState<{ email: string; token: string } | null>(null);
@@ -486,6 +488,7 @@ export function JobApplicationForm(
           : requestEmailCode(props.slug, values.email.trim(), props.jobId),
     onSuccess: (data) => {
       setCodeSentTo(normalizedEmail);
+      setCodeDeliveryConfirmed(data.delivery_confirmed !== false);
       setCode("");
       setResendIn(data.resend_available_in_seconds);
       setFormError(null);
@@ -789,7 +792,13 @@ export function JobApplicationForm(
 
       {step === "verify" && (
         <div className="apply-step-body apply-verify">
-          {codeSentTo === normalizedEmail ? (
+          {codeSentTo === normalizedEmail && !codeDeliveryConfirmed ? (
+            <p>
+              We couldn't confirm that your 6-digit code was sent to{" "}
+              <strong>{values.email.trim()}</strong>. If it arrives (check your spam folder), enter
+              it below. If it doesn't, request a new code.
+            </p>
+          ) : codeSentTo === normalizedEmail ? (
             <p>
               We sent a 6-digit code to <strong>{values.email.trim()}</strong>. Enter it below to
               verify your email address. Check your spam folder if it doesn't arrive.

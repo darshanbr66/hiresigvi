@@ -222,6 +222,7 @@ export async function applyToProgram(
     job_title: result.program_title,
     candidate_email: result.candidate_email,
     confirmation_email_sent: result.confirmation_email_sent,
+    confirmation_email_status: result.confirmation_email_status,
     careers_contact_email: result.careers_contact_email,
     submitted_at: result.submitted_at,
   };

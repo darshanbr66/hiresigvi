@@ -1,24 +1,29 @@
+import json
 import os
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from types import SimpleNamespace
 
+import httpx
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
 
-# A developer's local .env may hold real SMTP/Resend credentials. Environment
-# variables take precedence over .env in pydantic-settings, so blanking them
-# here — before `app.*` (and therefore Settings) is imported — guarantees no
-# test can ever deliver a real email. Tests that need a configured provider
-# monkeypatch `get_email_provider`/`get_settings` explicitly.
+# A developer's local .env holds the real Resend and Hostinger SMTP
+# credentials. Environment variables take precedence over .env in
+# pydantic-settings, so blanking them here — before `app.*` (and therefore
+# Settings) is imported — guarantees no test can ever deliver a real email
+# through either provider. Tests that need a configured provider use
+# `resend_api` (a mocked Resend HTTP API, below), a fake SMTP server, or
+# monkeypatch `get_email_provider` explicitly.
 for _name in (
+    "RESEND_API_KEY",
     "SMTP_HOST",
     "SMTP_USERNAME",
     "SMTP_PASSWORD",
     "SMTP_FROM_EMAIL",
-    "RESEND_API_KEY",
     "EMAIL_FROM",
     # Same rule for the Sigvi assistant: no test may ever reach the real
     # Gemini API, whatever a developer's .env holds.
@@ -70,8 +75,8 @@ SUPER_ADMIN_PASSWORD = "SuperSecretPass1"
 
 
 class RecordingEmailProvider(EmailProvider):
-    """Stands in for the SMTP server: records every email the application
-    tries to send (or raises `error` instead), so tests can assert exactly
+    """Stands in for the email provider (Resend + SMTP fallback): records every email the
+    application tries to send (or raises `error` instead), so tests can assert exactly
     what did — and, just as importantly, did not — go out."""
 
     def __init__(self, error: EmailError | None = None) -> None:
@@ -126,6 +131,70 @@ def otp_settings(monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(email_verification_service, "get_settings", lambda: patched)
 
     return apply
+
+
+# A test literal, never a real credential.
+DUMMY_RESEND_KEY = "re_dummy_test_key_not_real"
+OFFICIAL_EMAIL_FROM = "Zodiac Patent <zpr@zodiacpatent.com>"
+
+
+class ResendApiRecorder:
+    """Every request the app made to the (mocked) Resend API."""
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+
+    def json(self, index: int = 0) -> dict:
+        return json.loads(self.requests[index].content)
+
+    @property
+    def payloads(self) -> list[dict]:
+        return [json.loads(r.content) for r in self.requests]
+
+
+@pytest.fixture
+def resend_api(monkeypatch: pytest.MonkeyPatch) -> Callable[..., ResendApiRecorder]:
+    """Routes the Resend provider's HTTP client through `httpx.MockTransport`
+    — no test ever reaches the real API. Call with a `respond` callable
+    (request -> Response), an exception to raise, or nothing (200 + an id).
+    `configure=True` also configures Resend (RESEND_API_KEY = a dummy key,
+    EMAIL_FROM = the official sender) for code that resolves the provider
+    itself; other settings are untouched."""
+    from app.core.config import get_settings
+    from app.integrations import email as email_module
+    from app.integrations.email import resend_provider
+
+    real_client = httpx.AsyncClient
+
+    def install(
+        respond: Callable[[httpx.Request], httpx.Response] | Exception | None = None,
+        *,
+        configure: bool = False,
+        email_from: str = OFFICIAL_EMAIL_FROM,
+    ) -> ResendApiRecorder:
+        recorder = ResendApiRecorder()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            recorder.requests.append(request)
+            if isinstance(respond, Exception):
+                raise respond
+            if respond is None:
+                return httpx.Response(200, json={"id": f"email_{len(recorder.requests)}"})
+            return respond(request)
+
+        monkeypatch.setattr(
+            resend_provider.httpx,
+            "AsyncClient",
+            lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+        )
+        if configure:
+            settings = get_settings().model_copy(
+                update={"resend_api_key": SecretStr(DUMMY_RESEND_KEY), "email_from": email_from}
+            )
+            monkeypatch.setattr(email_module, "get_settings", lambda: settings)
+        return recorder
+
+    return install
 
 
 @pytest.fixture
@@ -230,7 +299,9 @@ def make_minimal_pdf(text: str) -> bytes:
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     stream = f"BT /F1 18 Tf 72 720 Td ({text}) Tj ET".encode()
-    objects.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
+    objects.append(
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream"
+    )
 
     out = bytearray(b"%PDF-1.4\n")
     offsets = [0]

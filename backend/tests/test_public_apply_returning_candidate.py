@@ -131,7 +131,11 @@ async def test_profile_is_only_returned_after_the_code_is_verified(
     # Requesting a code says nothing about the address.
     response, code = await request_code(client, ctx["slug"], "ola@example.com")
     assert response.status_code == 202
-    assert set(response.json()) == {"expires_in_seconds", "resend_available_in_seconds"}
+    assert set(response.json()) == {
+        "expires_in_seconds",
+        "resend_available_in_seconds",
+        "delivery_confirmed",
+    }
 
     # A wrong code: refused, and nothing about the profile comes back.
     wrong = "000000" if code != "000000" else "111111"

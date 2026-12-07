@@ -140,6 +140,7 @@ CANDIDATE_CONFIRMATION_FIELDS = {
     "job_title",
     "candidate_email",
     "confirmation_email_sent",
+    "confirmation_email_status",  # SENT / FAILED / UNCERTAIN — email delivery only
     "careers_contact_email",
     "submitted_at",
 }

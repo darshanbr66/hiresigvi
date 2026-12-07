@@ -316,10 +316,20 @@ properties, all implemented in `app/services/email_verification_service.py`:
   response reports the number of rows actually removed, and one concise log line
   (counts, actor, organization — no per-row records) is written per request.
   Recruiters and hiring managers get 403 on all of them.
-- Outbound email is audited in the same table: `CANDIDATE_EMAIL_SENT/FAILED`
-  (application email) and `GENERAL_EMAIL_SENT/FAILED` (general email) record
-  who sent which template with which subject to which addresses and whether it
-  worked — never the message body and never any SMTP configuration.
+- Outbound email is audited in the same table:
+  `CANDIDATE_EMAIL_SENT/FAILED/UNCERTAIN` (application email),
+  `GENERAL_EMAIL_SENT/FAILED/UNCERTAIN` (general email) and
+  `CANDIDATE_WELCOME_EMAIL_SENT/FAILED/UNCERTAIN` record who sent which
+  template with which subject to which addresses and whether it worked
+  (`UNCERTAIN`: the email service didn't confirm delivery in time) — never the message body and never any email-provider configuration.
+  The Resend API key and the SMTP password (`RESEND_API_KEY`, `SMTP_PASSWORD`,
+  both `SecretStr`) are read only inside their provider at send time; failures
+  log the HTTP status / Resend's error name or the exception type only, never
+  a secret, the recipients' addresses, the subject or the body. SMTP is never
+  used without encryption (`SMTP_USE_SSL` or `SMTP_USE_TLS`).
+- Contact / Reply-To: the organization's recruitment contact only when it is a
+  valid address and not on the retired `sigvitas.com` domain; otherwise the
+  official `zpr@zodiacpatent.com` — never a staff member's login address.
 - Never logged: passwords, raw tokens (access, refresh, or invitation),
   provider API keys, full request/response bodies of authentication
   endpoints.

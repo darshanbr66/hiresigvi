@@ -88,7 +88,7 @@ organization (or an actor) and scopes queries to it.
 | `workflows/application_workflow.py` | application status transition table | test_applications |
 | `workflows/program_workflow.py` | program, eligibility, scholarship, training, offer, agreement transitions; program gates on application status | test_programs |
 | `integrations/documents/question_import.py` | rule-based PDF/DOCX/XLSX/CSV question parser with size, signature, row/page and archive limits | test_question_import |
-| `integrations/email/` | `EmailProvider`: Resend (HTTPS) or SMTP; never a fake success | test_email_resend, test_email_smtp |
+| `integrations/email/` | `EmailProvider`: Resend (HTTPS) first, SMTP fallback (`FallbackEmailProvider`); never a fake success | test_email_resend, test_email_smtp, test_email_fallback, test_email_resend_workflows |
 | `integrations/storage/` | `ResumeStorage`: local disk or MongoDB GridFS | test_resume_storage, test_resume_mongodb_provider |
 | `integrations/ai/` | LLM/embedding/chat providers (Groq, Gemini, Anthropic, OpenAI, Ollama) behind interfaces | test_ai_provider_selection, test_groq_screening_fallback |
 | `core/exceptions.py` | `AppError` family and the error envelope | (every API test) |

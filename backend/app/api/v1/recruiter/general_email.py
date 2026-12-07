@@ -2,8 +2,10 @@
 previews and sends a professional templated email to addresses they type.
 
 This is deliberately not a mail client: it always sends from the configured
-platform SMTP address (Reply-To = the sender), reuses the same templates and
-HTML layout as application emails, and every send is audited. The SMTP
+platform address (`EMAIL_FROM` via Resend, or `SMTP_FROM_EMAIL` via the SMTP
+fallback — both zpr@zodiacpatent.com; Reply-To = the organization's
+recruitment contact, else that platform address), reuses the same templates
+and HTML layout as application emails, and every send is audited. The email
 configuration is never read from, or returned to, the client.
 """
 
@@ -69,10 +71,12 @@ async def send_general_email(
     current_user: User = Depends(require_permission("application.email.send")),
     db: AsyncSession = Depends(get_db),
 ) -> GeneralEmailSendResponse:
-    """Explicit send. No SMTP configuration -> 503 `email_not_configured`;
-    provider failure -> 502 `email_delivery_failed`; unfilled placeholders ->
-    422. The outcome is recorded in Activities (`GENERAL_EMAIL_SENT` /
-    `GENERAL_EMAIL_FAILED`) with the recipients and subject, never the body."""
+    """Explicit send. No email configuration -> 503 `email_not_configured`;
+    provider failure -> 502 `email_delivery_failed`; delivery not confirmed
+    in time -> 504 `email_delivery_uncertain`; unfilled placeholders -> 422.
+    The outcome is recorded in Activities (`GENERAL_EMAIL_SENT` /
+    `GENERAL_EMAIL_FAILED` / `GENERAL_EMAIL_UNCERTAIN`) with the recipients
+    and subject, never the body."""
     sent = await email_composer.send_general_email(db, actor=current_user, draft=payload)
     return GeneralEmailSendResponse(
         sent=True, to=sent.to, cc=sent.cc, bcc=sent.bcc, subject=sent.rendered.subject

@@ -13,15 +13,19 @@ from app.integrations.email.branding import from_header
 logger = get_logger(__name__)
 
 _SMTP_TIMEOUT_SECONDS = 20
-# Port 465 is implicit-TLS (SMTPS); every other port (587 submission) starts
-# in plaintext and upgrades with STARTTLS when `use_tls` is set.
-_IMPLICIT_TLS_PORT = 465
 
 
 class SmtpEmailProvider(EmailProvider):
     """Real SMTP delivery via the standard library — no third-party
-    dependency. `smtplib` is blocking, so the actual send runs in a worker
-    thread and never stalls the event loop.
+    dependency — used as the fallback when Resend definitely fails (Hostinger:
+    smtp.hostinger.com:465, implicit SSL). `smtplib` is blocking, so the
+    actual send runs in a worker thread and never stalls the event loop.
+
+    Encryption is explicit: `implicit_ssl` connects with SSL from the first
+    byte (SMTPS, port 465); otherwise `starttls` upgrades a plaintext
+    connection (port 587). With neither, the provider refuses to construct —
+    the password is never sent in the clear. One connection attempt per
+    message, never retried.
 
     Failure messages are deliberately generic per failure class: they are
     shown to the recruiter, and must never contain the password or a raw
@@ -37,15 +41,21 @@ class SmtpEmailProvider(EmailProvider):
         password: SecretStr,
         from_email: str,
         from_name: str,
-        use_tls: bool,
+        implicit_ssl: bool,
+        starttls: bool,
     ) -> None:
+        if not implicit_ssl and not starttls:
+            raise ValueError(
+                "SMTP needs SMTP_USE_SSL or SMTP_USE_TLS: never send a password in the clear."
+            )
         self._host = host
         self._port = port
         self._username = username
         self._password = password
         self._from_email = from_email
         self._from_name = from_name
-        self._use_tls = use_tls
+        self._implicit_ssl = implicit_ssl
+        self._starttls = starttls and not implicit_ssl
 
     def _build_message(
         self,
@@ -78,14 +88,14 @@ class SmtpEmailProvider(EmailProvider):
 
     def _send_blocking(self, message: EmailMessage) -> None:
         context = ssl.create_default_context()
-        if self._port == _IMPLICIT_TLS_PORT:
+        if self._implicit_ssl:
             server: smtplib.SMTP = smtplib.SMTP_SSL(
                 self._host, self._port, timeout=_SMTP_TIMEOUT_SECONDS, context=context
             )
         else:
             server = smtplib.SMTP(self._host, self._port, timeout=_SMTP_TIMEOUT_SECONDS)
         with server:
-            if self._port != _IMPLICIT_TLS_PORT and self._use_tls:
+            if self._starttls:
                 server.starttls(context=context)
             server.login(self._username, self._password.get_secret_value())
             server.send_message(message)

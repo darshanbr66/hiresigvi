@@ -47,13 +47,19 @@ export interface PublicApplicationResult {
   candidate_email: string;
   /** true only if the confirmation email was actually sent. */
   confirmation_email_sent: boolean;
+  /** UNCERTAIN = delivery wasn't confirmed in time; it may or may not have been sent. */
+  confirmation_email_status?: ConfirmationEmailStatus;
   careers_contact_email: string | null;
   submitted_at: string;
 }
 
+export type ConfirmationEmailStatus = "SENT" | "FAILED" | "UNCERTAIN";
+
 export interface EmailVerificationRequested {
   expires_in_seconds: number;
   resend_available_in_seconds: number;
+  /** false: the email service didn't confirm delivery in time — the code may or may not arrive. */
+  delivery_confirmed?: boolean;
 }
 
 /** A returning candidate's stored profile — mirrors the backend's

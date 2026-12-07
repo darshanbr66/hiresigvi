@@ -123,6 +123,7 @@ def _careers_result(ctx: ApplyContext, result: SubmittedDraft) -> PublicApplicat
         job_title=application.job.title,
         candidate_email=application.candidate.email,
         confirmation_email_sent=result.submission.confirmation_email_sent,
+        confirmation_email_status=result.submission.confirmation_email_status,
         careers_contact_email=ctx.organization.careers_contact_email,
         submitted_at=application.applied_at,
     )

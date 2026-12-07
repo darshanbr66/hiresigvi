@@ -2,23 +2,24 @@
 professional templated email to addresses they type — with the same manual-only
 rule, RBAC, tenant isolation, honest failures and audit as application email."""
 
-import smtplib
-
+import httpx
 import pytest
 from httpx import AsyncClient
-from pydantic import SecretStr
 
-from app.core.config import Settings
-from app.integrations import email as email_module
 from app.integrations.email import EmailError
 from app.models.user import User
 from app.services import notification_service
-from tests.conftest import SUPER_ADMIN_EMAIL, SUPER_ADMIN_PASSWORD, RecordingEmailProvider, login
+from tests.conftest import (
+    DUMMY_RESEND_KEY,
+    SUPER_ADMIN_EMAIL,
+    SUPER_ADMIN_PASSWORD,
+    RecordingEmailProvider,
+    login,
+)
 from tests.test_applications import _org_admin_headers
 from tests.test_email_workflow import _staff_headers
 
 _URL = "/api/v1/recruiter/email"
-_DUMMY_SMTP_PASSWORD = "dummy-test-password-not-real"
 
 
 async def _org(client: AsyncClient, slug: str, name: str = "Acme Corp") -> dict:
@@ -418,7 +419,7 @@ async def test_provider_failure_returns_an_honest_error_and_is_audited(
     assert "GENERAL_EMAIL_SENT" not in actions
 
 
-async def test_unconfigured_smtp_returns_a_configuration_error(
+async def test_unconfigured_email_returns_a_configuration_error(
     client: AsyncClient, super_admin: User
 ) -> None:
     ctx = await _org(client, "gen-unconfigured")
@@ -430,34 +431,19 @@ async def test_unconfigured_smtp_returns_a_configuration_error(
     assert response.json()["error"]["code"] == "email_not_configured"
 
 
-async def test_no_smtp_configuration_or_credentials_are_ever_exposed(
+async def test_no_email_configuration_or_credentials_are_ever_exposed(
     client: AsyncClient,
     super_admin: User,
-    monkeypatch: pytest.MonkeyPatch,
+    resend_api,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    settings = Settings(  # type: ignore[call-arg]
-        _env_file=None,
-        database_url="postgresql+psycopg://u:p@localhost/db",
-        jwt_secret_key="x" * 32,
-        smtp_host="smtp.example.test",
-        smtp_username="sender@example.test",
-        smtp_password=SecretStr(_DUMMY_SMTP_PASSWORD),
-        smtp_from_email="sender@example.test",
-    )
-    monkeypatch.setattr(email_module, "get_settings", lambda: settings)
+    def _rejecting_with_key(request: httpx.Request) -> httpx.Response:
+        key = request.headers["Authorization"].removeprefix("Bearer ")
+        return httpx.Response(
+            401, json={"name": "invalid_api_key", "message": f"API key {key} is invalid"}
+        )
 
-    class _RejectingSmtp:
-        def __init__(self, *args: object, **kwargs: object) -> None: ...
-        def __enter__(self) -> "_RejectingSmtp":
-            return self
-        def __exit__(self, *exc: object) -> None:
-            return None
-        def starttls(self, **kwargs: object) -> None: ...
-        def login(self, username: str, password: str) -> None:
-            raise smtplib.SMTPAuthenticationError(535, f"bad credentials {password}".encode())
-
-    monkeypatch.setattr(smtplib, "SMTP", _RejectingSmtp)
+    api = resend_api(_rejecting_with_key, configure=True)
     ctx = await _org(client, "gen-secrets")
     composed = await _compose(client, ctx["headers"], "GENERAL")
     draft = _draft(composed.json())
@@ -467,12 +453,14 @@ async def test_no_smtp_configuration_or_credentials_are_ever_exposed(
     failed = await client.post(f"{_URL}/send", json=draft, headers=ctx["headers"])
     activities = await client.get("/api/v1/recruiter/activities", headers=ctx["headers"])
 
+    assert len(api.requests) == 1
     assert failed.status_code == 502
     for response in (composed, templates, preview, failed, activities):
-        assert _DUMMY_SMTP_PASSWORD not in response.text
-        assert "smtp.example.test" not in response.text
-        assert "sender@example.test" not in response.text
-    assert _DUMMY_SMTP_PASSWORD not in caplog.text
-    # A client can't supply SMTP settings either: unknown fields are ignored.
-    hostile = {**draft, "smtp_host": "evil.example.com", "smtp_password": "x"}
-    assert (await client.post(f"{_URL}/preview", json=hostile, headers=ctx["headers"])).status_code == 200
+        assert DUMMY_RESEND_KEY not in response.text
+        assert "api.resend.com" not in response.text
+    assert DUMMY_RESEND_KEY not in caplog.text
+    # A client can't supply email settings either: unknown fields are ignored.
+    hostile = {**draft, "resend_api_key": "x", "email_from": "evil@evil.example", "smtp_host": "x"}
+    preview = await client.post(f"{_URL}/preview", json=hostile, headers=ctx["headers"])
+    assert preview.status_code == 200
+    assert "evil.example" not in preview.text

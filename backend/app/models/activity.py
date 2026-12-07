@@ -11,9 +11,13 @@ from app.db.mixins import TenantScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
 class Activity(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
     """Append-only audit trail for actions that change or remove
     organization data outside of a workflow status transition that already
-    has its own history table (ApplicationStatusHistory). Nothing in this
-    app ever updates or deletes an Activity row — it is written once by
-    `app/services/activity_service.py` and only ever read back.
+    has its own history table (ApplicationStatusHistory). Written once by
+    `app/services/activity_service.py`. The one update path: permanently
+    deleting a candidate redacts that person's name, email and mobile number
+    from the text of their entries (app/services/candidate_deletion_service.py
+    § `_redact_audit_log`) — the entries themselves, with actor, action,
+    time, entity ids and reason, stay. (ORG_ADMIN can also delete entries via
+    `activity.delete`.)
 
     `actor_name`/`actor_email` are denormalized snapshots (not just a FK)
     so the audit trail stays legible even if the acting user's own record

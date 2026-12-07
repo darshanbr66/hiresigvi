@@ -311,7 +311,7 @@ async def test_application_for_a_candidate_from_another_org_is_rejected(
     assert response.status_code == 404
 
 
-async def test_delete_application_soft_deletes_and_records_an_activity(
+async def test_delete_application_permanently_deletes_and_records_an_activity(
     client: AsyncClient, super_admin: User
 ) -> None:
     org = await _bootstrap_org(client, "applications-delete-happy")
@@ -334,25 +334,27 @@ async def test_delete_application_soft_deletes_and_records_an_activity(
         headers=headers,
     )
     assert delete_response.status_code == 200, delete_response.text
-    assert delete_response.json()["deleted_at"] is not None
+    # The candidate's only application: the candidate goes with it
+    # (tests/test_candidate_deletion.py covers every case in depth).
+    assert delete_response.json() == {
+        "candidate_id": candidate_id,
+        "candidate_deleted": True,
+        "deleted_application_ids": [application["id"]],
+    }
 
     listing = await client.get("/api/v1/recruiter/applications", headers=headers)
     assert application["id"] not in [a["id"] for a in listing.json()]
-
-    # Still reachable by id — the candidate/job link and status history
-    # (not exercised directly here) are never destroyed by this delete.
     detail = await client.get(
         f"/api/v1/recruiter/applications/{application['id']}", headers=headers
     )
-    assert detail.status_code == 200
-    assert detail.json()["deleted_at"] is not None
+    assert detail.status_code == 404
 
     second_delete = await client.post(
         f"/api/v1/recruiter/applications/{application['id']}/delete",
         json={"reason": "Again."},
         headers=headers,
     )
-    assert second_delete.status_code == 409
+    assert second_delete.status_code == 404
 
     activities = await client.get("/api/v1/recruiter/activities", headers=headers)
     delete_entries = [a for a in activities.json() if a["action"] == "APPLICATION_DELETED"]

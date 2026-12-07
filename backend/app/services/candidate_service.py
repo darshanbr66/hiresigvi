@@ -1,5 +1,4 @@
 import uuid
-from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -191,33 +190,8 @@ async def update_candidate(
     return candidate
 
 
-async def delete_candidate(
-    db: AsyncSession, candidate: Candidate, *, actor: User, reason: str
-) -> Candidate:
-    """Soft-deletes: keeps the row (and every Application/Note/
-    AssessmentInvitation pointing at it) but removes it from
-    `list_candidates` and records an Activity, per CLAUDE.md's "never
-    silently destroy historical recruitment records" rule."""
-    if candidate.deleted_at is not None:
-        raise ConflictError("This candidate has already been deleted.")
-
-    candidate.deleted_at = datetime.now(UTC)
-    candidate.deleted_by_user_id = actor.id
-    candidate.deletion_reason = reason
-    await db.flush()
-
-    await activity_service.record_activity(
-        db,
-        organization_id=candidate.organization_id,
-        actor=actor,
-        action="CANDIDATE_DELETED",
-        entity_type="candidate",
-        entity_id=candidate.id,
-        entity_label=f"{candidate.full_name} ({candidate.email})",
-        description=f"Candidate {candidate.full_name} was deleted.",
-        reason=reason,
-    )
-    return candidate
+# Deleting a candidate is permanent and takes their applications with it:
+# app/services/candidate_deletion_service.py.
 
 
 #: The candidate-journey audit actions shown on the candidate page — a

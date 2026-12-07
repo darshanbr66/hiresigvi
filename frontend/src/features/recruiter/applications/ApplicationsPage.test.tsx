@@ -507,3 +507,86 @@ describe("ApplicationsPage — server-side search and filters", () => {
     expect(screen.queryByText("Application detail page")).not.toBeInTheDocument();
   });
 });
+
+describe("ApplicationsPage — permanent deletion", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(api, "listApplicationsPage").mockResolvedValue(
+      pageOf([makeApplication(1), makeApplication(2)]),
+    );
+    vi.spyOn(jobsApi, "listJobs").mockResolvedValue([makeJob("job-1", "Data Analyst")]);
+    vi.spyOn(candidatesApi, "listCandidates").mockResolvedValue([]);
+    vi.spyOn(campusDrivesApi, "listCampusDrives").mockResolvedValue([]);
+    vi.spyOn(institutionsApi, "listInstitutions").mockResolvedValue([]);
+  });
+
+  async function confirmDelete(reason = "Duplicate application") {
+    renderPage();
+    await screen.findByText("Candidate 1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Reason for deletion"), {
+      target: { value: reason },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete application" }));
+    return dialog;
+  }
+
+  it("warns that the deletion is permanent and can take the candidate with it", async () => {
+    renderPage();
+    await screen.findByText("Candidate 1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("permanently deletes this application");
+    expect(dialog).toHaveTextContent(
+      "If it is Candidate 1's only application, their candidate profile and uploaded documents are permanently deleted too.",
+    );
+    expect(dialog).toHaveTextContent("This can't be undone");
+  });
+
+  it("says the candidate was deleted too when it was their only application", async () => {
+    const remove = vi.spyOn(api, "deleteApplication").mockResolvedValue({
+      candidate_id: "cand-1",
+      candidate_deleted: true,
+      deleted_application_ids: ["app-1"],
+    });
+    await confirmDelete();
+
+    expect(
+      await screen.findByText(
+        "Application deleted. It was Candidate 1's only application, so their candidate profile was deleted too.",
+      ),
+    ).toBeInTheDocument();
+    expect(remove).toHaveBeenCalledWith("app-1", { reason: "Duplicate application" }, "test-token");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("says only the application was deleted when the candidate has others", async () => {
+    vi.spyOn(api, "deleteApplication").mockResolvedValue({
+      candidate_id: "cand-1",
+      candidate_deleted: false,
+      deleted_application_ids: ["app-1"],
+    });
+    await confirmDelete();
+
+    expect(await screen.findByText("Application for Candidate 1 was deleted.")).toBeInTheDocument();
+  });
+
+  it("keeps the dialog open with the server's message when the delete is refused", async () => {
+    vi.spyOn(api, "deleteApplication").mockRejectedValue(
+      new ApiError(
+        `This application can't be deleted. The candidate is enrolled in the recruitment program "Scholarship" (fee payments). These contractual and financial records must be kept, so nothing was deleted.`,
+        409,
+        "program_records_exist",
+      ),
+    );
+    const dialog = await confirmDelete();
+
+    expect(
+      await within(dialog).findByText(
+        `This application can't be deleted. The candidate is enrolled in the recruitment program "Scholarship" (fee payments). These contractual and financial records must be kept, so nothing was deleted.`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});

@@ -24,6 +24,7 @@ from app.schemas.candidate import (
     CandidateDeleteRequest,
     CandidateResponse,
     CandidateUpdateRequest,
+    DeletionResultResponse,
     ReapplyGrantResponse,
     ReapplyPermissionGrantedResponse,
     ReapplySearchResult,
@@ -33,6 +34,7 @@ from app.schemas.candidate_history import CandidateHistoryResponse
 from app.schemas.screening import ScreeningRunResponse
 from app.services import (
     application_service,
+    candidate_deletion_service,
     candidate_service,
     hr_candidate_intake_service,
     reapply_service,
@@ -123,20 +125,29 @@ async def update_candidate(
     return CandidateResponse.model_validate(updated)
 
 
-@router.post("/{candidate_id}/delete", response_model=CandidateResponse)
+@router.post("/{candidate_id}/delete", response_model=DeletionResultResponse)
 async def delete_candidate(
     candidate_id: uuid.UUID,
     payload: CandidateDeleteRequest,
     current_user: User = Depends(require_permission("candidate.delete")),
     db: AsyncSession = Depends(get_db),
-) -> CandidateResponse:
-    candidate = await candidate_service.get_candidate(db, candidate_id)
-    if candidate is None:
-        raise NotFoundError("Candidate not found.")
-    deleted = await candidate_service.delete_candidate(
-        db, candidate, actor=current_user, reason=payload.reason
+) -> DeletionResultResponse:
+    """Permanently deletes the candidate with every application and all
+    related data. 404 for an unknown / other-tenant candidate; 409
+    `program_records_exist` when program records must be kept."""
+    assert current_user.organization_id is not None
+    result = await candidate_deletion_service.delete_candidate(
+        db,
+        organization_id=current_user.organization_id,
+        candidate_id=candidate_id,
+        actor=current_user,
+        reason=payload.reason,
     )
-    return CandidateResponse.model_validate(deleted)
+    return DeletionResultResponse(
+        candidate_id=result.candidate_id,
+        candidate_deleted=result.candidate_deleted,
+        deleted_application_ids=result.deleted_application_ids,
+    )
 
 
 @router.get("/{candidate_id}/history", response_model=CandidateHistoryResponse)

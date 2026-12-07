@@ -44,9 +44,13 @@ always `uuid`.
   indexed, and covered by an RLS policy (see `docs/security.md`).
 - Soft deletion (`deleted_at timestamptz NULL`) is used only where the
   business need is real: `Job` (closed/withdrawn jobs must remain visible in
-  historical reports), `Candidate` (right-to-erasure/GDPR-style requests
-  should be a status change with retained audit trail, not a hard delete),
-  and `Assessment` (must remain referenceable by past invitations/attempts).
+  historical reports) and `Assessment` (must remain referenceable by past
+  invitations/attempts). `Candidate` and `Application` still carry
+  `deleted_at` columns from an earlier soft-delete, but HR deletion is now a
+  permanent hard delete (`app/services/candidate_deletion_service.py`,
+  docs/recruitment-workflow.md § 7); rows archived before that change keep
+  their `deleted_at` and stay hidden from every list until purged with
+  `scripts/purge_legacy_soft_deleted.py` (§ 7a there).
   Everything else uses normal hard deletes or relies on status enums —
   not adding `deleted_at` everywhere "just in case."
 - Enums are implemented as Postgres native `ENUM` types (via SQLAlchemy

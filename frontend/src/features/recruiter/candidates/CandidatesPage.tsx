@@ -173,12 +173,17 @@ export function CandidatesPage() {
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteCandidate(pendingDelete!.id, deleteReason.trim(), accessToken as string),
-    onSuccess: (_data, _vars) => {
-      showToast(`${pendingDelete?.full_name} was deleted.`, "success");
+    onSuccess: (result) => {
+      const count = result.deleted_application_ids.length;
+      showToast(
+        `${pendingDelete?.full_name} and ${count} application${count === 1 ? "" : "s"} were permanently deleted.`,
+        "success",
+      );
       setPendingDelete(null);
       setDeleteReason("");
       setDeleteError(null);
       void queryClient.invalidateQueries({ queryKey: CANDIDATES_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "applications"] });
     },
     onError: (err) => {
       setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
@@ -470,8 +475,10 @@ export function CandidatesPage() {
               <strong>Email:</strong> {pendingDelete.email}
             </p>
             <p className="muted">
-              This removes {pendingDelete.full_name} from your active candidate list. Their
-              applications and history are preserved, and this action is recorded in Activities.
+              This permanently deletes {pendingDelete.full_name}&apos;s profile, every application
+              they have, and all related data: resumes and uploaded documents, AI screening
+              results, assessment attempts, interviews and notes. This can&apos;t be undone; the
+              deletion is recorded in Activities.
             </p>
             <label className="field">
               <span>Reason for deletion</span>

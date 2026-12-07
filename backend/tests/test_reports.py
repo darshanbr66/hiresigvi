@@ -330,8 +330,8 @@ async def test_completed_and_failed_runs_and_average_and_history_is_kept(
     db_session: AsyncSession,
 ) -> None:
     """Completed and failed runs are both counted; only completed scores make
-    the average. Deleting an application drops its runs from the report while
-    the ScreeningRun rows themselves stay (soft delete, audit trail)."""
+    the average. Deleting an application drops its runs from the report, and
+    — deletion being permanent — the ScreeningRun rows themselves are gone."""
     ctx = await _bootstrap_org_with_open_job(client, "reports-mixed-runs")
     headers = ctx["admin_headers"]
 
@@ -370,4 +370,4 @@ async def test_completed_and_failed_runs_and_average_and_history_is_kept(
                 )
             )
         )
-    assert stored == 2  # the history of the deleted applications is untouched
+    assert stored == 0  # permanently deleted with their applications

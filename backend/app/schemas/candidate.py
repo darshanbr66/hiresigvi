@@ -290,6 +290,17 @@ class CandidateDeleteRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=1000)
 
 
+class DeletionResultResponse(BaseModel):
+    """What a candidate or application delete permanently removed
+    (app/services/candidate_deletion_service.py)."""
+
+    candidate_id: uuid.UUID
+    #: True when the candidate profile was removed too — always for a
+    #: candidate delete; for an application delete, when it was their only one.
+    candidate_deleted: bool
+    deleted_application_ids: list[uuid.UUID]
+
+
 class CandidateResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

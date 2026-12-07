@@ -5,6 +5,7 @@ import type {
   ApplicationEducation,
   ApplicationResponse,
   ApplicationStatus,
+  DeletionResultResponse,
   EducationDocumentKind,
   EducationDocumentsResponse,
 } from "../../../types/recruitment";
@@ -151,12 +152,14 @@ export function downloadResume(applicationId: string, accessToken: string) {
   );
 }
 
+/** Permanently deletes the application — and the candidate with it when it
+ * was their only one (`candidate_deleted`). */
 export function deleteApplication(
   applicationId: string,
   payload: ApplicationDeleteRequest,
   accessToken: string,
 ) {
-  return apiClient.post<ApplicationResponse>(
+  return apiClient.post<DeletionResultResponse>(
     `/api/v1/recruiter/applications/${applicationId}/delete`,
     payload,
     accessToken,

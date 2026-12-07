@@ -372,6 +372,16 @@ export interface ApplicationDeleteRequest {
   reason: string;
 }
 
+/** Mirrors backend/app/schemas/candidate.py § DeletionResultResponse — what a
+ * candidate or application delete permanently removed. `candidate_deleted`
+ * is true for a candidate delete, and for an application delete when it was
+ * the candidate's only application. */
+export interface DeletionResultResponse {
+  candidate_id: string;
+  candidate_deleted: boolean;
+  deleted_application_ids: string[];
+}
+
 
 /** Mirrors backend/app/schemas/candidate.py § ReapplyGrantResponse — a
  * single-use grant from the earlier "Allow Reapply" action. No longer

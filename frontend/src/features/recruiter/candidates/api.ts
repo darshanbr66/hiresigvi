@@ -4,6 +4,7 @@ import type {
   CandidateCreateRequest,
   CandidateHistoryResponse,
   CandidateResponse,
+  DeletionResultResponse,
   HrApplicationWithResumeResponse,
   ReapplyPermissionGrantedResponse,
   ReapplySearchResult,
@@ -22,8 +23,10 @@ export function getCandidate(candidateId: string, accessToken: string) {
   return apiClient.get<CandidateResponse>(`/api/v1/recruiter/candidates/${candidateId}`, accessToken);
 }
 
+/** Permanently deletes the candidate, every application of theirs and all
+ * related data. */
 export function deleteCandidate(candidateId: string, reason: string, accessToken: string) {
-  return apiClient.post<CandidateResponse>(
+  return apiClient.post<DeletionResultResponse>(
     `/api/v1/recruiter/candidates/${candidateId}/delete`,
     { reason },
     accessToken,

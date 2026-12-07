@@ -147,7 +147,7 @@ async def test_delete_candidate_requires_a_reason(client: AsyncClient, super_adm
     assert response.status_code == 422
 
 
-async def test_delete_candidate_soft_deletes_and_records_an_activity(
+async def test_delete_candidate_permanently_deletes_and_records_an_activity(
     client: AsyncClient, super_admin: User
 ) -> None:
     org = await _bootstrap_org(client, "candidates-delete-happy")
@@ -166,24 +166,25 @@ async def test_delete_candidate_soft_deletes_and_records_an_activity(
         headers=headers,
     )
     assert delete_response.status_code == 200, delete_response.text
-    assert delete_response.json()["deleted_at"] is not None
+    assert delete_response.json() == {
+        "candidate_id": candidate["id"],
+        "candidate_deleted": True,
+        "deleted_application_ids": [],
+    }
 
-    # Gone from the active list...
+    # Gone from the list and by id: the record no longer exists.
     listing = await client.get("/api/v1/recruiter/candidates", headers=headers)
     assert candidate["id"] not in [c["id"] for c in listing.json()]
-
-    # ...but still reachable by id (audit trail navigation), not hard-deleted.
     detail = await client.get(f"/api/v1/recruiter/candidates/{candidate['id']}", headers=headers)
-    assert detail.status_code == 200
-    assert detail.json()["deleted_at"] is not None
+    assert detail.status_code == 404
 
-    # Deleting again is rejected rather than silently no-op-ing.
+    # Deleting again: nothing left to delete.
     second_delete = await client.post(
         f"/api/v1/recruiter/candidates/{candidate['id']}/delete",
         json={"reason": "Trying again."},
         headers=headers,
     )
-    assert second_delete.status_code == 409
+    assert second_delete.status_code == 404
 
     activities = await client.get("/api/v1/recruiter/activities", headers=headers)
     assert activities.status_code == 200

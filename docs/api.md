@@ -168,6 +168,14 @@ GET/POST      /api/v1/recruiter/jobs
 GET/PATCH     /api/v1/recruiter/jobs/{job_id}
 GET/POST      /api/v1/recruiter/candidates
 GET/PATCH     /api/v1/recruiter/candidates/{candidate_id}
+POST          /api/v1/recruiter/candidates/{candidate_id}/delete       (candidate.delete; {reason} required. PERMANENTLY
+                                                                         deletes the candidate, every application and all
+                                                                         related data/files -> 200 {candidate_id,
+                                                                         candidate_deleted: true, deleted_application_ids};
+                                                                         404 unknown/other tenant; 409 `program_records_exist`
+                                                                         with error.data.programs [{program_id, program_title,
+                                                                         application_id, record_types}] — see
+                                                                         docs/recruitment-workflow.md § 7)
 GET           /api/v1/recruiter/candidates/{candidate_id}/history      (candidate.read + screening.read; every application,
                                                                          original flagged, screenings, timeline; 404 across tenants)
 POST          /api/v1/recruiter/candidates/{candidate_id}/job-matches  (application.create; {job_id, reason?} -> 201 new HR_MATCH
@@ -191,6 +199,11 @@ POST          /api/v1/recruiter/candidates/{candidate_id}/grant-reapply (candida
 GET           /api/v1/recruiter/applications                  (application.read; searched, filtered, sorted and paged
                                                                 in the database — see "Applications list" below)
 GET/PATCH     /api/v1/recruiter/applications/{application_id}
+POST          /api/v1/recruiter/applications/{application_id}/delete   (application.delete; {reason} required. PERMANENTLY
+                                                                         deletes the application; when it was the candidate's
+                                                                         only one the candidate goes too -> 200 {candidate_id,
+                                                                         candidate_deleted, deleted_application_ids}; 404
+                                                                         unknown/other tenant; 409 `program_records_exist`)
 POST          /api/v1/recruiter/applications/{application_id}/status
 POST          /api/v1/recruiter/applications/{application_id}/ai-override  (application.status.change; {reason} required;
                                                                              AI_SCREENED_OUT -> UNDER_REVIEW, else 409)
@@ -293,7 +306,8 @@ in the **`X-Total-Count`** response header (exposed through CORS).
 | `sort_by`, `sort_dir` | `created_at` (default) / `applied_at` / `candidate_name` / `job_title` / `status` (pipeline order, not alphabetical); `asc` / `desc` (default `desc`). Ties are broken by id, so pages never repeat or skip rows. |
 | `limit`, `offset` | `limit` 1–100; **omitted = every match** (internal callers such as reports rely on it). `offset` ≥ 0. |
 
-All filters combine with AND. Deleted applications are never returned. Rows
+All filters combine with AND. Deleted applications (and applications of
+candidates archived by the earlier soft-delete) are never returned. Rows
 also carry `candidate_phone`. Results are always scoped to the caller's
 organization (query + RLS).
 

@@ -198,6 +198,20 @@ properties, all implemented in `app/services/email_verification_service.py`:
   holds that permission, and `app/services/user_service.py` enforces it, so
   team management can't escalate to admin. `HIRING_MANAGER` reads the
   department hierarchy only, and `INTERVIEWER` has no team access.
+- Deleting a candidate or application (`POST .../candidates/{id}/delete`,
+  `candidate.delete`; `POST .../applications/{id}/delete`, `application.delete`;
+  ORG_ADMIN and RECRUITER) is permanent. Every statement filters on the
+  caller's `organization_id` on top of RLS, so another tenant's id is a 404
+  and nothing of theirs is touched. The candidate row is locked for the
+  duration, so concurrent deletes of one candidate's applications can't leave
+  a candidate with none. Stored files are deleted only after the commit and
+  only when no remaining row references them; a failed removal is logged with
+  ids and the opaque storage location only, for a safe retry. Deleting a
+  candidate keeps every Activity entry but redacts their name, email and
+  mobile from the entries' text; the deletion entry names no one.
+  Program enrollments with contractual/financial records block the deletion
+  (409 `program_records_exist`). Details: docs/recruitment-workflow.md § 7
+  (tests/test_candidate_deletion.py).
 - Removing an employee who left (`POST /api/v1/recruiter/employees/{id}/delete`,
   `employee.manage`) is a soft delete: `deleted_at`, `deleted_by_user_id` and
   `deletion_reason` are set and the row is kept for history, but it drops out of
@@ -282,6 +296,8 @@ properties, all implemented in `app/services/email_verification_service.py`:
 
 - Append-only `audit_logs` table (see `docs/database.md` § 3.10). Application
   code has no update/delete path for this table.
+  The implemented `activities` log is append-only too, except that deleting
+  a candidate redacts that person's identifiers from its text (§ above).
 - Logged: authentication events, job/candidate/application create & status
   changes, assessment invitation lifecycle, screening runs, AI evaluations,
   campus drive actions, user/role changes.

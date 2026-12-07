@@ -129,12 +129,19 @@ export function ApplicationsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteApplication(pendingDelete!.id, { reason: deleteReason.trim() }, token),
-    onSuccess: () => {
-      showToast(`Application for ${pendingDelete?.candidate_full_name} was deleted.`, "success");
+    onSuccess: (result) => {
+      const name = pendingDelete?.candidate_full_name;
+      showToast(
+        result.candidate_deleted
+          ? `Application deleted. It was ${name}'s only application, so their candidate profile was deleted too.`
+          : `Application for ${name} was deleted.`,
+        "success",
+      );
       setPendingDelete(null);
       setDeleteReason("");
       setDeleteError(null);
       void queryClient.invalidateQueries({ queryKey: APPLICATIONS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "candidates"] });
     },
     onError: (err) => {
       setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
@@ -404,8 +411,11 @@ export function ApplicationsPage() {
               <strong>Job:</strong> {pendingDelete.job_title}
             </p>
             <p className="muted">
-              This removes this application from your active pipeline. Its status history and any
-              assessment attempts are preserved, and this action is recorded in Activities.
+              This permanently deletes this application and everything recorded for it: status
+              history, AI screening, assessment attempts, interviews, notes and its documents. If it
+              is {pendingDelete.candidate_full_name}&apos;s only application, their candidate profile
+              and uploaded documents are permanently deleted too. This can&apos;t be undone; the
+              deletion is recorded in Activities.
             </p>
             <label className="field">
               <span>Reason for deletion</span>

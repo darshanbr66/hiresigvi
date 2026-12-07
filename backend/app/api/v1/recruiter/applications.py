@@ -33,6 +33,7 @@ from app.schemas.application import (
     SortDirection,
 )
 from app.schemas.assessment import AssessmentInvitationResponse, AssessmentResultResponse
+from app.schemas.candidate import DeletionResultResponse
 from app.schemas.email import (
     EmailComposeRequest,
     EmailComposeResponse,
@@ -46,6 +47,7 @@ from app.services import (
     application_draft_service,
     application_service,
     assessment_service,
+    candidate_deletion_service,
     email_composer,
 )
 from app.services.application_document_service import EducationDocumentKind
@@ -204,20 +206,30 @@ async def get_application(
     return to_response(application)
 
 
-@router.post("/{application_id}/delete", response_model=ApplicationResponse)
+@router.post("/{application_id}/delete", response_model=DeletionResultResponse)
 async def delete_application(
     application_id: uuid.UUID,
     payload: ApplicationDeleteRequest,
     current_user: User = Depends(require_permission("application.delete")),
     db: AsyncSession = Depends(get_db),
-) -> ApplicationResponse:
-    application = await application_service.get_application(db, application_id)
-    if application is None:
-        raise NotFoundError("Application not found.")
-    deleted = await application_service.delete_application(
-        db, application, actor=current_user, reason=payload.reason
+) -> DeletionResultResponse:
+    """Permanently deletes the application; when it was the candidate's only
+    one, the candidate and all their data go too (`candidate_deleted`).
+    404 for an unknown / other-tenant application; 409
+    `program_records_exist` when program records must be kept."""
+    assert current_user.organization_id is not None
+    result = await candidate_deletion_service.delete_application(
+        db,
+        organization_id=current_user.organization_id,
+        application_id=application_id,
+        actor=current_user,
+        reason=payload.reason,
     )
-    return to_response(deleted)
+    return DeletionResultResponse(
+        candidate_id=result.candidate_id,
+        candidate_deleted=result.candidate_deleted,
+        deleted_application_ids=result.deleted_application_ids,
+    )
 
 
 @router.get("/{application_id}/resume")

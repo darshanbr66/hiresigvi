@@ -611,3 +611,99 @@ recruitment team's public contact address. Only a SUPER_ADMIN sets it
 (`PATCH /api/v1/admin/organizations/{id}`; `null` un-publishes it). It is
 published through `GET /api/v1/public/organizations/{slug}`, and it is never
 hardcoded.
+
+## 7. Deleting candidates and applications — implemented
+
+HR deletion is **permanent** (`app/services/candidate_deletion_service.py`).
+It replaced an earlier soft-delete that only stamped `deleted_at` on the
+candidate and left every application — with its resume, files, screening and
+notes — in the pipeline.
+
+| HR action | Result |
+| --- | --- |
+| Delete a candidate | The candidate and **all** of their applications, however many. |
+| Delete an application that is the candidate's only (active) one | The application **and** the candidate. |
+| Delete one of several applications | Only that application and data belonging to it alone. The candidate profile and other applications are kept. |
+
+**Removed with an application:** the application; through ON DELETE CASCADE
+its status history, AI screening runs, assessment invitations (answers,
+results, monitoring events, invitation notifications), notes, academic
+documents and education checks; explicitly its resume rows, interviews,
+campus-affiliation verifications, AI match results computed for it, calendar
+events linked to it (with their reminder notifications), the apply-flow draft
+it was submitted from, and "interview assigned" notifications naming it.
+
+**Removed with a candidate, additionally:** the candidate row and (CASCADE)
+candidate-level notes, AI match results, resume embeddings and derived resume
+profile; explicitly calendar events linked to the candidate, reapply grants,
+unsubmitted apply-flow drafts under their email, email-verification state and
+the 10th-marks-card file.
+
+**Audit log (Activity).** Every entry is kept — action, actor, time, entity
+ids, reason — because it is the organization's record of who did what. When
+a candidate is deleted, their name, email and mobile number are redacted from
+the text of: entries about them or any of their applications; entries about
+calendar events / notes removed with them (the staff-typed title is replaced
+by `[removed with a deleted candidate]`); entries about an application, event
+or note removed earlier whose text names them; and any entry containing their
+email or mobile (e.g. emails HR sent them). The `CANDIDATE_DELETED` entry
+itself names no one. Deleting one of several applications leaves the audit
+text alone — the person is still a candidate. Limitation: identifiers typed
+by staff in some other form (a nickname, initials) can't be recognised.
+
+**What else may still hold the person's details, and why it is kept:**
+
+| Record | Personal data? | Why kept |
+| --- | --- | --- |
+| Campus-drive roster entry (`campus_drive_roster_entries`) | Email, name, roll number | The college's list for verifying a drive's applicants; it exists whether or not the student applied, and HR removes entries on the drive page. |
+| Direct messages / announcements, Talk-to-Admin messages | Only if staff typed it | Staff-to-staff communication; free text can't be attributed reliably. |
+| Program enrollment with agreement/financial records | Yes | Contractual and financial retention — the deletion is refused (below). |
+
+**Refused — 409 `program_records_exist`.** An application enrolled in a
+recruitment program cannot be deleted (nor its candidate) once the enrollment
+has any of: a sent agreement, an uploaded agreement document, funding
+proposals or decisions, training milestones, scholarship disbursements, fee
+payments or internship records. The message names the program and the record
+types, e.g. *This candidate can't be deleted. The candidate is enrolled in the
+recruitment program "MTech/PhD Scholarship" (a sent agreement and fee
+payments). These contractual and financial records must be kept, so nothing
+was deleted.* `error.data.programs` lists `program_id`, `program_title`,
+`application_id` and `record_types`. An enrollment with none of these records
+is deleted with its application.
+
+**Stored files** (resumes, academic documents, marks card) are removed only
+after the database commit, and only when no remaining row references them —
+an HR job match shares the original resume's file, so deleting one of the two
+applications keeps the file (and moves the resume's embeddings onto the
+surviving row). If removal fails, the deletion still succeeds and an ERROR log
+`candidate_file_cleanup_failed` records `organization_id`, `candidate_id`,
+`file_kind`, `storage_provider`, `storage_path` (opaque: `<org id>/<uuid>.ext`
+or a GridFS id) and `error_type` — never a filename, name, email or the
+exception text. Retry with
+`python scripts/purge_legacy_soft_deleted.py retry-files --org-slug <slug> --file <provider>:<path> [--execute]`,
+which removes a file only if nothing references it (dry run without
+`--execute`).
+
+**All or nothing:** one transaction; a failure part-way changes no row and
+no file. The candidate row is locked so concurrent deletes of one
+candidate's applications can't leave a candidate without applications.
+
+### 7a. Rows archived by the earlier soft-delete
+
+Candidates soft-deleted before this change still exist with `deleted_at` set,
+and so do their applications; applications archived on their own likewise.
+They are hidden from every list (the Applications list also excludes
+applications of a soft-deleted candidate). Nothing removes them automatically.
+`scripts/purge_legacy_soft_deleted.py` handles them per organization:
+
+1. `dry-run` (default, read-only): every soft-deleted candidate with all their
+   applications, and every archived application of an active candidate, by
+   id; the related rows that would go; each stored file and whether another
+   row shares it (kept if so); and any program records that block an item
+   (that item is skipped). Ids only — no names, emails or filenames.
+2. Take a PostgreSQL and a MongoDB/GridFS backup.
+3. `execute --confirm-org <slug>`: purges each unblocked item with the same
+   code as an HR deletion (actor: system), one transaction per item — a
+   soft-deleted candidate with all their applications; an archived
+   application on its own, never its (active) candidate.
+4. Re-run `dry-run`: it should list only blocked items.

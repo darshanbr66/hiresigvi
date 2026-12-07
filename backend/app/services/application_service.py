@@ -179,6 +179,9 @@ def _filter_conditions(
     conditions: list[ColumnElement[bool]] = [
         Application.organization_id == organization_id,
         Application.deleted_at.is_(None),
+        # Candidates archived by the earlier soft-delete left their
+        # applications behind; they are not part of the pipeline either.
+        Candidate.deleted_at.is_(None),
     ]
     if filters.job_id is not None:
         conditions.append(Application.job_id == filters.job_id)
@@ -339,32 +342,8 @@ async def change_status(
     )
 
 
-async def delete_application(
-    db: AsyncSession, application: Application, *, actor: User, reason: str
-) -> Application:
-    """Soft-deletes/archives: keeps the row (and every AssessmentInvitation/
-    Note/ApplicationStatusHistory/ScreeningRun pointing at it) but removes
-    it from `list_applications` and records an Activity (CLAUDE.md § 3)."""
-    if application.deleted_at is not None:
-        raise ConflictError("This application has already been deleted.")
-
-    application.deleted_at = datetime.now(UTC)
-    application.deleted_by_user_id = actor.id
-    application.deletion_reason = reason
-    await db.flush()
-
-    await activity_service.record_activity(
-        db,
-        organization_id=application.organization_id,
-        actor=actor,
-        action="APPLICATION_DELETED",
-        entity_type="application",
-        entity_id=application.id,
-        entity_label=f"{application.candidate.full_name} — {application.job.title}",
-        description=f"Application from {application.candidate.full_name} for \"{application.job.title}\" was deleted.",
-        reason=reason,
-    )
-    return application
+# Deleting an application is permanent (and removes the candidate too when it
+# was their only one): app/services/candidate_deletion_service.py.
 
 
 async def override_ai_screening(

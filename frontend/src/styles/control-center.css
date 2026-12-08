@@ -1,0 +1,408 @@
+/* Super Admin control center (src/features/admin/controlCenter). Built on
+ * the shared tokens, so light and dark themes both work. Status colours:
+ * green = on/healthy, red = off/failed, orange = restrictive/attention,
+ * grey = idle/unavailable, blue = in progress. Every coloured state also
+ * carries text, so colour is never the only signal. */
+
+.cc-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.cc-page-header h1 {
+  margin: 0 0 0.25rem;
+}
+.cc-page-header p {
+  margin: 0;
+}
+.cc-page-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* --- organization bar --------------------------------------------------- */
+.cc-org-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.cc-org-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+}
+.cc-org-label {
+  font-size: var(--text-meta);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+  color: var(--color-text-muted);
+}
+.cc-org-name {
+  font-size: var(--text-section);
+}
+.cc-org-slug {
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.cc-org-controls,
+.cc-slug-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.cc-slug-form input {
+  width: 11rem;
+}
+
+/* --- filters / forms ---------------------------------------------------- */
+.cc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.cc-filters input:not([type="checkbox"]),
+.cc-filters select,
+.cc-org-controls select,
+.cc-slug-form input,
+.data-table select {
+  min-height: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-md);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-label);
+}
+.cc-inline-field,
+.cc-check {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  font-size: var(--text-label);
+  color: var(--color-text-muted);
+}
+.cc-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.cc-section-head .cc-filters {
+  margin-bottom: 0;
+}
+
+/* --- metric / layout ---------------------------------------------------- */
+.cc-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem;
+}
+.cc-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1rem;
+}
+.cc-meta {
+  font-size: var(--text-meta);
+  color: var(--color-text-muted);
+}
+.cc-banner {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+}
+.cc-banner-orange {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+
+/* --- pills -------------------------------------------------------------- */
+.cc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.cc-pill-green {
+  background: var(--color-active-bg);
+  color: var(--color-active-text);
+  border-color: var(--color-success-border);
+}
+.cc-pill-red {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  border-color: var(--color-danger-border);
+}
+.cc-pill-orange {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  border-color: color-mix(in srgb, var(--color-warn-text) 30%, transparent);
+}
+.cc-pill-grey {
+  background: var(--color-inactive-bg);
+  color: var(--color-inactive-text);
+}
+.cc-pill-blue {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+  border-color: var(--color-info-border);
+}
+.cc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* --- toggle switch ------------------------------------------------------ */
+.cc-toggle-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.cc-toggle {
+  --cc-toggle-color: var(--pipeline-applied);
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cc-toggle-color);
+  cursor: pointer;
+  transition: background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-fast);
+}
+.cc-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.cc-toggle:disabled {
+  cursor: not-allowed;
+}
+.cc-toggle-knob {
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.cc-toggle[aria-checked="true"] .cc-toggle-knob {
+  transform: translateX(1.25rem);
+}
+.cc-toggle-on {
+  --cc-toggle-color: var(--pipeline-selected);
+}
+.cc-toggle-off {
+  --cc-toggle-color: var(--pipeline-rejected);
+}
+.cc-toggle-warning {
+  --cc-toggle-color: var(--pipeline-screening);
+}
+.cc-toggle-idle,
+.cc-toggle-unavailable {
+  --cc-toggle-color: var(--pipeline-applied);
+}
+.cc-toggle-unavailable {
+  opacity: 0.55;
+}
+.cc-toggle-pending {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pipeline-assessment) 55%, transparent);
+  cursor: progress;
+}
+.cc-toggle-state {
+  min-width: 4.5rem;
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+.cc-toggle-state-on {
+  color: var(--color-active-text);
+}
+.cc-toggle-state-off {
+  color: var(--color-danger-text);
+}
+.cc-toggle-state-warning {
+  color: var(--color-warn-text);
+}
+.cc-toggle-state-idle,
+.cc-toggle-state-unavailable {
+  color: var(--color-inactive-text);
+}
+.cc-toggle-pending + .cc-toggle-state {
+  color: var(--color-info-text);
+}
+
+/* --- settings ----------------------------------------------------------- */
+.cc-setting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cc-setting {
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 1rem 0;
+  border-top: 1px solid var(--color-border);
+}
+.cc-setting:first-child {
+  border-top: 0;
+}
+.cc-setting-text p {
+  margin: 0.25rem 0 0;
+}
+.cc-setting-effect-label {
+  font-weight: var(--weight-medium);
+}
+
+/* --- tabs --------------------------------------------------------------- */
+.cc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.cc-tab {
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-label);
+  cursor: pointer;
+}
+.cc-tab:hover {
+  color: var(--color-text);
+}
+.cc-tab-active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+  font-weight: var(--weight-medium);
+}
+
+/* --- lifecycle detail --------------------------------------------------- */
+.cc-counter-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.cc-counter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.cc-counter-value {
+  font-size: var(--text-metric);
+  font-weight: var(--weight-strong);
+}
+.cc-counter-label {
+  font-size: var(--text-meta);
+  color: var(--color-text-muted);
+}
+.cc-permission-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* --- key/value, lists ---------------------------------------------------- */
+.cc-kv {
+  margin: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.cc-kv-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) 1fr;
+  gap: 1rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.cc-kv-row:last-child {
+  border-bottom: 0;
+}
+.cc-kv dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+.cc-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cc-status-list,
+.cc-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.cc-role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.75rem;
+}
+.cc-role {
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.cc-role h3 {
+  margin: 0;
+  font-size: var(--text-card-title);
+}
+
+@media (max-width: 640px) {
+  .cc-counter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cc-kv-row {
+    grid-template-columns: 1fr;
+    gap: 0.125rem;
+  }
+  .cc-setting {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-toggle,
+  .cc-toggle-knob {
+    transition: none;
+  }
+}

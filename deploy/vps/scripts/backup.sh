@@ -47,6 +47,11 @@ RETENTION_DAYS="${RETENTION_DAYS:-14}"
 # "zphirex-offsite:backups" (ideally an rclone `crypt` remote, so archives
 # are encrypted before leaving the VPS). docs/deployment-vps.md § 12.
 OFFSITE_RCLONE_REMOTE="${OFFSITE_RCLONE_REMOTE:-}"
+# Machine-readable result of the last run, for the Super Admin control
+# center (BACKUP_STATUS_FILE in the API's settings). World-readable on
+# purpose: it holds no secret — outcome, file names, sizes, checksums.
+# Empty = not written.
+STATUS_FILE="${STATUS_FILE:-/var/lib/zphirex/backup-status.json}"
 
 # --- helpers -----------------------------------------------------------------
 
@@ -69,7 +74,74 @@ redact() {
 }
 
 STEP="startup checks"
-die() { log "BACKUP FAILED during: $STEP — $*" >&2; exit 1; }
+STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+STAMP=""
+STATUS_WRITTEN=0
+
+json_str() {  # JSON string literal (or null for an empty value)
+    local v="$1"
+    [[ -z "$v" ]] && { printf 'null'; return; }
+    v="${v//\\/\\\\}"; v="${v//\"/\\\"}"
+    v="${v//$'\n'/ }"; v="${v//$'\r'/ }"; v="${v//$'\t'/ }"
+    printf '"%s"' "$v"
+}
+file_bytes() { [[ -f "$1" ]] && stat -c %s -- "$1" || printf '0'; }
+file_sha() { [[ -f "$1" ]] && sha256sum -- "$1" | cut -d' ' -f1 || printf ''; }
+
+# write_status <outcome> <offsite-status>  (outcome: success|failed|offsite_failed)
+# Written atomically (temp file + mv). The previous success is carried over
+# into "last_success" when a run fails, so a failure never hides it.
+write_status() {
+    [[ -n "$STATUS_FILE" ]] || return 0
+    local outcome="$1" offsite="$2" dir="${TARGET:-}" tmp last_success="null"
+    [[ "$outcome" == "failed" ]] && dir=""
+    mkdir -p -- "$(dirname "$STATUS_FILE")" 2> /dev/null || return 0
+    if [[ "$outcome" == "failed" && -r "$STATUS_FILE" ]]; then
+        last_success="$(python3 -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+s=d if d.get("outcome") in ("success","offsite_failed") else d.get("last_success")
+print(json.dumps({k:s.get(k) for k in ("stamp","finished_at","backup_dir","total_bytes")}) if s else "null")' \
+            "$STATUS_FILE" 2> /dev/null || printf 'null')"
+    fi
+    local pg_path="$dir/${PG_FILE:-}" mongo_path="$dir/${MONGO_FILE:-}" up_path="$dir/${UPLOADS_FILE:-}"
+    local total=0
+    [[ -n "$dir" && -d "$dir" ]] && total="$(du -sb -- "$dir" | cut -f1)"
+    tmp="$(mktemp "$STATUS_FILE.XXXXXX")" || return 0
+    {
+        printf '{\n'
+        printf '  "outcome": %s,\n' "$(json_str "$outcome")"
+        printf '  "stamp": %s,\n' "$(json_str "$STAMP")"
+        printf '  "started_at": %s,\n' "$(json_str "$STARTED_AT")"
+        printf '  "finished_at": %s,\n' "$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+        printf '  "failed_step": %s,\n' "$(json_str "$([[ "$outcome" == failed ]] && printf '%s' "$STEP")")"
+        printf '  "backup_dir": %s,\n' "$(json_str "$dir")"
+        printf '  "total_bytes": %s,\n' "${total:-0}"
+        printf '  "checksums_verified": %s,\n' "$([[ "$outcome" != failed ]] && echo true || echo false)"
+        printf '  "postgres": {"file": %s, "bytes": %s, "sha256": %s, "tables": %s, "schema_revision": %s},\n' \
+            "$(json_str "${dir:+${PG_FILE:-}}")" "$([[ -n "$dir" ]] && file_bytes "$pg_path" || echo 0)" \
+            "$(json_str "$([[ -n "$dir" ]] && file_sha "$pg_path")")" "${PG_TABLE_DATA:-null}" \
+            "$(json_str "${ALEMBIC_REVISION:-}")"
+        printf '  "mongodb": {"enabled": %s, "database": %s, "file": %s, "bytes": %s, "sha256": %s, "summary": %s, "gridfs_references": %s},\n' \
+            "$([[ "${MONGO_ENABLED:-0}" == 1 ]] && echo true || echo false)" "$(json_str "${MONGO_DB:-}")" \
+            "$(json_str "$([[ -n "$dir" && -f "$mongo_path" ]] && printf '%s' "$MONGO_FILE")")" \
+            "$([[ -n "$dir" ]] && file_bytes "$mongo_path" || echo 0)" \
+            "$(json_str "$([[ -n "$dir" ]] && file_sha "$mongo_path")")" "$(json_str "${MONGO_SUMMARY:-}")" \
+            "${GRIDFS_REFERENCES:-null}"
+        printf '  "uploads": {"summary": %s, "bytes": %s},\n' "$(json_str "${UPLOADS_SUMMARY:-}")" \
+            "$([[ -n "$dir" ]] && file_bytes "$up_path" || echo 0)"
+        printf '  "offsite": {"configured": %s, "status": %s},\n' \
+            "$([[ -n "$OFFSITE_RCLONE_REMOTE" ]] && echo true || echo false)" "$(json_str "$offsite")"
+        printf '  "last_success": %s\n' "$last_success"
+        printf '}\n'
+    } > "$tmp" && chmod 644 "$tmp" && mv -f -- "$tmp" "$STATUS_FILE"
+    STATUS_WRITTEN=1
+}
+
+die() {
+    log "BACKUP FAILED during: $STEP — $*" >&2
+    [[ "$STATUS_WRITTEN" == 1 ]] || write_status failed ""
+    exit 1
+}
 
 # Reads one KEY from the backend settings file the way the API's dotenv
 # loader does for plain KEY=value lines: first match wins, surrounding
@@ -170,7 +242,12 @@ chmod 700 "$BACKUP_DIR"
 
 # Never run two backups at once (cron overlapping a manual run).
 exec 9> "$BACKUP_DIR/.lock"
-flock -n 9 || die "another backup is already running"
+if ! flock -n 9; then
+    # Not a backup failure: the run holding the lock reports its own result,
+    # so this refused run must not overwrite it with "failed".
+    STATUS_WRITTEN=1
+    die "another backup is already running"
+fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 TARGET="$BACKUP_DIR/$STAMP"
@@ -184,7 +261,7 @@ cleanup() {
     return 0
 }
 trap cleanup EXIT
-trap 'log "BACKUP FAILED during: $STEP (exit $?) — no backup kept, existing backups untouched" >&2' ERR
+trap 'log "BACKUP FAILED during: $STEP (exit $?) — no backup kept, existing backups untouched" >&2; [[ "$STATUS_WRITTEN" == 1 ]] || write_status failed ""' ERR
 
 mkdir -p -- "$PARTIAL"
 PG_FILE="postgres-$DB_NAME-$STAMP.dump"
@@ -354,16 +431,20 @@ find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d \
 
 if [[ -z "$OFFSITE_RCLONE_REMOTE" ]]; then
     log "Off-site copy: not configured (backups exist only on this VPS)"
+    write_status success "not_configured"
     exit 0
 fi
 if ! command -v rclone > /dev/null; then
     log "OFF-SITE COPY FAILED: rclone is not installed — the local backup is complete" >&2
+    write_status offsite_failed "rclone_missing"
     exit 2
 fi
 log "Off-site copy: uploading to $OFFSITE_RCLONE_REMOTE/$STAMP"
 if rclone copy --quiet "$TARGET" "$OFFSITE_RCLONE_REMOTE/$STAMP" 2> >(redact >&2); then
     log "Off-site copy: ok"
+    write_status success "ok"
 else
     log "OFF-SITE COPY FAILED — the local backup is complete" >&2
+    write_status offsite_failed "failed"
     exit 2
 fi

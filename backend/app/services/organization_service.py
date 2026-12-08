@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.security import hash_password
 from app.db.rls import rls_bypass
-from app.models.organization import Organization
+from app.models.organization import Organization, OrganizationStatus
 from app.models.rbac import Role, UserRole
 from app.models.user import User
 from app.schemas.organization import OrganizationSettingsUpdateRequest
@@ -64,7 +64,9 @@ async def list_organizations(db: AsyncSession) -> list[Organization]:
     return list(result.scalars().all())
 
 
-async def get_organization_by_slug(db: AsyncSession, slug: str) -> Organization | None:
+async def get_organization_by_slug(
+    db: AsyncSession, slug: str, *, include_suspended: bool = False
+) -> Organization | None:
     """`organizations` is itself RLS-protected, keyed on its own `id` rather
     than an `organization_id` column (see the identity/tenancy foundation
     migration) — so resolving a tenant from a slug is exactly the
@@ -79,7 +81,20 @@ async def get_organization_by_slug(db: AsyncSession, slug: str) -> Organization 
     current record, so old public links keep working. The reverse also holds
     until the rename has been applied (deploy order: a frontend already using
     the new slug may reach a database not yet migrated). An exact match always
-    wins: aliases are only consulted when no organization has the slug."""
+    wins: aliases are only consulted when no organization has the slug.
+
+    A SUSPENDED organization is not found (its careers site, apply flow and
+    public assistant answer 404) unless `include_suspended` — the Super
+    Admin control center's own lookup."""
+    organization = await _find_by_slug(db, slug)
+    if organization is None:
+        return None
+    if organization.status == OrganizationStatus.SUSPENDED and not include_suspended:
+        return None
+    return organization
+
+
+async def _find_by_slug(db: AsyncSession, slug: str) -> Organization | None:
     async with rls_bypass(db):
         organization = await db.scalar(select(Organization).where(Organization.slug == slug))
         if organization is not None:

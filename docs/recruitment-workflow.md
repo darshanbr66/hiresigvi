@@ -707,3 +707,7 @@ applications of a soft-deleted candidate). Nothing removes them automatically.
    soft-deleted candidate with all their applications; an archived
    application on its own, never its (active) candidate.
 4. Re-run `dry-run`: it should list only blocked items.
+
+Such a person can only apply again if a Super Admin grants it on the
+control center's Legacy Candidate Recovery page; they then get a new
+profile and the archived one stays as it is (`control-center.md` § 2a).

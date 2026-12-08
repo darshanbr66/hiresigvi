@@ -223,6 +223,9 @@ sudo -u zphirex nano /opt/zphirex/app/backend/.env      # fill in every <...>
 | `MAX_RESUME_SIZE_MB` / `MAX_MARKS_CARD_SIZE_MB` | `10` / `5` |
 | `DEFAULT_PHONE_REGION` | `IN` (also read by a data migration) |
 | Email | `RESEND_API_KEY` + `EMAIL_FROM` (`Zodiac Patent <zpr@zodiacpatent.com>`) — tried first; Hostinger SMTP fallback: `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_USERNAME=zpr@zodiacpatent.com`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL=zpr@zodiacpatent.com`, `SMTP_FROM_NAME=Zodiac Patent`, `SMTP_USE_TLS=false`, `SMTP_USE_SSL=true` (see `deploy/vps/env/backend.env.example`) |
+| `LIFECYCLE_IDENTITY_HMAC_KEY` | **required**, ≥ 32 chars, new: `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`. Keys the pseudonymous candidate-lifecycle fingerprints; never change it afterwards (existing records would stop matching). See `docs/control-center.md` § 2 |
+| `BACKUP_STATUS_FILE` | `/var/lib/zphirex/backup-status.json` — where the control center reads `backup.sh`'s last result (§ 10) |
+| `LIFECYCLE_RETENTION_MONTHS` / `ADMIN_MUTATION_LIMIT_PER_MINUTE` | optional; defaults `36` / `60` |
 | AI (optional) | `GROQ_API_KEY`, `GEMINI_API_KEY`, plus the model settings in the template |
 | **Never set** | `OLLAMA_BASE_URL`: it would point at a machine that isn't there |
 
@@ -398,6 +401,12 @@ Run as root. Each step must pass, or the whole run fails (§ 10.4):
 5. The folder is published (renamed from `.partial`) **only after** all of
    the above pass. **Only then** does retention run.
 6. Optional off-site copy (§ 12), disabled by default.
+7. A machine-readable result is written atomically to `STATUS_FILE`
+   (default `/var/lib/zphirex/backup-status.json`, mode 0644, no secrets) on
+   success **and** on failure — outcome, failed step, sizes, SHA-256 and
+   whether checksums were verified, plus the last successful run. The
+   Super Admin control center (`/admin/backups`) shows it; it counts a backup
+   as good only when `outcome` is `success` and checksums were verified.
 
 PostgreSQL is dumped first. A file is written to GridFS before its row is
 committed, so every file a dumped row points at already exists when MongoDB

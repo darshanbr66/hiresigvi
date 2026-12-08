@@ -22,6 +22,7 @@ SMTP_USE_SSL or SMTP_USE_TLS). A half-configured provider counts as not set
 and is logged so the configuration gets fixed.
 """
 
+from dataclasses import dataclass
 from email.utils import parseaddr
 
 from app.core.config import Settings, get_settings
@@ -33,6 +34,7 @@ from app.integrations.email.base import (
     EmailProvider,
     UnconfiguredEmailProvider,
 )
+from app.core.runtime_settings import SMTP_FALLBACK, get_platform_flag
 from app.integrations.email.fallback import FallbackEmailProvider
 from app.integrations.email.resend_provider import ResendEmailProvider
 from app.integrations.email.smtp_provider import SmtpEmailProvider
@@ -46,7 +48,9 @@ __all__ = [
     "UnconfiguredEmailProvider",
     "ResendEmailProvider",
     "SmtpEmailProvider",
+    "EmailProviderStatus",
     "configured_sender_address",
+    "email_provider_status",
     "get_email_provider",
 ]
 
@@ -125,6 +129,9 @@ def get_email_provider() -> EmailProvider:
         logger.warning(smtp_problem)
 
     if resend and smtp:
+        # The control center's "SMTP fallback" switch (app/core/runtime_settings.py).
+        if not get_platform_flag(SMTP_FALLBACK):
+            return resend
         return FallbackEmailProvider(primary=resend, fallback=smtp)
     if resend:
         return resend
@@ -133,6 +140,51 @@ def get_email_provider() -> EmailProvider:
     return UnconfiguredEmailProvider(
         missing=resend_missing + smtp_missing,
         problems=[smtp_problem] if smtp_problem else [],
+    )
+
+
+@dataclass(frozen=True)
+class EmailProviderStatus:
+    """What the control center may show about email delivery: which
+    providers are configured and how they are used — never a key, password,
+    username or host."""
+
+    primary_provider: str
+    primary_configured: bool
+    primary_missing: list[str]
+    fallback_provider: str
+    fallback_configured: bool
+    fallback_missing: list[str]
+    fallback_problem: str | None
+    fallback_enabled: bool
+    active_mode: str
+    sender_address: str | None
+
+
+def email_provider_status() -> EmailProviderStatus:
+    settings = get_settings()
+    resend, resend_missing = _resend(settings)
+    smtp, smtp_missing, smtp_problem = _smtp(settings)
+    fallback_enabled = get_platform_flag(SMTP_FALLBACK)
+    if resend and smtp:
+        mode = "resend_with_smtp_fallback" if fallback_enabled else "resend_only"
+    elif resend:
+        mode = "resend_only"
+    elif smtp:
+        mode = "smtp_only"
+    else:
+        mode = "not_configured"
+    return EmailProviderStatus(
+        primary_provider="Resend",
+        primary_configured=resend is not None,
+        primary_missing=resend_missing,
+        fallback_provider="SMTP",
+        fallback_configured=smtp is not None,
+        fallback_missing=smtp_missing,
+        fallback_problem=smtp_problem,
+        fallback_enabled=fallback_enabled,
+        active_mode=mode,
+        sender_address=configured_sender_address(),
     )
 
 

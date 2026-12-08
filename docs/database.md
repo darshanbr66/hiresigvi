@@ -50,7 +50,11 @@ always `uuid`.
   permanent hard delete (`app/services/candidate_deletion_service.py`,
   docs/recruitment-workflow.md § 7); rows archived before that change keep
   their `deleted_at` and stay hidden from every list until purged with
-  `scripts/purge_legacy_soft_deleted.py` (§ 7a there).
+  `scripts/purge_legacy_soft_deleted.py` (§ 7a there). The email and
+  mobile unique indexes on `candidates` cover live rows only
+  (`WHERE deleted_at IS NULL`, migration `b9189dc98346`), so a person a
+  Super Admin let back in (legacy recovery, `control-center.md` § 2a) gets
+  a new profile beside their untouched archived one.
   Everything else uses normal hard deletes or relies on status enums —
   not adding `deleted_at` everywhere "just in case."
 - Enums are implemented as Postgres native `ENUM` types (via SQLAlchemy

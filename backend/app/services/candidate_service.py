@@ -113,7 +113,9 @@ async def get_candidate_by_email(
 ) -> Candidate | None:
     result = await db.execute(
         select(Candidate).where(
-            Candidate.organization_id == organization_id, Candidate.email == email
+            Candidate.organization_id == organization_id,
+            Candidate.email == email,
+            Candidate.deleted_at.is_(None),
         )
     )
     return result.scalar_one_or_none()
@@ -122,7 +124,7 @@ async def get_candidate_by_email(
 async def find_identity_matches(
     db: AsyncSession, *, organization_id: uuid.UUID, email: str | None, phone: str | None
 ) -> tuple[Candidate | None, Candidate | None]:
-    """The candidates (soft-deleted included) owning this email
+    """The candidates (soft-deleted included; a live profile preferred) owning this email
     (case-insensitively) and this normalized mobile number — separately, so
     the self-service flow can tell "the same person returning" (email match,
     mobile theirs or new) from "someone else's mobile number". Either may be
@@ -130,17 +132,23 @@ async def find_identity_matches(
     by_email = None
     if email:
         by_email = await db.scalar(
-            select(Candidate).where(
+            select(Candidate)
+            .where(
                 Candidate.organization_id == organization_id,
                 func.lower(Candidate.email) == email.lower(),
             )
+            # A live profile wins over an archived one with the same email
+            # (legacy recovery: the returning person's new profile).
+            .order_by(Candidate.deleted_at.is_not(None), Candidate.created_at.desc())
+            .limit(1)
         )
     by_phone = None
     if phone:
         by_phone = await db.scalar(
-            select(Candidate).where(
-                Candidate.organization_id == organization_id, Candidate.phone == phone
-            )
+            select(Candidate)
+            .where(Candidate.organization_id == organization_id, Candidate.phone == phone)
+            .order_by(Candidate.deleted_at.is_not(None), Candidate.created_at.desc())
+            .limit(1)
         )
     return by_email, by_phone
 

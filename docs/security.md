@@ -334,6 +334,20 @@ properties, all implemented in `app/services/email_verification_service.py`:
   provider API keys, full request/response bodies of authentication
   endpoints.
 
+### 8a. Platform audit and the Super Admin control center
+
+Platform-level administration is audited separately in
+`platform_audit_events` (append-only by database trigger): super admin
+sign-in (and failed sign-in), organization selection and suspension,
+runtime-setting changes, reapply grants/revocations, cleanup retries,
+backfills, background-job runs and user status/role changes — actor,
+organization, target, outcome and client IP; never secrets or candidate
+personal data. Candidate lifecycle records that survive a permanent
+deletion are pseudonymous (HMAC fingerprints keyed by
+`LIFECYCLE_IDENTITY_HMAC_KEY`, no name/email/phone/files) and append-only.
+Organization-scoped control-center endpoints run under that tenant's RLS
+context, not the super-admin bypass. Details: `docs/control-center.md` § 5.
+
 ## 9. Observability without over-building
 
 Structured logs with request-correlation IDs, `/healthz` and `/readyz`, and

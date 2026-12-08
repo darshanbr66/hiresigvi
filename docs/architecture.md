@@ -405,7 +405,12 @@ reviewer confirmation" status these carried after Phase 0):
    default (no tenant context set → zero rows, not all rows).
 4. **Single React SPA for all three surfaces** — confirmed.
 5. **Background worker/queue: Arq + Redis** — confirmed; see § 12. Not yet
-   scaffolded (nothing to run until Phase 5).
+   scaffolded (nothing to run until Phase 5). What runs in the background
+   today is the API's in-process loop (`app/core/calendar_reminders.py`):
+   interview reminders every minute and failed-file-cleanup retries every
+   five minutes, switchable and observable from the Super Admin control
+   center (`docs/control-center.md` § 3–4). It is not a queue: no
+   persistence of the loop itself, statistics reset on restart.
 6. **Resume file bytes: MongoDB GridFS in production, local disk in
    development** — confirmed. Selected per-request behind the existing
    `ResumeStorage` interface (`app/integrations/storage/`) via

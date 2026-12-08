@@ -13,6 +13,7 @@ import "./styles/landing.css";
 import "./styles/home.css";
 import "./styles/careers.css";
 import "./styles/loading.css";
+import "./styles/control-center.css";
 import { initBrandLoading } from "./shared/lib/brandLoading";
 
 const rootElement = document.getElementById("root");

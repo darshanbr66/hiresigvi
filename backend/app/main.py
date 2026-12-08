@@ -11,7 +11,8 @@ from app.core.calendar_reminders import start_reminder_loop, stop_reminder_loop
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import MaintenanceModeMiddleware, RequestContextMiddleware
+from app.core.runtime_settings import refresh_platform_flags
 from app.db.mongo import connect_mongo, connect_mongo_for_legacy_reads, disconnect_mongo
 
 configure_event_loop_policy()
@@ -40,6 +41,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
         await connect_mongo()
     elif settings.mongodb_uri:
         await connect_mongo_for_legacy_reads()
+    await _load_platform_switches()
     start_reminder_loop()
     try:
         yield
@@ -47,6 +49,19 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
         await stop_reminder_loop()
         # No-op when no client was opened.
         await disconnect_mongo()
+
+
+async def _load_platform_switches() -> None:
+    """The control center's platform-wide switches (maintenance mode, email
+    fallback, background processing...) — loaded before the first request;
+    defaults apply if the database is unreachable at startup."""
+    from app.db.session import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as db:
+            await refresh_platform_flags(db)
+    except Exception:
+        logger.exception("Could not load the platform switches; using defaults")
 
 
 def create_app() -> FastAPI:
@@ -60,6 +75,7 @@ def create_app() -> FastAPI:
         lifespan=_lifespan,
     )
 
+    app.add_middleware(MaintenanceModeMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

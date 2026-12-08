@@ -8,7 +8,7 @@ about authorization on what comes *after* login, not about the login
 mechanism itself (see docs/architecture.md § 4).
 """
 
-from fastapi import APIRouter, Cookie, Depends, Response, status
+from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,8 @@ from app.models.organization import Organization
 from app.models.user import User, UserRefreshToken
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.user import CurrentUserResponse
-from app.services import activity_service, auth_service, user_service
+from app.core.rate_limit import client_key
+from app.services import activity_service, auth_service, platform_audit_service, user_service
 
 router = APIRouter(prefix="/auth", tags=["recruiter-auth"])
 
@@ -73,10 +74,13 @@ def _clear_refresh_cookie(response: Response) -> None:
 @router.post("/login", response_model=TokenResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
-    user = await auth_service.authenticate(db, email=payload.email, password=payload.password)
+    user = await auth_service.authenticate(
+        db, email=payload.email, password=payload.password, client_ip=client_key(request)
+    )
     tokens = await auth_service.issue_tokens(db, user)
 
     if user.organization_id is not None:
@@ -95,6 +99,16 @@ async def login(
                 entity_label=user.email,
                 description=f"{user.full_name} logged in.",
             )
+    else:
+        # A platform administrator: the platform audit trail, not a tenant's.
+        await platform_audit_service.record(
+            db,
+            action="SUPER_ADMIN_LOGIN",
+            actor=user,
+            target_type="user",
+            target_id=user.id,
+            client_ip=client_key(request),
+        )
 
     _set_refresh_cookie(response, tokens.refresh_token)
 

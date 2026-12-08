@@ -30,6 +30,18 @@ const CareersPage = page(() => import("../features/careers/CareersPage"), "Caree
 const JobDetailPage = page(() => import("../features/careers/JobDetailPage"), "JobDetailPage");
 const OrganizationsPage = page(() => import("../features/admin/organizations/OrganizationsPage"), "OrganizationsPage");
 const AdminAccountPage = page(() => import("../features/admin/account/AccountPage"), "AccountPage");
+const ControlOverviewPage = page(() => import("../features/admin/controlCenter/OverviewPage"), "OverviewPage");
+const LifecyclePage = page(() => import("../features/admin/controlCenter/LifecyclePage"), "LifecyclePage");
+const ReapplyPermissionsPage = page(() => import("../features/admin/controlCenter/ReapplyPermissionsPage"), "ReapplyPermissionsPage");
+const LegacyRecoveryPage = page(() => import("../features/admin/controlCenter/LegacyRecoveryPage"), "LegacyRecoveryPage");
+const AdminUsersPage = page(() => import("../features/admin/controlCenter/UsersPage"), "UsersPage");
+const PlatformSettingsPage = page(() => import("../features/admin/controlCenter/SettingsPage"), "SettingsPage");
+const AuditPage = page(() => import("../features/admin/controlCenter/AuditPage"), "AuditPage");
+const DatabasePage = page(() => import("../features/admin/controlCenter/SystemPages"), "DatabasePage");
+const StoragePage = page(() => import("../features/admin/controlCenter/SystemPages"), "StoragePage");
+const BackupsPage = page(() => import("../features/admin/controlCenter/SystemPages"), "BackupsPage");
+const BackgroundJobsPage = page(() => import("../features/admin/controlCenter/SystemPages"), "JobsPage");
+const EmailAdminPage = page(() => import("../features/admin/controlCenter/SystemPages"), "EmailAdminPage");
 const ActivitiesPage = page(() => import("../features/recruiter/activities/ActivitiesPage"), "ActivitiesPage");
 const AiWorkspacePage = page(() => import("../features/recruiter/ai/AiWorkspacePage"), "AiWorkspacePage");
 const ApplicationDetailPage = page(() => import("../features/recruiter/applications/ApplicationDetailPage"), "ApplicationDetailPage");
@@ -155,7 +167,19 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<OrganizationsPage />} />
+          <Route index element={<ControlOverviewPage />} />
+          <Route path="organizations" element={<OrganizationsPage />} />
+          <Route path="lifecycle" element={<LifecyclePage />} />
+          <Route path="reapply-permissions" element={<ReapplyPermissionsPage />} />
+          <Route path="legacy-recovery" element={<LegacyRecoveryPage />} />
+          <Route path="users" element={<AdminUsersPage />} />
+          <Route path="settings" element={<PlatformSettingsPage />} />
+          <Route path="audit" element={<AuditPage />} />
+          <Route path="database" element={<DatabasePage />} />
+          <Route path="storage" element={<StoragePage />} />
+          <Route path="backups" element={<BackupsPage />} />
+          <Route path="jobs" element={<BackgroundJobsPage />} />
+          <Route path="email" element={<EmailAdminPage />} />
           <Route path="account" element={<AdminAccountPage />} />
         </Route>
 

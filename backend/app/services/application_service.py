@@ -15,7 +15,7 @@ from app.models.candidate import Candidate, CandidateType
 from app.models.job import Job, JobStatus
 from app.models.user import User
 from app.schemas.application import ApplicationSortField, SortDirection
-from app.services import activity_service, resume_service
+from app.services import activity_service, candidate_lifecycle_service, resume_service
 from app.workflows import application_workflow
 
 _WITH_CANDIDATE_AND_JOB = (
@@ -66,6 +66,11 @@ async def create_application(
 
     reloaded = await get_application(db, application.id)
     assert reloaded is not None
+
+    # Same transaction: if the application is rolled back, so is its count.
+    await candidate_lifecycle_service.record_application(
+        db, application=application, candidate=reloaded.candidate, actor_user_id=actor_user_id
+    )
 
     actor = await db.get(User, actor_user_id) if actor_user_id is not None else None
     await activity_service.record_activity(

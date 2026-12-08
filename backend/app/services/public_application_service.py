@@ -60,6 +60,7 @@ from app.services import (
     application_service,
     campus_affiliation_service,
     candidate_document_service,
+    candidate_lifecycle_service,
     candidate_service,
     email_verification_service,
     notification_service,
@@ -71,6 +72,7 @@ from app.services.candidate_document_service import MarksCardUpload, StoredFileR
 from app.services.email_verification_service import IssuedToken
 
 if TYPE_CHECKING:
+    from app.models.lifecycle import CandidateLifecycleIdentity
     from app.models.program import RecruitmentProgram
 
 logger = get_logger(__name__)
@@ -202,7 +204,12 @@ async def _blocks_new_application(
     grant (reapply_service.check_eligibility, unchanged). Whatever job the
     earlier application was for."""
     if candidate.deleted_at is not None:
-        return True
+        # An archived (legacy soft-deleted) profile: refused unless a
+        # platform administrator granted the person a return, which then
+        # creates a new profile — nothing else about the archived one counts.
+        return not await candidate_lifecycle_service.legacy_reapply_allowed(
+            db, organization_id=organization.id, candidate=candidate
+        )
     if job is not None and await _already_applied_to(
         db, organization_id=organization.id, candidate_id=candidate.id, job_id=job.id
     ):
@@ -253,6 +260,17 @@ async def has_already_applied(
             db, organization=organization, candidate=candidate, job=job
         ):
             return True
+    if by_email is None and by_phone is None:
+        # A person HR deleted, without permission to apply again (yet).
+        return (
+            await candidate_lifecycle_service.find_blocking_identity(
+                db,
+                organization_id=organization.id,
+                email=email_verification_service.normalize_email(email) if email else None,
+                phone=normalized_phone,
+            )
+            is not None
+        )
     return False
 
 
@@ -321,8 +339,26 @@ async def verify_applicant_email(
         db, organization_id=organization.id, email=email, phone=None
     )
     if existing is None:
+        if await candidate_lifecycle_service.find_blocking_identity(
+            db, organization_id=organization.id, email=email, phone=None
+        ):
+            raise candidate_lifecycle_service.reapply_not_permitted_error(
+                organization.careers_contact_email
+            )
         return VerifiedApplicant(issued=issued, existing_candidate=None)
     if existing.deleted_at is not None:
+        if await candidate_lifecycle_service.legacy_reapply_allowed(
+            db, organization_id=organization.id, candidate=existing
+        ):
+            # Legacy recovery: a new person to the apply flow; their new
+            # profile is created at submission, the archived one untouched.
+            return VerifiedApplicant(issued=issued, existing_candidate=None)
+        if await candidate_lifecycle_service.legacy_identity_for(
+            db, organization_id=organization.id, candidate_id=existing.id
+        ):
+            raise candidate_lifecycle_service.reapply_not_permitted_error(
+                organization.careers_contact_email
+            )
         raise ConflictError(
             already_registered_message(organization.careers_contact_email),
             code="already_registered",
@@ -443,6 +479,26 @@ async def _block_duplicate(
     )
 
 
+async def _block_deleted_identity(
+    db: AsyncSession,
+    *,
+    organization: Organization,
+    identity: "CandidateLifecycleIdentity",
+    job: Job,
+    verification: EmailVerification,
+) -> NoReturn:
+    """A person HR permanently deleted, whose lifecycle has no permission to
+    apply again (automatic granting was off, or a platform administrator
+    revoked it): recorded on the lifecycle (REAPPLY_BLOCKED, no personal
+    data), token burned, committed, then refused."""
+    await email_verification_service.consume(db, verification)
+    await candidate_lifecycle_service.record_blocked_attempt(db, identity=identity, job_id=job.id)
+    await db.commit()
+    raise candidate_lifecycle_service.reapply_not_permitted_error(
+        organization.careers_contact_email
+    )
+
+
 async def _block_phone_conflict(
     db: AsyncSession,
     *,
@@ -530,8 +586,28 @@ async def _identify_applicant(
             db, organization=organization, owner=by_phone, job=job, verification=verification
         )
     if by_email is None:
+        blocked = await candidate_lifecycle_service.find_blocking_identity(
+            db, organization_id=organization.id, email=email, phone=phone
+        )
+        if blocked is not None:
+            await _block_deleted_identity(
+                db, organization=organization, identity=blocked, job=job, verification=verification
+            )
         return None
     if by_email.deleted_at is not None:
+        if await candidate_lifecycle_service.legacy_reapply_allowed(
+            db, organization_id=organization.id, candidate=by_email
+        ):
+            # Legacy recovery with a grant: a new live profile is created
+            # (the archived one keeps its data and its deleted_at).
+            return None
+        legacy = await candidate_lifecycle_service.legacy_identity_for(
+            db, organization_id=organization.id, candidate_id=by_email.id
+        )
+        if legacy is not None:
+            await _block_deleted_identity(
+                db, organization=organization, identity=legacy, job=job, verification=verification
+            )
         await _block_duplicate(
             db, organization=organization, existing=by_email, job=job, verification=verification
         )

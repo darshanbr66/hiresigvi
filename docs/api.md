@@ -355,6 +355,13 @@ POST     /api/v1/admin/account/password            (SUPER_ADMIN; own password: {
                                                     refresh token of the account, so it signs in again)
 ```
 
+The Super Admin Platform Control Center endpoints (overview, organization
+directory/status, candidate lifecycle, reapply permissions, legacy candidate
+recovery, runtime settings, users and roles, platform audit,
+database/storage/backup/job/email diagnostics) are listed in [`control-center.md`](control-center.md) § 6.
+Unlike the tenant API, organization-scoped admin endpoints take the
+organization in the path and run under that tenant's RLS context.
+
 The Org Admin's initial password is the existing `admin_password` field of
 `POST /api/v1/admin/organizations`; team members' initial passwords are the
 existing `password` field of `POST /api/v1/recruiter/users`.

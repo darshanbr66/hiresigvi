@@ -1,6 +1,6 @@
 import json
 import os
-from collections.abc import AsyncGenerator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Iterator, Sequence
 from types import SimpleNamespace
 
 import httpx
@@ -117,6 +117,22 @@ def _fresh_candidate_intake_rate_limits() -> None:
     from app.api.v1.public.candidate_intake import get_candidate_intake_rate_limiters
 
     get_candidate_intake_rate_limiters.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_platform_state() -> Iterator[None]:
+    """The control center's platform switches are cached in-process
+    (app/core/runtime_settings.py) and its mutation budget is per process:
+    every test's database changes are rolled back, so both start — and
+    end — clean too."""
+    from app.api.v1.admin.deps import mutation_limiter
+    from app.core.runtime_settings import reset_platform_flags
+
+    reset_platform_flags()
+    mutation_limiter.cache_clear()
+    yield
+    reset_platform_flags()
+    mutation_limiter.cache_clear()
 
 
 @pytest.fixture

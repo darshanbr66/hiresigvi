@@ -40,21 +40,31 @@ organization is a 404, indistinguishable from one that never existed.
 All database work is one transaction, committed here; stored files are only
 removed after that commit succeeds, and only if no remaining row references
 them. A failure part-way leaves every row and file exactly as it was. A file
-that can't be removed after the commit is logged with what a retry needs
-(scripts/purge_legacy_soft_deleted.py `retry-files`), not surfaced: the rows
+that can't be removed after the commit is recorded as a `FileCleanupTask`
+(plus a FILE_CLEANUP_FAILED lifecycle event) for a safe retry — from the
+Super Admin control center, the background loop, or
+scripts/purge_legacy_soft_deleted.py `retry-files` — not surfaced: the rows
 are already gone.
+
+Candidate lifecycle (app/services/candidate_lifecycle_service.py): a whole-
+candidate deletion records CANDIDATE_DELETED on the person's pseudonymous
+lifecycle — and, when the organization's automatic-permission switch is on,
+a reapply permission grant — inside the deletion's own transaction, so a
+deletion that is refused or rolled back never moves a counter. A refused
+deletion (`program_records_exist`) is recorded as DELETION_FAILED afterwards.
 """
 
 import logging
 import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.db.rls import set_tenant_context
 from app.integrations.storage import get_resume_storage_for_provider
 from app.models.activity import Activity
@@ -73,6 +83,13 @@ from app.models.email_verification import EmailVerification
 from app.models.institution import CampusAffiliationVerification
 from app.models.interview import ApplicationInterview
 from app.models.job import Job
+from app.models.lifecycle import (
+    FileCleanupStatus,
+    FileCleanupTask,
+    LifecycleActorType,
+    LifecycleEventType,
+    LifecycleOutcome,
+)
 from app.models.match_result import MatchResult
 from app.models.note import Note
 from app.models.notification import Notification
@@ -88,7 +105,7 @@ from app.models.program import (
 from app.models.resume import Resume
 from app.models.resume_chunk import ResumeChunk
 from app.models.user import User
-from app.services import activity_service
+from app.services import activity_service, candidate_lifecycle_service
 
 logger = logging.getLogger(__name__)
 
@@ -129,9 +146,10 @@ async def delete_candidate(
     candidate = await _lock_candidate(db, organization_id, candidate_id)
     if candidate is None:
         raise NotFoundError("Candidate not found.")
-    return await _delete_whole_candidate(
-        db, organization_id=organization_id, candidate=candidate, actor=actor, reason=reason
-    )
+    async with _recording_refusal(db, organization_id, candidate_id, actor):
+        return await _delete_whole_candidate(
+            db, organization_id=organization_id, candidate=candidate, actor=actor, reason=reason
+        )
 
 
 async def delete_application(
@@ -159,29 +177,15 @@ async def delete_application(
         or 0
     )
     if other_active == 0:
-        await activity_service.record_activity(
-            db,
-            organization_id=organization_id,
-            actor=actor,
-            action="APPLICATION_DELETED",
-            entity_type="application",
-            entity_id=application_id,
-            # Redacted with the rest of the candidate's audit trail below.
-            entity_label=await _application_label(db, candidate, application_id),
-            description=(
-                "Application was permanently deleted. It was the candidate's only "
-                "application, so the candidate was deleted too."
-            ),
-            reason=reason,
-        )
-        return await _delete_whole_candidate(
-            db,
-            organization_id=organization_id,
-            candidate=candidate,
-            actor=actor,
-            reason=reason,
-            scope="application",
-        )
+        async with _recording_refusal(db, organization_id, candidate.id, actor):
+            return await _delete_last_application(
+                db,
+                organization_id=organization_id,
+                candidate=candidate,
+                application_id=application_id,
+                actor=actor,
+                reason=reason,
+            )
     return await _delete_one_application(
         db,
         organization_id=organization_id,
@@ -190,6 +194,73 @@ async def delete_application(
         actor=actor,
         reason=reason,
     )
+
+
+async def _delete_last_application(
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    candidate: Candidate,
+    application_id: uuid.UUID,
+    actor: User | None,
+    reason: str,
+) -> DeletionResult:
+    await activity_service.record_activity(
+        db,
+        organization_id=organization_id,
+        actor=actor,
+        action="APPLICATION_DELETED",
+        entity_type="application",
+        entity_id=application_id,
+        # Redacted with the rest of the candidate's audit trail below.
+        entity_label=await _application_label(db, candidate, application_id),
+        description=(
+            "Application was permanently deleted. It was the candidate's only "
+            "application, so the candidate was deleted too."
+        ),
+        reason=reason,
+    )
+    return await _delete_whole_candidate(
+        db,
+        organization_id=organization_id,
+        candidate=candidate,
+        actor=actor,
+        reason=reason,
+        scope="application",
+    )
+
+
+@asynccontextmanager
+async def _recording_refusal(
+    db: AsyncSession, organization_id: uuid.UUID, candidate_id: uuid.UUID, actor: User | None
+) -> AsyncIterator[None]:
+    """A whole-candidate deletion the service refuses (e.g.
+    `program_records_exist`) is rolled back — nothing was deleted, no counter
+    moved — and then recorded as a DELETION_FAILED lifecycle event in a
+    transaction of its own before the refusal reaches the caller."""
+    try:
+        yield
+    except AppError as exc:
+        await db.rollback()
+        await set_tenant_context(db, organization_id)
+        try:
+            if actor is not None:
+                # The rollback expired it; async sessions can't lazy-load.
+                await db.refresh(actor)
+            await candidate_lifecycle_service.record_deletion_failure(
+                db,
+                organization_id=organization_id,
+                candidate_id=candidate_id,
+                actor=actor,
+                error_code=exc.code,
+            )
+            await db.commit()
+            await set_tenant_context(db, organization_id)
+        except Exception:
+            await db.rollback()
+            await set_tenant_context(db, organization_id)
+            logger.exception("Could not record a refused candidate deletion")
+        raise
 
 
 async def purge_archived_application(
@@ -439,6 +510,13 @@ async def _delete_whole_candidate(
 ) -> DeletionResult:
     candidate_id = candidate.id
     identity = _Identity(candidate.full_name, candidate.email, candidate.phone)
+    # Before anything is removed: a candidate whose applications predate
+    # lifecycle tracking has their lifecycle seeded from them here.
+    lifecycle = (
+        await candidate_lifecycle_service.ensure_identity(
+            db, organization_id=organization_id, candidate=candidate
+        )
+    ).identity
     # Every application, including any archived by the earlier soft-delete.
     application_ids = list(
         await db.scalars(
@@ -487,6 +565,13 @@ async def _delete_whole_candidate(
     )
 
     count = len(application_ids)
+    await candidate_lifecycle_service.record_candidate_deletion(
+        db,
+        identity=lifecycle,
+        candidate_id=candidate_id,
+        application_count=count,
+        actor=actor,
+    )
     await activity_service.record_activity(
         db,
         organization_id=organization_id,
@@ -510,7 +595,7 @@ async def _delete_whole_candidate(
         application_ids=application_ids,
         removed_entities=purged.removed_entities,
     )
-    await _commit_and_remove_files(db, organization_id, candidate_id, files)
+    await _commit_and_remove_files(db, organization_id, candidate_id, files, lifecycle.id)
     return DeletionResult(
         candidate_id=candidate_id, candidate_deleted=True, deleted_application_ids=application_ids
     )
@@ -900,6 +985,7 @@ async def _commit_and_remove_files(
     organization_id: uuid.UUID,
     candidate_id: uuid.UUID,
     files: list[StoredFile],
+    identity_id: uuid.UUID | None = None,
 ) -> None:
     await db.commit()
     # RLS tenant context is transaction-scoped (SET LOCAL): re-apply it for
@@ -932,10 +1018,81 @@ async def _commit_and_remove_files(
                         "storage_provider": file.storage_provider,
                         "storage_path": file.storage_path,
                         "error_type": type(exc).__name__,
-                        "retry": "scripts/purge_legacy_soft_deleted.py retry-files",
                     }
                 },
             )
+            await _record_cleanup_failure(
+                db,
+                organization_id=organization_id,
+                candidate_id=candidate_id,
+                identity_id=identity_id,
+                file=file,
+                error_type=type(exc).__name__,
+            )
+
+
+async def _record_cleanup_failure(
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    candidate_id: uuid.UUID,
+    identity_id: uuid.UUID | None,
+    file: StoredFile,
+    error_type: str,
+) -> None:
+    """Persists a failed file removal for a later, safe retry: one open
+    FileCleanupTask per stored file (a repeated failure bumps `attempts`)
+    and a FILE_CLEANUP_FAILED lifecycle event. Its own transaction — the
+    deletion itself is already committed. Never raises: the deletion
+    succeeded, and the structured log line above is the last resort."""
+    try:
+        await db.rollback()
+        await set_tenant_context(db, organization_id)
+        task = await db.scalar(
+            select(FileCleanupTask).where(
+                FileCleanupTask.organization_id == organization_id,
+                FileCleanupTask.storage_provider == file.storage_provider,
+                FileCleanupTask.storage_path == file.storage_path,
+                FileCleanupTask.status == FileCleanupStatus.PENDING.value,
+            )
+        )
+        if task is None:
+            task = FileCleanupTask(
+                organization_id=organization_id,
+                storage_provider=file.storage_provider,
+                storage_path=file.storage_path,
+                file_kind=file.kind,
+                identity_id=identity_id,
+                candidate_ref=candidate_id,
+                last_error_type=error_type[:100],
+            )
+            db.add(task)
+        else:
+            task.attempts += 1
+            task.last_error_type = error_type[:100]
+            task.last_attempt_at = func.now()
+        await db.flush()
+        await candidate_lifecycle_service.append_event(
+            db,
+            organization_id=organization_id,
+            identity_id=identity_id,
+            event_type=LifecycleEventType.FILE_CLEANUP_FAILED,
+            actor_type=LifecycleActorType.SYSTEM,
+            outcome=LifecycleOutcome.FAILURE,
+            candidate_ref=candidate_id,
+            details={
+                "file_kind": file.kind,
+                "storage_provider": file.storage_provider,
+                "cleanup_task_id": str(task.id),
+                "error_type": error_type[:100],
+            },
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.exception("Could not record a failed file cleanup")
+    finally:
+        await set_tenant_context(db, organization_id)
 
 
 async def retry_file_removal(
@@ -946,8 +1103,8 @@ async def retry_file_removal(
     storage_path: str,
     execute: bool,
 ) -> str:
-    """Safe retry for a logged `candidate_file_cleanup_failed` file: removes
-    it only if no row references it. Returns the outcome: `kept_referenced`,
+    """Safe retry for a file a deletion could not remove: removes it only if
+    no row references it. Returns the outcome: `kept_referenced`,
     `already_missing`, `would_remove` (dry run) or `removed`."""
     if await is_file_referenced(db, organization_id, storage_provider, storage_path):
         return "kept_referenced"
@@ -958,6 +1115,116 @@ async def retry_file_removal(
         return "would_remove"
     await storage.delete(storage_path)
     return "removed"
+
+
+#: The background loop stops retrying a task after this many attempts; the
+#: manual Retry action in the control center has no limit.
+AUTO_RETRY_MAX_ATTEMPTS = 5
+
+
+@dataclass(frozen=True)
+class CleanupRetryResult:
+    task: FileCleanupTask
+    #: removed / already_missing / kept_referenced, or None while it failed again.
+    outcome: str | None
+    error_type: str | None
+
+
+async def retry_cleanup_task(
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    task_id: uuid.UUID,
+    actor: User | None,
+) -> CleanupRetryResult:
+    """Retries one PENDING FileCleanupTask (`retry_file_removal`, executed)
+    and records the attempt (FILE_CLEANUP_RETRIED). The task row is locked,
+    so two concurrent retries cannot both act on it; a task that is already
+    RESOLVED is returned unchanged. Caller commits."""
+    task: FileCleanupTask | None = await db.scalar(
+        select(FileCleanupTask)
+        .where(FileCleanupTask.organization_id == organization_id, FileCleanupTask.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if task is None:
+        raise NotFoundError("Cleanup task not found.")
+    if task.status == FileCleanupStatus.RESOLVED.value:
+        return CleanupRetryResult(task=task, outcome=task.outcome, error_type=None)
+
+    outcome: str | None
+    error_type: str | None = None
+    try:
+        outcome = await retry_file_removal(
+            db,
+            organization_id=organization_id,
+            storage_provider=task.storage_provider,
+            storage_path=task.storage_path,
+            execute=True,
+        )
+    except Exception as exc:
+        outcome = None
+        error_type = type(exc).__name__[:100]
+
+    task.attempts += 1
+    task.last_attempt_at = func.now()
+    if outcome is None:
+        task.last_error_type = error_type
+    else:
+        task.status = FileCleanupStatus.RESOLVED.value
+        task.outcome = outcome
+        task.resolved_at = func.now()
+    await db.flush()
+    await db.refresh(task)
+    await candidate_lifecycle_service.append_event(
+        db,
+        organization_id=organization_id,
+        identity_id=task.identity_id,
+        event_type=LifecycleEventType.FILE_CLEANUP_RETRIED,
+        actor=actor,
+        actor_type=None if actor else LifecycleActorType.SYSTEM,
+        outcome=LifecycleOutcome.SUCCESS if outcome else LifecycleOutcome.FAILURE,
+        candidate_ref=task.candidate_ref,
+        details={
+            "cleanup_task_id": str(task.id),
+            "file_kind": task.file_kind,
+            "result": outcome or "failed",
+            "error_type": error_type,
+            "attempt": task.attempts,
+        },
+    )
+    return CleanupRetryResult(task=task, outcome=outcome, error_type=error_type)
+
+
+async def auto_retry_pending_cleanups(db: AsyncSession, *, limit: int = 20) -> int:
+    """Background loop: retries PENDING tasks below AUTO_RETRY_MAX_ATTEMPTS,
+    across every organization. The caller holds the RLS bypass for the
+    lookup; each retry then runs in its own transaction scoped to the task's
+    own organization (the bypass is transaction-local and ends with the
+    first commit). Returns how many were attempted."""
+    tasks = list(
+        await db.execute(
+            select(FileCleanupTask.id, FileCleanupTask.organization_id)
+            .where(
+                FileCleanupTask.status == FileCleanupStatus.PENDING.value,
+                FileCleanupTask.attempts < AUTO_RETRY_MAX_ATTEMPTS,
+            )
+            .order_by(FileCleanupTask.last_attempt_at)
+            .limit(limit)
+        )
+    )
+    await db.commit()
+    for task_id, organization_id in tasks:
+        try:
+            await set_tenant_context(db, organization_id)
+            await retry_cleanup_task(
+                db, organization_id=organization_id, task_id=task_id, actor=None
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            logger.exception("Automatic file cleanup retry failed")
+    return len(tasks)
 
 
 # --- legacy soft-deleted rows: dry-run plan -----------------------------------------------

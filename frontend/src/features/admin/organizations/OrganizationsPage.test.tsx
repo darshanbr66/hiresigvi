@@ -5,6 +5,8 @@ import { ApiError } from "../../../lib/apiClient";
 import { ToastProvider } from "../../../shared/components/ToastContext";
 import type { OrganizationResponse, UserResponse } from "../../../types/auth";
 import * as authApi from "../../auth/api";
+import { controlCenterApi } from "../controlCenter/api";
+import { SelectedOrganizationProvider } from "../controlCenter/SelectedOrganization";
 import { OrganizationsPage } from "./OrganizationsPage";
 
 vi.mock("../../auth/AuthContext", () => ({
@@ -37,7 +39,9 @@ function renderPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <OrganizationsPage />
+        <SelectedOrganizationProvider>
+          <OrganizationsPage />
+        </SelectedOrganizationProvider>
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -63,6 +67,7 @@ describe("OrganizationsPage: Org Admin password reset", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(authApi, "listOrganizations").mockResolvedValue([org]);
+    vi.spyOn(controlCenterApi, "directory").mockResolvedValue([]);
   });
 
   it("lists the organization's admins, each with a reset action", async () => {

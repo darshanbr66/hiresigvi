@@ -140,3 +140,22 @@ async def rls_bypass(session: AsyncSession) -> AsyncIterator[None]:
         yield
     finally:
         await set_rls_bypass(session, enabled=False)
+
+
+@asynccontextmanager
+async def rls_bypass_restoring(session: AsyncSession) -> AsyncIterator[None]:
+    """`rls_bypass`, but puts back whatever state the bypass was in before.
+
+    For the platform-admin writes that happen in the middle of a request
+    whose RLS state matters afterwards: the platform audit trail (readable
+    and writable only under the bypass) is written from SUPER_ADMIN requests
+    that are themselves either fully bypassed (platform-wide pages) or
+    deliberately scoped to one tenant (organization pages) — neither may be
+    changed by the audit write.
+    """
+    previous = await session.scalar(text(f"SELECT current_setting('{BYPASS_SETTING}', true)"))
+    await set_rls_bypass(session, enabled=True)
+    try:
+        yield
+    finally:
+        await set_rls_bypass(session, enabled=previous == "on")

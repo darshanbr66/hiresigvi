@@ -153,6 +153,119 @@ After step 5, `alembic current` prints `3a4b5c6d7e8f (head)`. Verified
 locally: `upgrade` / `downgrade 2f3a4b5c6d7e` / `upgrade` and `alembic
 check` (no drift).
 
+### Release notes: Super Admin Platform Control Center (`578329bbdc45`)
+
+**A migration and two new settings are required.** `578329bbdc45` only
+*creates* five tables (`candidate_lifecycle_identities`,
+`candidate_lifecycle_events`, `file_cleanup_tasks`, `platform_settings`,
+`platform_audit_events`) with their RLS policies and append-only triggers.
+It alters no existing table and rewrites no row. Its parent is
+`5edb53ba3819` (a one-row data migration setting Zodiac Patent's
+recruitment contact) — if production is still at `3a4b5c6d7e8f`, step 5
+applies both, in order. Details of the feature: `control-center.md`.
+
+**Before step 1 — settings** (`/opt/zphirex/app/backend/.env`, mode 0600):
+
+- `LIFECYCLE_IDENTITY_HMAC_KEY` — **required**: the production settings
+  refuse to load without it (≥ 32 characters), so `alembic upgrade head`
+  and the API both stop with a clear error, before changing anything,
+  until it is set. Generate it once on the VPS:
+  ```bash
+  python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+  ```
+  **Keep it forever.** It keys the pseudonymous fingerprints that match a
+  returning person to their lifecycle record; a different key makes every
+  existing record unmatchable (deleted people could reapply as new, and
+  their history stays orphaned). Store a copy outside the VPS with the
+  other production secrets (password manager), because the backups
+  deliberately don't contain `.env`. Never reuse `JWT_SECRET_KEY` for it.
+- `BACKUP_STATUS_FILE=/var/lib/zphirex/backup-status.json` — where the
+  control center reads the backup result. `backup.sh` (root) writes it
+  atomically with mode 0644; the API (user `zphirex`) only needs to read
+  it, so `/var/lib/zphirex` must stay traversable by `zphirex` (it is: the
+  service owns it, `zphirex:zphirex 0750`, `deployment-vps.md` § 2).
+  Because `zphirex` owns that directory it could also replace the file, so
+  the status is trustworthy only as long as the API account is; for a
+  tamper-proof copy, compare with `/var/backups/zphirex/<stamp>/SHA256SUMS`
+  (root-only).
+- Optional: `LIFECYCLE_RETENTION_MONTHS` (36), `ADMIN_MUTATION_LIMIT_PER_MINUTE` (60).
+
+**Sequence** (the standard one above, plus two steps):
+
+1. Steps 1–2 as usual — the step-2 backup is the recovery point.
+2. Step 3 (code) — this also brings the updated `backup.sh`, which writes
+   the status file from now on.
+3. Steps 4–5: `alembic current` must end at `578329bbdc45 (head)`.
+4. Step 6–7: restart, verify `/readyz`.
+5. **Backfill** existing candidates' lifecycle records (idempotent, never
+   deletes or modifies candidates or applications; legacy soft-deleted
+   candidates are skipped and stay untouched):
+   ```bash
+   cd /opt/zphirex/app/backend
+   sudo -u zphirex /opt/zphirex/venv/bin/python -m app.cli backfill-lifecycle --org-slug <one-org>   # first, one organization
+   sudo -u zphirex /opt/zphirex/venv/bin/python -m app.cli backfill-lifecycle                       # then all
+   ```
+   Running it twice reports 0 the second time. Without it nothing breaks:
+   a candidate gets their record on their next application or deletion.
+6. Run `backup.sh` once more so the control center has a status to show
+   (Backups page: "OK"). Until then it shows "No backup has reported a
+   status yet".
+7. Frontend (step 8), then sign in as the Super Admin and check
+   Overview, Database ("Up to date") and Backups.
+
+**Do not** run `purge-lifecycle-retention --execute` as part of the
+release; it only matters 36 months after a deletion. Its default is a
+report. Legacy soft-deleted candidates are only ever purged by
+`scripts/purge_legacy_soft_deleted.py execute`, explicitly — nothing in
+this release removes them.
+
+**Rollback.**
+- Prefer a **code-only** rollback: check out the noted commit and
+  restart. The previous backend never touches the five new tables, so they
+  can stay; nothing in the old code depends on their absence. Lifecycle
+  history recorded meanwhile is kept for when the release returns.
+- `alembic downgrade 5edb53ba3819` **drops the five tables with all
+  lifecycle history, runtime switch values and the platform audit trail**
+  — not recoverable except from a backup taken after the release. Use it
+  only if the schema itself must go.
+- Switch values live in `platform_settings`; with the tables kept, a
+  re-deployed release resumes with the same switches.
+
+Verified locally: the migration's `downgrade` then `upgrade`, inside one
+transaction that was rolled back (tables, both append-only triggers and
+forced RLS recreated). Not verified against a copy of production data.
+
+### Release notes: Legacy candidate recovery (`b9189dc98346`)
+
+**One migration, no new setting.** Parent: `578329bbdc45` (the control
+center release must be applied first). It:
+
+- rebuilds `uq_candidates_org_email` and `uq_candidates_org_phone` as
+  unique among live profiles only (`WHERE deleted_at IS NULL`); live rows
+  are as unique as before, so the rebuild cannot fail on existing data;
+- adds the nullable column `candidate_lifecycle_identities.legacy_candidate_id`
+  (FK to `candidates`, `ON DELETE SET NULL`) with a partial unique index.
+
+No row is updated or deleted; legacy soft-deleted candidates are untouched
+(their `deleted_at` is never cleared). The index rebuilds briefly lock
+`candidates` (a small table): apply in the normal maintenance sequence.
+
+**Sequence:** the standard one; `alembic current` must end at
+`b9189dc98346 (head)`. Nothing is granted automatically — after the
+release a Super Admin reviews the Legacy Candidate Recovery page and
+grants individual returns. Do **not** run the legacy purge as part of
+this release.
+
+**Rollback.** Prefer code-only (the previous code ignores the new column
+and works with the partial indexes). `alembic downgrade 578329bbdc45`
+drops `legacy_candidate_id` (legacy links lost; events stay) and restores
+the original indexes — it **refuses, changing nothing,** once a returned
+person's new profile shares an email or mobile with their archived one.
+
+Verified locally only: upgrade on the development database; downgrade
+then upgrade inside a rolled-back transaction. Not verified against a copy
+of production data.
+
 ---
 
 # Legacy: Render + Vercel

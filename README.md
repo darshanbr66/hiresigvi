@@ -116,6 +116,9 @@ intentionally simplified for the local MVP — see each doc for specifics).
   AI screening pipeline, provider abstraction.
 - [`docs/sigvi.md`](docs/sigvi.md) — Sigvi, the public AI assistant: API,
   knowledge layer, provider, security, frontend, operations.
+- [`docs/control-center.md`](docs/control-center.md) — the Super Admin
+  Platform Control Center: candidate lifecycle and reapply permissions,
+  legacy candidate recovery, runtime switches, diagnostics, platform audit.
 - [`docs/TEST_CREDENTIALS.md`](docs/TEST_CREDENTIALS.md) — local test/demo
   login credentials for every role.
 - [`docs/deployment-vps.md`](docs/deployment-vps.md) — **production

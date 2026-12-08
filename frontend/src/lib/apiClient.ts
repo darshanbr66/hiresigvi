@@ -199,8 +199,13 @@ export interface PagedResult<T> {
 
 /** A list endpoint that pages server-side: the body is the page, and the total
  * number of matches travels in the `X-Total-Count` response header. */
-async function requestPage<T>(path: string, accessToken: string): Promise<PagedResult<T>> {
-  const response = await send(path, { headers: authHeaders(accessToken) });
+async function requestPage<T>(path: string, accessToken: string, body?: unknown): Promise<PagedResult<T>> {
+  const headers = authHeaders(accessToken);
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await send(
+    path,
+    body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) },
+  );
 
   if (!response.ok) {
     throw await toApiError(response);
@@ -216,6 +221,10 @@ async function requestPage<T>(path: string, accessToken: string): Promise<PagedR
 export const apiClient = {
   /** Like `get`, for list endpoints that page on the server. */
   getPage: <T>(path: string, accessToken: string) => requestPage<T>(path, accessToken),
+  /** A search sent as a JSON POST (e.g. so typed personal details never sit
+   * in a URL), paged like `getPage`. */
+  postPage: <T>(path: string, body: unknown, accessToken: string) =>
+    requestPage<T>(path, accessToken, body),
   get: <T>(path: string, accessToken?: string) => request<T>(path, "GET", { accessToken }),
   post: <T>(path: string, body?: unknown, accessToken?: string) =>
     request<T>(path, "POST", { body, accessToken }),

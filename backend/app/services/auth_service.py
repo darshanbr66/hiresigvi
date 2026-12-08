@@ -6,7 +6,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.logging import get_logger
 from app.core.security import (
     TokenAudience,
@@ -16,8 +16,9 @@ from app.core.security import (
     verify_password,
 )
 from app.db.rls import rls_bypass
+from app.models.organization import Organization, OrganizationStatus
 from app.models.user import User, UserRefreshToken
-from app.services import activity_service
+from app.services import activity_service, platform_audit_service
 
 logger = get_logger(__name__)
 
@@ -51,7 +52,9 @@ async def _find_users_by_email(db: AsyncSession, email: str) -> list[User]:
         return list(result.scalars().all())
 
 
-async def authenticate(db: AsyncSession, *, email: str, password: str) -> User:
+async def authenticate(
+    db: AsyncSession, *, email: str, password: str, client_ip: str | None = None
+) -> User:
     candidates = await _find_users_by_email(db, email)
 
     if len(candidates) != 1:
@@ -89,9 +92,45 @@ async def authenticate(db: AsyncSession, *, email: str, password: str) -> User:
             # (see rotate_refresh_token's identical breach-containment
             # commit above for the same reason).
             await db.commit()
+        else:
+            # A platform administrator account: recorded on the platform
+            # audit trail (Super Admin control center § Audit logs).
+            await platform_audit_service.record(
+                db,
+                action="SUPER_ADMIN_LOGIN_FAILED",
+                actor=user,
+                target_type="user",
+                target_id=user.id,
+                outcome="FAILURE",
+                client_ip=client_ip,
+            )
+            await db.commit()
         raise UnauthorizedError(_INVALID_CREDENTIALS)
 
+    if user.organization_id is not None and await organization_suspended(
+        db, user.organization_id
+    ):
+        # Only after the password matched: says nothing to a guesser.
+        raise ForbiddenError(ORGANIZATION_SUSPENDED_MESSAGE, code="organization_suspended")
+
     return user
+
+
+ORGANIZATION_SUSPENDED_MESSAGE = (
+    "This organization's access to the platform is suspended. Please contact the platform "
+    "administrator."
+)
+
+
+async def organization_suspended(db: AsyncSession, organization_id: uuid.UUID) -> bool:
+    """Whether a tenant user's organization is suspended (Super Admin
+    control center § Organizations) — checked at sign-in and on every
+    authenticated request (app/api/deps.py)."""
+    async with rls_bypass(db):
+        status = await db.scalar(
+            select(Organization.status).where(Organization.id == organization_id)
+        )
+    return status == OrganizationStatus.SUSPENDED
 
 
 async def issue_tokens(

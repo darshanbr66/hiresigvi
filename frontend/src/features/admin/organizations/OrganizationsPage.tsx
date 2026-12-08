@@ -14,8 +14,47 @@ import {
   updateOrganizationSettings,
 } from "../../auth/api";
 import { PasswordResetModal } from "../../auth/PasswordResetModal";
+import { controlCenterApi } from "../controlCenter/api";
+import { useSelectedOrganization } from "../controlCenter/SelectedOrganization";
+import { Toggle } from "../controlCenter/Toggle";
+import { errorMessage } from "../controlCenter/ui";
+import type { OrganizationStats } from "../../../types/controlCenter";
 
 const ORGANIZATIONS_QUERY_KEY = ["admin", "organizations"];
+const DIRECTORY_QUERY_KEY = ["control-center", "directory"];
+
+/** Active/suspended switch. Suspending signs the organization's staff out,
+ * blocks their sign-in and closes its careers site; it is reversible and
+ * audited. The switch moves at once and goes back if the request fails. */
+function StatusCell({ org, stats }: { org: OrganizationResponse; stats: OrganizationStats | undefined }) {
+  const { accessToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+  const { organization: selected, select } = useSelectedOrganization();
+  const [optimistic, setOptimistic] = useState<boolean | null>(null);
+  const active = optimistic ?? (stats?.organization.status ?? org.status) === "ACTIVE";
+  const mutation = useMutation({
+    mutationFn: (next: boolean) =>
+      controlCenterApi.setStatus(accessToken as string, org.id, next ? "ACTIVE" : "SUSPENDED"),
+    onMutate: (next) => setOptimistic(next),
+    onSuccess: (updated) => {
+      showToast(`${updated.name} is now ${updated.status === "ACTIVE" ? "active" : "suspended"}.`, "success");
+      if (selected?.id === updated.id) select(updated);
+      void queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: DIRECTORY_QUERY_KEY });
+    },
+    onError: (error) => showToast(errorMessage(error, "The status could not be changed."), "error"),
+    onSettled: () => setOptimistic(null),
+  });
+  return (
+    <Toggle
+      label={`${org.name} active`}
+      checked={active}
+      pending={mutation.isPending}
+      onChange={(next) => mutation.mutate(next)}
+    />
+  );
+}
 
 /** Inline editor for the organization's careers contact email — the address
  * candidates see on the careers site and in system emails ("need to update
@@ -197,6 +236,12 @@ export function OrganizationsPage() {
     queryFn: () => listOrganizations(accessToken as string),
     enabled: accessToken !== null,
   });
+  const directoryQuery = useQuery({
+    queryKey: [...DIRECTORY_QUERY_KEY, ""],
+    queryFn: () => controlCenterApi.directory(accessToken as string),
+    enabled: accessToken !== null,
+  });
+  const statsById = new Map(directoryQuery.data?.map((d) => [d.organization.id, d]) ?? []);
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -244,7 +289,7 @@ export function OrganizationsPage() {
     <div className="stack-lg">
       <section>
         <h1>Organizations</h1>
-        <p className="muted">Every tenant on the platform.</p>
+        <p className="muted">Every tenant on the platform, with live counts. Users are shown as active / total.</p>
       </section>
 
       {organizationsQuery.isPending && <p role="status">Loading organizations…</p>}
@@ -270,7 +315,11 @@ export function OrganizationsPage() {
                   <tr>
                     <th>Name</th>
                     <th>Slug</th>
-                    <th>Status</th>
+                    <th>Active</th>
+                    <th>Users</th>
+                    <th>Candidates</th>
+                    <th>Applications</th>
+                    <th>Open jobs</th>
                     <th>Careers contact</th>
                     <th>Created</th>
                     <th>Org admins</th>
@@ -284,8 +333,16 @@ export function OrganizationsPage() {
                         <code>{org.slug}</code>
                       </td>
                       <td>
-                        <span className="badge badge-active">{org.status}</span>
+                        <StatusCell org={org} stats={statsById.get(org.id)} />
                       </td>
+                      <td>
+                        {statsById.get(org.id)
+                          ? `${statsById.get(org.id)?.active_users} / ${statsById.get(org.id)?.users}`
+                          : "—"}
+                      </td>
+                      <td>{statsById.get(org.id)?.candidates ?? "—"}</td>
+                      <td>{statsById.get(org.id)?.applications ?? "—"}</td>
+                      <td>{statsById.get(org.id)?.open_jobs ?? "—"}</td>
                       <td>
                         <CareersContactCell org={org} />
                       </td>

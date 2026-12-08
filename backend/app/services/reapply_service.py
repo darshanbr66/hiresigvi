@@ -1,6 +1,8 @@
 """The self-service reapply rule: a candidate may self-apply again once
 `CANDIDATE_REAPPLY_COOLDOWN_MONTHS` (default 3) calendar months have passed
-since their previous *self-service* application — or earlier, if an HR user
+since their previous *self-service* application (unless a platform
+administrator has switched the window off for the organization — the
+"Reapplication cooldown" control-center setting) — or earlier, if an HR user
 grants reapply permission, which clears those previous self-service
 applications (`grant_reapply_permission`). Single-use CandidateReapplyGrant
 rows issued by the earlier "Allow Reapply" action are still honoured until
@@ -28,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.runtime_settings import REAPPLY_COOLDOWN_ENFORCED
 from app.db.rls import set_tenant_context
 from app.integrations.storage import get_resume_storage_for_provider
 from app.models.application import Application
@@ -38,7 +41,7 @@ from app.models.candidate_resume_profile import CandidateResumeProfile
 from app.models.resume import Resume
 from app.models.resume_chunk import ResumeChunk
 from app.models.user import User
-from app.services import activity_service
+from app.services import activity_service, platform_settings_service
 
 logger = logging.getLogger(__name__)
 
@@ -106,8 +109,13 @@ async def check_eligibility(
             allowed=True, last_self_applied_at=None, eligible_from=None, grant=grant
         )
     eligible_from = add_months(last, get_settings().candidate_reapply_cooldown_months)
+    # The control center's per-organization "Reapplication cooldown" switch
+    # (app/core/runtime_settings.py): off = the window is not enforced.
+    cooldown_enforced = await platform_settings_service.get_bool(
+        db, REAPPLY_COOLDOWN_ENFORCED, organization_id
+    )
     return ReapplyEligibility(
-        allowed=now >= eligible_from or grant is not None,
+        allowed=not cooldown_enforced or now >= eligible_from or grant is not None,
         last_self_applied_at=last,
         eligible_from=eligible_from,
         grant=grant,
@@ -329,6 +337,13 @@ async def grant_reapply_permission(
             f"{count} self-service application{'s' if count != 1 else ''} and related data "
             "were cleared."
         ),
+    )
+    # Same transaction: the grant is counted on the person's lifecycle only
+    # if it is committed.
+    from app.services import candidate_lifecycle_service
+
+    await candidate_lifecycle_service.record_hr_reapply_grant(
+        db, organization_id=organization_id, candidate=candidate, actor=actor
     )
     await db.commit()
     # RLS tenant context is transaction-scoped (SET LOCAL): re-apply it for

@@ -19,6 +19,7 @@ from app.db.rls import rls_bypass, set_rls_bypass, set_tenant_context
 from app.db.session import get_db
 from app.models.rbac import Permission, Role, RolePermission, UserRole
 from app.models.user import User
+from app.services import auth_service
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -52,6 +53,12 @@ async def get_current_user(
 
     if user is None or not user.is_active:
         raise UnauthorizedError(_INVALID_TOKEN)
+    if user.organization_id is not None and await auth_service.organization_suspended(
+        db, user.organization_id
+    ):
+        raise ForbiddenError(
+            auth_service.ORGANIZATION_SUSPENDED_MESSAGE, code="organization_suspended"
+        )
 
     await set_tenant_context(db, user.organization_id)
     return user

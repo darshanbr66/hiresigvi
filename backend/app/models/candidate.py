@@ -74,7 +74,18 @@ class Candidate(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
 
     __tablename__ = "candidates"
     __table_args__ = (
-        Index("uq_candidates_org_email", "organization_id", "email", unique=True),
+        # Unique among *live* profiles. A profile archived by the earlier
+        # soft-delete (deleted_at set) keeps its data but no longer holds
+        # the email/mobile, so a person a platform administrator let back in
+        # (legacy recovery) gets a new profile instead of the archived one
+        # being revived.
+        Index(
+            "uq_candidates_org_email",
+            "organization_id",
+            "email",
+            unique=True,
+            postgresql_where="deleted_at IS NULL",
+        ),
         # The mobile number is a person's identity key alongside email (one
         # profile per person per organization). Always stored E.164-normalized
         # (app/core/phone.py) so formatting differences can't dodge this.
@@ -83,7 +94,7 @@ class Candidate(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
             "organization_id",
             "phone",
             unique=True,
-            postgresql_where="phone IS NOT NULL",
+            postgresql_where="phone IS NOT NULL AND deleted_at IS NULL",
         ),
         Index("ix_candidates_languages", "languages", postgresql_using="gin"),
         # A candidate who came in through the email-verified self-service flow

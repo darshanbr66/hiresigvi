@@ -55,10 +55,16 @@ from app.models.interview import ApplicationInterview, InterviewOutcome, Intervi
 from app.models.job import Job, JobStatus
 from app.models.job_qualification import JobQualificationProfile, JobQualificationStatus
 from app.models.job_requirement import JobRequirement, RequirementCategory
+from app.models.lifecycle import (
+    CandidateLifecycleEvent,
+    CandidateLifecycleIdentity,
+    FileCleanupTask,
+)
 from app.models.match_result import AI_MATCH_DISCLAIMER, MatchResult, MatchStatus
 from app.models.note import Note, NoteVisibility
 from app.models.notification import Notification, NotificationType
 from app.models.organization import Organization
+from app.models.platform import PlatformAuditEvent, PlatformSetting
 from app.models.program import (
     ProgramEnrollment,
     ProgramFeePayment,
@@ -89,6 +95,11 @@ from app.models.team_hierarchy import Department, Employee, EmploymentStatus
 from app.models.user import User, UserRefreshToken
 
 __all__ = [
+    "CandidateLifecycleEvent",
+    "CandidateLifecycleIdentity",
+    "FileCleanupTask",
+    "PlatformAuditEvent",
+    "PlatformSetting",
     "AcademicDocument",
     "Activity",
     "ApplicationDraft",

@@ -236,6 +236,22 @@ class Settings(BaseSettings):
     # previous self-service application (app/services/reapply_service.py).
     # HR can grant an earlier, single-use reapply.
     candidate_reapply_cooldown_months: int = 3
+    # Candidate lifecycle (app/services/candidate_lifecycle_service.py): the
+    # key for the HMAC fingerprints that recognise a person across
+    # apply/delete cycles without storing their email or mobile number.
+    # Required in production and must never change once set (a new key makes
+    # every earlier fingerprint unrecognisable). Generate one with
+    #   python -c "import secrets; print(secrets.token_urlsafe(48))"
+    # Outside production a key derived from JWT_SECRET_KEY is used when unset.
+    lifecycle_identity_hmac_key: SecretStr | None = None
+    # How long a lifecycle identity (and its event history) is kept after its
+    # last event once no live candidate profile remains (docs/security.md).
+    lifecycle_retention_months: int = 36
+    # JSON status the VPS backup script writes after every run
+    # (deploy/vps/scripts/backup.sh). Unset = backups are not reported.
+    backup_status_file: str | None = None
+    # Super Admin control center: mutating requests per user per minute.
+    admin_mutation_limit_per_minute: int = 60
     # Talk to Admin: longest message body accepted, in characters.
     admin_message_max_length: int = 4000
 
@@ -260,6 +276,17 @@ class Settings(BaseSettings):
         if self.resume_storage_provider == "mongodb_gridfs" and not self.mongodb_uri:
             raise ValueError(
                 "MONGODB_URI is required when RESUME_STORAGE_PROVIDER=mongodb_gridfs."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_lifecycle_key_in_production(self) -> "Settings":
+        if self.environment == "production" and (
+            self.lifecycle_identity_hmac_key is None
+            or len(self.lifecycle_identity_hmac_key.get_secret_value().strip()) < 32
+        ):
+            raise ValueError(
+                "LIFECYCLE_IDENTITY_HMAC_KEY (at least 32 characters) is required in production."
             )
         return self
 

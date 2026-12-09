@@ -12,6 +12,7 @@ import "./styles/dashboard.css";
 import "./styles/landing.css";
 import "./styles/home.css";
 import "./styles/careers.css";
+import "./styles/scholarship.css";
 import "./styles/loading.css";
 import "./styles/control-center.css";
 import { initBrandLoading } from "./shared/lib/brandLoading";

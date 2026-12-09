@@ -202,6 +202,27 @@ A program at its application limit refuses new applications
 application and stores the declaration, the accepted terms version and
 `disclosure_snapshot` — the exact text the candidate agreed to.
 
+### 3b. Scholarship landing page
+
+`/org/<slug>/scolorship` (the spelling is intentional — it is the
+published URL, `https://zphirex.com/org/zodiac-patent/scolorship`) is a
+frontend-only landing page (`frontend/src/features/careers/ScholarshipPage.tsx`,
+copy in `scholarshipContent.ts`). It presents the two Zodiac Patent
+scholarship tracks (Patent Writer, up to ₹1,50,000 a year; Patent
+Illustrator, up to ₹1,20,000 a year), eligibility (M.Tech 1st-year
+students) and the two commitments (several hours a week during the M.Tech;
+at least 2 years full-time afterwards). It shows only for the organization
+this deployment serves (`VITE_CAREERS_ORG_SLUG`); any other slug gets a "no
+scholarship program" state. The legacy `sigvitas` slug redirects to it.
+
+Its apply section adds no workflow: it lists the published programs that
+are accepting applications and open to `MTECH`, each linking to the program
+application above (`/programs/<id>`). With none published it says
+applications open soon. To make the CTA live, HR publishes the scholarship
+program(s) in Recruiter → Programs with M.Tech as an eligible level.
+Weekly hours, specializations, payment schedule and selection criteria are
+not stated on the page until the business confirms them.
+
 ### 3a. Institution (campus affiliation) verification
 
 A program's `affiliation_verification_method` is NONE (not required),

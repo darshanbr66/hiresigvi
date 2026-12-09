@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { LoginPage } from "../features/auth/LoginPage";
+import { SCHOLARSHIP_SEGMENT } from "../features/careers/scholarshipContent";
 import { LEGACY_ORG_SLUGS } from "../features/public/careersOrg";
 import { PublicHomePage } from "../features/public/PublicHomePage";
 import { SigviLayer } from "../features/sigvi/SigviLayer";
@@ -28,6 +29,7 @@ const CampusDriveApplyPage = page(() => import("../features/careers/CampusDriveA
 const ProgramApplyPage = page(() => import("../features/careers/ProgramApplyPage"), "ProgramApplyPage");
 const CareersPage = page(() => import("../features/careers/CareersPage"), "CareersPage");
 const JobDetailPage = page(() => import("../features/careers/JobDetailPage"), "JobDetailPage");
+const ScholarshipPage = page(() => import("../features/careers/ScholarshipPage"), "ScholarshipPage");
 const OrganizationsPage = page(() => import("../features/admin/organizations/OrganizationsPage"), "OrganizationsPage");
 const AdminAccountPage = page(() => import("../features/admin/account/AccountPage"), "AccountPage");
 const ControlOverviewPage = page(() => import("../features/admin/controlCenter/OverviewPage"), "OverviewPage");
@@ -75,11 +77,12 @@ const RecruiterLayout = page(() => import("./RecruiterLayout"), "RecruiterLayout
 
 /** `/org/<old-slug>/...` -> the same page under the organization's current
  * slug (careersOrg.ts::LEGACY_ORG_SLUGS), keeping the rest of the path, the
- * query string and the hash. A `replace`, so Back doesn't bounce. */
-export function LegacyOrgRedirect({ to }: { to: string }) {
+ * query string and the hash. A `replace`, so Back doesn't bounce. `page`
+ * names a fixed sub-page (the scholarship page) when it isn't a role. */
+export function LegacyOrgRedirect({ to, page: subPage }: { to: string; page?: string }) {
   const { jobId } = useParams<{ jobId?: string }>();
   const { search, hash } = useLocation();
-  const path = jobId ? `/org/${to}/jobs/${jobId}` : `/org/${to}`;
+  const path = jobId ? `/org/${to}/jobs/${jobId}` : subPage ? `/org/${to}/${subPage}` : `/org/${to}`;
   return <Navigate to={`${path}${search}${hash}`} replace />;
 }
 
@@ -112,12 +115,20 @@ export function AppRoutes() {
         {Object.entries(LEGACY_ORG_SLUGS).flatMap(([from, to]) => [
           <Route key={from} path={`/org/${from}`} element={<LegacyOrgRedirect to={to} />} />,
           <Route key={`${from}-job`} path={`/org/${from}/jobs/:jobId`} element={<LegacyOrgRedirect to={to} />} />,
+          <Route
+            key={`${from}-scholarship`}
+            path={`/org/${from}/${SCHOLARSHIP_SEGMENT}`}
+            element={<LegacyOrgRedirect to={to} page={SCHOLARSHIP_SEGMENT} />}
+          />,
         ])}
         <Route element={<SigviLayer />}>
           <Route path="/" element={<PublicHomePage />} />
           <Route path="/org/:slug" element={<CareersPage />} />
           <Route path="/org/:slug/jobs/:jobId" element={<JobDetailPage />} />
         </Route>
+        {/* The scholarship landing page. The segment is spelled `scolorship` on
+            purpose: it is the published URL (scholarshipContent.ts). */}
+        <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}`} element={<ScholarshipPage />} />
         <Route path="/assessment/:token" element={<AssessmentTakingPage />} />
         <Route path="/campus-drive/:token" element={<CampusDriveApplyPage />} />
         <Route path="/programs/:programId" element={<ProgramApplyPage />} />

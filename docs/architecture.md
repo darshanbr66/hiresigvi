@@ -279,6 +279,21 @@ and the employment review hang off the enrollment; interview rounds are the
 platform-wide `application_interviews` (any application), and fee/funding
 arithmetic is the pure module `app/services/program_finance.py`.
 
+## 8b. Scholarships
+
+See `docs/scholarships.md`. Scholarships are an independent module, not a
+recruitment program and not a job. A `Scholarship` (HR's form fields and a
+backend-managed terms version) has `ScholarshipApplication`s. Each
+application links a reused or new tenant `Candidate`, holds a snapshot of
+what the applicant submitted, the resume metadata, the exact terms
+accepted, and a hashed private status-link token. Both state machines live
+in `app/workflows/scholarship_workflow.py`. Services:
+`scholarship_service.py` (HR) and `public_scholarship_service.py`
+(candidate, no login). Frontend: `features/scholarships/` (recruiter
+screens, apply and status pages, API client) and the landing page
+`features/careers/ScholarshipPage.tsx`, which reads only the Scholarships
+API.
+
 ## 9. Campus hiring
 
 See `docs/campus-hiring.md`. Summary: `CampusDrive` wraps a `Job` with

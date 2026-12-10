@@ -53,6 +53,17 @@ POST /api/v1/public/programs/{program_id}/apply/precheck | apply             (mu
 ```
 Programs: `docs/programs.md` § 3.
 
+```
+GET  /api/v1/public/organizations/{org_slug}/scholarships                   -- published and closed, with availability
+GET  /api/v1/public/scholarships/{scholarship_id}                           -- published or closed; else 404
+POST /api/v1/public/scholarships/{scholarship_id}/email-verification/request | email-verification/verify
+POST /api/v1/public/scholarships/{scholarship_id}/apply                      (multipart: applicant fields + terms + resume PDF)
+GET  /api/v1/public/scholarship-applications/{token}                        -- status via the private link
+POST /api/v1/public/organizations/{org_slug}/scholarship-applications/tracking-links/request  -- always 202
+POST /api/v1/public/organizations/{org_slug}/scholarship-applications/tracking-links/verify   -- code -> new links
+```
+Scholarships: `docs/scholarships.md` § 7.
+
 **Careers-site jobs and campus drive links use the progressive, draft-based
 flow** (`app/api/v1/public/apply_flow.py`, `docs/recruitment-workflow.md`
 § 6). Every draft call carries `email` + `email_verification_token`; the
@@ -334,6 +345,7 @@ in the linked docs):
 /api/v1/recruiter/programs/{id}/versions                      -- configuration history, § 2a
 /api/v1/recruiter/programs/funding-preview                    -- authoritative fee split, nothing saved
 GET|PUT /api/v1/recruiter/program-settings                    -- organization defaults, § 1a (PUT: program.settings.manage)
+/api/v1/recruiter/scholarships[/{id}], /{id}/status, /{id}/applications[/{app_id}[/resume|/status]], /applications/{app_id}  -- docs/scholarships.md § 7
 /api/v1/recruiter/applications/{id}/interviews[/{interview_id}/outcome|/close]   -- docs/recruitment-workflow.md § 2a
 ```
 

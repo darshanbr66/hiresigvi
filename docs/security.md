@@ -125,6 +125,18 @@ properties, all implemented in `app/services/email_verification_service.py`:
 - **Tenant isolation:** `email_verifications` is tenant-scoped with the
   standard forced RLS policy. The organization is resolved from the public
   slug or drive token, and the tenant context is set before any query.
+- **Codes are isolated by purpose** (`email_verification_purpose`):
+  CANDIDATE_APPLICATION (careers, campus and programs, unchanged),
+  SCHOLARSHIP_APPLICATION and SCHOLARSHIP_STATUS_LINK. Each purpose has its
+  own row per organization and address, so one flow's code never cancels
+  or stands in for another's.
+- **Scholarships** (`docs/scholarships.md`) use the same verification flow.
+  An applicant hears "already applied", or that a deleted profile needs
+  permission, only after proving the address. A refused identity conflict
+  spends the token. The private status link stores only a SHA-256 hash of
+  its token. Replacing a lost link requires a verified code; until the
+  code is verified, the old link keeps working. `scholarships` and
+  `scholarship_applications` use the standard forced RLS policy.
 - **Known limitation:** the per-email hourly send cap stops inbox flooding,
   but it also means a third party can use up a victim's cap and delay that
   person's application by up to an hour. Changing this needs a product

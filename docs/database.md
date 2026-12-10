@@ -494,6 +494,39 @@ Added by migration `6f7081920314` (`docs/programs.md` § 1a, § 2, § 5f):
   change (event, from/to status, note, details, actor).
 - Permission `program.settings.manage` (ORG_ADMIN).
 
+### 3.8b Scholarships
+
+Migration `5e35764799c7`, `docs/scholarships.md`. Independent of
+recruitment programs; both tables tenant-scoped with forced RLS. No rows
+are seeded.
+
+**scholarships**: title, description, `eligible_education_levels`
+(text[] of `EducationLevel`), `eligible_study_years` (int[], empty = any),
+`max_amount` NUMERIC(12,2) (per award period, > 0), `currency` (ISO 4217),
+`award_frequency` (`scholarship_award_frequency`: ONE_TIME / MONTHLY /
+QUARTERLY / PER_SEMESTER / ANNUALLY), `opens_at`, `closes_at` (check:
+closes after it opens), `terms`, `terms_version` (≥ 1), `status`
+(`scholarship_publication_status`: DRAFT / PUBLISHED / CLOSED / ARCHIVED),
+`published_at`, `created_by_user_id` (SET NULL).
+
+**scholarship_applications**: `scholarship_id` (RESTRICT),
+`candidate_id` (RESTRICT), `status` (`scholarship_application_status`).
+Holds a snapshot of what the applicant submitted: name, email, E.164
+phone, `education_level`, `study_year` 1–10, institution, specialization.
+Resume storage metadata only (provider, path, filename, content type,
+size; never the bytes). Terms proof: `terms_version_accepted`,
+`terms_text_accepted`, `terms_accepted_at`. Also `email_verified_at`,
+`tracking_token_hash` (unique; SHA-256 of the private status-link token),
+`submitted_at`, and review fields (`status_changed_at`,
+`status_changed_by_user_id`, `review_note`). Unique on
+`(scholarship_id, candidate_id)`.
+
+`email_verification_purpose` gains SCHOLARSHIP_APPLICATION and
+SCHOLARSHIP_STATUS_LINK (scholarship codes get their own verification
+rows). `notifications` gains the type `SCHOLARSHIP_APPLICATION_RECEIVED` and the
+partial unique index `uq_notifications_scholarship_application`
+(`related_entity_id, recipient_user_id`, for that type only).
+
 ### 3.9 Notes
 
 **notes**

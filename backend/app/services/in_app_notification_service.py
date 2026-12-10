@@ -23,6 +23,7 @@ from app.core.exceptions import NotFoundError, UnprocessableError
 from app.core.logging import get_logger
 from app.models.assessment import AssessmentInvitation
 from app.models.notification import Notification, NotificationType
+from app.models.rbac import Permission, RolePermission, UserRole
 from app.models.team_hierarchy import Department, Employee
 from app.models.user import User
 from app.services import activity_service
@@ -114,6 +115,82 @@ async def notify_inviter_of_assessment_event(
         )
         return False
     return created_id is not None
+
+
+#: The permission whose holders hear about new scholarship applications.
+SCHOLARSHIP_MANAGE_PERMISSION = "scholarship.manage"
+
+
+async def notify_scholarship_application(
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    application_id: uuid.UUID,
+    scholarship_title: str,
+    candidate_name: str,
+) -> int:
+    """Tells every active user of the organization who may manage
+    scholarships that a candidate applied. Returns how many notifications
+    were created.
+
+    - Recipients are resolved from roles granting `scholarship.manage`, in
+      this organization only — never another tenant's users or a
+      platform-level account.
+    - Once per application and recipient: the partial unique index
+      `uq_notifications_scholarship_application` makes a repeat a no-op.
+    - Never breaks the candidate's submission: the insert runs in a
+      savepoint and a database failure is logged and swallowed.
+    """
+    try:
+        async with db.begin_nested():
+            recipients = (
+                await db.scalars(
+                    select(User.id)
+                    .distinct()
+                    .join(UserRole, UserRole.user_id == User.id)
+                    .join(RolePermission, RolePermission.role_id == UserRole.role_id)
+                    .join(Permission, Permission.id == RolePermission.permission_id)
+                    .where(
+                        User.organization_id == organization_id,
+                        User.is_active.is_(True),
+                        Permission.code == SCHOLARSHIP_MANAGE_PERMISSION,
+                    )
+                )
+            ).all()
+            if not recipients:
+                return 0
+            statement = (
+                pg_insert(Notification)
+                .values(
+                    [
+                        {
+                            "organization_id": organization_id,
+                            "recipient_user_id": recipient_id,
+                            "type": NotificationType.SCHOLARSHIP_APPLICATION_RECEIVED,
+                            "title": "New scholarship application",
+                            "message": f'{candidate_name} applied for "{scholarship_title}".',
+                            "related_entity_type": "scholarship_application",
+                            "related_entity_id": application_id,
+                        }
+                        for recipient_id in recipients
+                    ]
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["related_entity_id", "recipient_user_id"],
+                    index_where=(
+                        Notification.type == NotificationType.SCHOLARSHIP_APPLICATION_RECEIVED
+                    ),
+                )
+                .returning(Notification.id)
+            )
+            created = (await db.execute(statement)).scalars().all()
+    except SQLAlchemyError as exc:
+        logger.warning(
+            "Scholarship application notification could not be stored",
+            extra={"extra_fields": {"error_type": type(exc).__name__}},
+        )
+        return 0
+    return len(created)
 
 
 async def list_unread(db: AsyncSession, *, user: User, limit: int) -> list[Notification]:

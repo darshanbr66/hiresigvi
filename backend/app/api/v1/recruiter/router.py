@@ -23,6 +23,7 @@ from app.api.v1.recruiter.program_settings import router as program_settings_rou
 from app.api.v1.recruiter.programs import router as programs_router
 from app.api.v1.recruiter.question_bank import router as question_bank_router
 from app.api.v1.recruiter.reports import router as reports_router
+from app.api.v1.recruiter.scholarships import router as scholarships_router
 from app.api.v1.recruiter.screening import router as screening_router
 from app.api.v1.recruiter.users import router as users_router
 
@@ -41,6 +42,7 @@ router.include_router(institutions_router)
 router.include_router(question_bank_router)
 router.include_router(programs_router)
 router.include_router(program_settings_router)
+router.include_router(scholarships_router)
 router.include_router(notes_router)
 router.include_router(notes_workspace_router)
 router.include_router(calendar_router)

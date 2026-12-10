@@ -8,12 +8,14 @@ Recruitment email is manual. Assigning an assessment, changing a status,
 rejecting or selecting never sends anything on its own — those emails go out
 only through the explicit "Send" action in `app/services/email_composer.py`.
 
-Exactly two system emails exist, both from the candidate self-service flow
-(first HR meeting requirements): the email verification code the candidate
-requests (app/services/email_verification_service.py) and the welcome email
-sent once their application is accepted into the pipeline
-(app/services/public_application_service.py). Templates live in
-app/email_templates/system.py.
+The system emails all come from candidate self-service flows: the email
+verification code the candidate requests
+(app/services/email_verification_service.py), the welcome email sent once
+their job application is accepted into the pipeline
+(app/services/public_application_service.py), and the scholarship
+application confirmation carrying the applicant's private status link
+(app/services/public_scholarship_service.py). None of them states a
+decision. Templates live in app/email_templates/system.py.
 
 Failures always propagate as `EmailError` (including
 `EmailNotConfiguredError`), so every caller reports exactly what happened

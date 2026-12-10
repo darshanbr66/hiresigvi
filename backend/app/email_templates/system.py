@@ -1,4 +1,4 @@
-"""System-sent candidate emails — the two the platform sends on its own
+"""System-sent candidate emails — the ones the platform sends on its own
 (everything else a candidate receives is composed and sent manually by a
 recruiter, see templates.py):
 
@@ -8,11 +8,14 @@ recruiter, see templates.py):
   drive link) — in one of two versions: "in review" when the application
   entered the recruitment pipeline, or "not eligible for this role" when
   the submission-time screening screened it out (the profile is retained
-  for other roles either way).
+  for other roles either way), and
+* the scholarship application confirmation, sent once after a verified
+  scholarship application is submitted, carrying the applicant's private
+  status-tracking link. It never states or predicts a decision.
 
-Both render through the same layout as recruiter emails (layout.py), and
+All render through the same layout as recruiter emails (layout.py), and
 take the organization's name and published careers contact from the
-Organization row — nothing company-specific is hardcoded here. Neither
+Organization row — nothing company-specific is hardcoded here. None
 mentions AI screening, scores or internal statuses.
 """
 
@@ -106,4 +109,45 @@ def render_welcome_email(
         recruiter_name=RECRUITMENT_TEAM_NAME,
         recruiter_email=contact_email or "",
         job_title=job_title,
+    )
+
+
+def render_scholarship_application_email(
+    *,
+    company_name: str,
+    candidate_name: str,
+    scholarship_title: str,
+    tracking_url: str,
+    contact_email: str | None,
+) -> RenderedEmail:
+    """The confirmation of a submitted scholarship application, with the
+    private link to its status page. It never states a decision."""
+    contact_line = (
+        f"If you have any questions, please contact {contact_email}."
+        if contact_email
+        else "If you have any questions, please reply to this email."
+    )
+    opening = (
+        f"Thank you for applying for the {scholarship_title} at {company_name}. We have "
+        "received your application, and it is now with our team for review."
+    )
+    subject = f"Application received – {scholarship_title}"
+    body = (
+        f"Dear {candidate_name},\n\n"
+        f"{opening}\n\n"
+        "Check your application status\n"
+        "You can check the status of your application at any time using your private link:\n"
+        f"{tracking_url}\n\n"
+        "Keep this link to yourself — anyone with it can see your application status.\n\n"
+        f"{contact_line}\n\n"
+        f"Kind regards,\n{RECRUITMENT_TEAM_NAME}\n{company_name}"
+    )
+    return render_email(
+        subject=subject,
+        body=body,
+        company_name=company_name,
+        recruiter_name=RECRUITMENT_TEAM_NAME,
+        recruiter_email=contact_email or "",
+        cta_label="View application status",
+        cta_url=tracking_url,
     )

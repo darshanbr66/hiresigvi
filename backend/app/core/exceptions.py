@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import get_logger
@@ -147,6 +148,35 @@ def _format_validation_errors(errors: list[dict[str, Any]]) -> list[dict[str, st
     return details
 
 
+#: Database constraints whose violation has a known, safe meaning for the
+#: caller. Only these are translated; every other integrity error stays an
+#: unexpected 500 exactly as before.
+_EXPLAINED_CONSTRAINTS: dict[str, tuple[int, str, str]] = {
+    # Permanent candidate deletion doesn't handle scholarship applications
+    # yet (docs/scholarships.md § 6): the deletion is rolled back whole.
+    "fk_scholarship_applications_candidate_id_candidates": (
+        status.HTTP_409_CONFLICT,
+        "scholarship_applications_exist",
+        "This candidate can't be permanently deleted because they have scholarship "
+        "applications. Nothing was deleted. Scholarship applications must be kept for now.",
+    ),
+}
+
+
+def _violated_constraint(exc: IntegrityError) -> str | None:
+    diag = getattr(exc.orig, "diag", None)
+    name = getattr(diag, "constraint_name", None)
+    return name if isinstance(name, str) else None
+
+
+def _unexpected_error_response(exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled exception", extra={"extra_fields": {"error": str(exc)}})
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content=_error_body("internal_error", "An unexpected error occurred."),
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_: Request, exc: AppError) -> JSONResponse:
@@ -175,10 +205,15 @@ def register_exception_handlers(app: FastAPI) -> None:
             content=_error_body("validation_error", summary, details=details),
         )
 
+    @app.exception_handler(IntegrityError)
+    async def handle_integrity_error(_: Request, exc: IntegrityError) -> JSONResponse:
+        explained = _EXPLAINED_CONSTRAINTS.get(_violated_constraint(exc) or "")
+        if explained is None:
+            return _unexpected_error_response(exc)
+        status_code, code, message = explained
+        logger.info("Refused by a database constraint", extra={"extra_fields": {"code": code}})
+        return JSONResponse(status_code=status_code, content=_error_body(code, message))
+
     @app.exception_handler(Exception)
     async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled exception", extra={"extra_fields": {"error": str(exc)}})
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content=_error_body("internal_error", "An unexpected error occurred."),
-        )
+        return _unexpected_error_response(exc)

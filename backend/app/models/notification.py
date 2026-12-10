@@ -29,6 +29,10 @@ class NotificationType(StrEnum):
     #: A user was assigned as interviewer on an application's interview
     #: (app/services/interview_service.py::schedule).
     INTERVIEW_ASSIGNED = "INTERVIEW_ASSIGNED"
+    #: A candidate applied to one of the organization's scholarships — sent
+    #: to every active user who may manage scholarships
+    #: (app/services/in_app_notification_service.py::notify_scholarship_application).
+    SCHOLARSHIP_APPLICATION_RECEIVED = "SCHOLARSHIP_APPLICATION_RECEIVED"
 
 
 class Notification(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
@@ -61,6 +65,14 @@ class Notification(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base)
         ),
         # Groups one announcement's fan-out rows for the sender's "Sent" tab.
         Index("ix_notifications_broadcast_group_id", "broadcast_group_id"),
+        # One scholarship application notifies each recipient at most once.
+        Index(
+            "uq_notifications_scholarship_application",
+            "related_entity_id",
+            "recipient_user_id",
+            unique=True,
+            postgresql_where="type = 'SCHOLARSHIP_APPLICATION_RECEIVED'",
+        ),
     )
 
     recipient_user_id: Mapped[uuid.UUID] = mapped_column(

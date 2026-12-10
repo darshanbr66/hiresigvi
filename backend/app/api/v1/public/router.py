@@ -10,6 +10,9 @@ from app.api.v1.public.candidate_intake import router as candidate_intake_router
 from app.api.v1.public.jobs import router as jobs_router
 from app.api.v1.public.programs import listing_router as program_listing_router
 from app.api.v1.public.programs import router as programs_router
+from app.api.v1.public.scholarships import listing_router as scholarship_listing_router
+from app.api.v1.public.scholarships import router as scholarships_router
+from app.api.v1.public.scholarships import status_router as scholarship_status_router
 
 router = APIRouter(prefix="/public")
 router.include_router(jobs_router)
@@ -22,3 +25,6 @@ router.include_router(apply_flow_careers_router)
 router.include_router(apply_flow_campus_router)
 router.include_router(program_listing_router)
 router.include_router(programs_router)
+router.include_router(scholarship_listing_router)
+router.include_router(scholarships_router)
+router.include_router(scholarship_status_router)

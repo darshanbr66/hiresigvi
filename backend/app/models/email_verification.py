@@ -9,7 +9,13 @@ from app.db.mixins import TenantScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class EmailVerificationPurpose(StrEnum):
+    """What a code/token proves ownership *for*. Each purpose has its own
+    row per (organization, email), so one flow's code never invalidates
+    another's (e.g. a scholarship code doesn't cancel a job application's)."""
+
     CANDIDATE_APPLICATION = "CANDIDATE_APPLICATION"
+    SCHOLARSHIP_APPLICATION = "SCHOLARSHIP_APPLICATION"
+    SCHOLARSHIP_STATUS_LINK = "SCHOLARSHIP_STATUS_LINK"
 
 
 class EmailVerification(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):

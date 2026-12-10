@@ -94,14 +94,18 @@ def _as_aware(moment: datetime) -> datetime:
 
 
 async def _get_row(
-    db: AsyncSession, *, organization_id: uuid.UUID, email: str
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    email: str,
+    purpose: EmailVerificationPurpose,
 ) -> EmailVerification | None:
     result = await db.execute(
         select(EmailVerification)
         .where(
             EmailVerification.organization_id == organization_id,
             EmailVerification.email == email,
-            EmailVerification.purpose == EmailVerificationPurpose.CANDIDATE_APPLICATION,
+            EmailVerification.purpose == purpose,
         )
         .with_for_update()
     )
@@ -109,21 +113,26 @@ async def _get_row(
 
 
 async def request_code(
-    db: AsyncSession, *, organization: Organization, email: str
+    db: AsyncSession,
+    *,
+    organization: Organization,
+    email: str,
+    purpose: EmailVerificationPurpose = EmailVerificationPurpose.CANDIDATE_APPLICATION,
 ) -> CodeSent:
     """Emails a fresh code (invalidating any previous one and any issued
-    token for this email). The response never reveals whether the address
-    belongs to an existing candidate."""
+    token for this email and purpose — never another purpose's). The
+    response never reveals whether the address belongs to an existing
+    candidate."""
     settings = get_settings()
     now = datetime.now(UTC)
     email = normalize_email(email)
 
-    row = await _get_row(db, organization_id=organization.id, email=email)
+    row = await _get_row(db, organization_id=organization.id, email=email, purpose=purpose)
     if row is None:
         row = EmailVerification(
             organization_id=organization.id,
             email=email,
-            purpose=EmailVerificationPurpose.CANDIDATE_APPLICATION,
+            purpose=purpose,
             failed_attempts=0,
             sends_in_window=0,
         )
@@ -214,7 +223,12 @@ async def request_code(
 
 
 async def verify_code(
-    db: AsyncSession, *, organization_id: uuid.UUID, email: str, code: str
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    email: str,
+    code: str,
+    purpose: EmailVerificationPurpose = EmailVerificationPurpose.CANDIDATE_APPLICATION,
 ) -> IssuedToken:
     """Checks the code; on success returns a fresh single-use token. A wrong
     guess is committed before the error is raised, so the attempt counter
@@ -224,7 +238,7 @@ async def verify_code(
     email = normalize_email(email)
     code = code.strip()
 
-    row = await _get_row(db, organization_id=organization_id, email=email)
+    row = await _get_row(db, organization_id=organization_id, email=email, purpose=purpose)
     if row is None or row.code_hash is None or row.code_expires_at is None:
         raise UnprocessableError(
             "No active verification code for this email. Please request a new code.",
@@ -269,7 +283,12 @@ async def verify_code(
 
 
 async def require_verified_token(
-    db: AsyncSession, *, organization_id: uuid.UUID, email: str, token: str | None
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    email: str,
+    token: str | None,
+    purpose: EmailVerificationPurpose = EmailVerificationPurpose.CANDIDATE_APPLICATION,
 ) -> EmailVerification:
     """The server-side "is this email verified?" check for a submission —
     the token must belong to this organization and this exact email, be
@@ -281,7 +300,7 @@ async def require_verified_token(
         .where(
             EmailVerification.organization_id == organization_id,
             EmailVerification.token_hash == hash_opaque_token(token),
-            EmailVerification.purpose == EmailVerificationPurpose.CANDIDATE_APPLICATION,
+            EmailVerification.purpose == purpose,
         )
         .with_for_update()
     )

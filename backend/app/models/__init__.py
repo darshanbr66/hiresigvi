@@ -90,6 +90,13 @@ from app.models.question_bank import (
 from app.models.rbac import Permission, Role, RolePermission, UserRole
 from app.models.resume import Resume
 from app.models.resume_chunk import EMBEDDING_DIMENSIONS, ResumeChunk
+from app.models.scholarship import (
+    AwardFrequency,
+    Scholarship,
+    ScholarshipApplication,
+    ScholarshipApplicationStatus,
+    ScholarshipPublicationStatus,
+)
 from app.models.screening import ScreeningDecision, ScreeningRun, ScreeningStatus
 from app.models.team_hierarchy import Department, Employee, EmploymentStatus
 from app.models.user import User, UserRefreshToken
@@ -194,4 +201,9 @@ __all__ = [
     "ApplicationInterview",
     "InterviewStatus",
     "InterviewOutcome",
+    "Scholarship",
+    "ScholarshipApplication",
+    "ScholarshipPublicationStatus",
+    "ScholarshipApplicationStatus",
+    "AwardFrequency",
 ]

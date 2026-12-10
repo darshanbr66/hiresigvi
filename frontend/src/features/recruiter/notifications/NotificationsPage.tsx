@@ -39,6 +39,7 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   DIRECT_MESSAGE: "Message",
   CALENDAR_REMINDER: "Reminder",
   INTERVIEW_ASSIGNED: "Interview",
+  SCHOLARSHIP_APPLICATION_RECEIVED: "Scholarship",
 };
 
 const TYPE_BADGE: Record<NotificationType, string> = {
@@ -48,6 +49,7 @@ const TYPE_BADGE: Record<NotificationType, string> = {
   DIRECT_MESSAGE: "badge-active",
   CALENDAR_REMINDER: "badge-warn",
   INTERVIEW_ASSIGNED: "badge-info",
+  SCHOLARSHIP_APPLICATION_RECEIVED: "badge-accent",
 };
 
 function relatedEntityLink(notification: NotificationResponse): { to: string; label: string } | null {
@@ -57,6 +59,11 @@ function relatedEntityLink(notification: NotificationResponse): { to: string; la
       return { to: `/recruiter/applications/${notification.related_entity_id}`, label: "View application" };
     case "CANDIDATE":
       return { to: `/recruiter/candidates/${notification.related_entity_id}`, label: "View candidate" };
+    case "scholarship_application":
+      return {
+        to: `/recruiter/scholarships/applications/${notification.related_entity_id}`,
+        label: "View scholarship application",
+      };
     case "CALENDAR_EVENT":
       return { to: `/recruiter/calendar?event=${notification.related_entity_id}`, label: "View event" };
     default:

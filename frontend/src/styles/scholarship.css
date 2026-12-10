@@ -360,6 +360,16 @@
   border-radius: 2px;
 }
 
+/* A scholarship that is opening soon or closed: the same place, as plain text. */
+.sch-track-cta[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+}
+
+.sch-track-cta[aria-disabled="true"]:hover {
+  text-decoration: none;
+}
+
 /* --- journey ------------------------------------------------------------------- */
 
 .sch-journey {

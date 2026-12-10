@@ -28,6 +28,7 @@ const ASSESSMENT_ITEMS: NavItem[] = [
 ];
 const CAMPUS_ITEMS: NavItem[] = [
   { to: "/recruiter/programs", label: "Programs", icon: "program" },
+  { to: "/recruiter/scholarships", label: "Scholarships", icon: "award" },
   { to: "/recruiter/campus-drives", label: "Campus Drives", icon: "campus" },
   { to: "/recruiter/institutions", label: "Institutions", icon: "institution" },
 ];
@@ -153,6 +154,8 @@ export function RecruiterLayout() {
     { label: "Assessments", items: ASSESSMENT_ITEMS },
     {
       label: "Campus & programs",
+      // Programs, its settings, then Scholarships (an independent module
+      // listed beside it), Campus Drives, Institutions.
       items: [CAMPUS_ITEMS[0], ...(canSeeProgramSettings ? [PROGRAM_SETTINGS_ITEM] : []), ...CAMPUS_ITEMS.slice(1)],
     },
     {

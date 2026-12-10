@@ -6,7 +6,8 @@ export type NotificationType =
   | "ANNOUNCEMENT"
   | "DIRECT_MESSAGE"
   | "CALENDAR_REMINDER"
-  | "INTERVIEW_ASSIGNED";
+  | "INTERVIEW_ASSIGNED"
+  | "SCHOLARSHIP_APPLICATION_RECEIVED";
 
 export interface NotificationResponse {
   id: string;

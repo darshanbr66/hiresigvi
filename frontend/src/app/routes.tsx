@@ -30,6 +30,29 @@ const ProgramApplyPage = page(() => import("../features/careers/ProgramApplyPage
 const CareersPage = page(() => import("../features/careers/CareersPage"), "CareersPage");
 const JobDetailPage = page(() => import("../features/careers/JobDetailPage"), "JobDetailPage");
 const ScholarshipPage = page(() => import("../features/careers/ScholarshipPage"), "ScholarshipPage");
+const ScholarshipApplyPage = page(() => import("../features/scholarships/public/ScholarshipApplyPage"), "ScholarshipApplyPage");
+const ScholarshipStatusPage = page(() => import("../features/scholarships/public/ScholarshipStatusPage"), "ScholarshipStatusPage");
+const ScholarshipFindApplicationPage = page(
+  () => import("../features/scholarships/public/ScholarshipStatusPage"),
+  "ScholarshipFindApplicationPage",
+);
+const ScholarshipsPage = page(() => import("../features/scholarships/recruiter/ScholarshipsPage"), "ScholarshipsPage");
+const ScholarshipEditorPage = page(
+  () => import("../features/scholarships/recruiter/ScholarshipEditorPage"),
+  "ScholarshipEditorPage",
+);
+const ScholarshipDetailPage = page(
+  () => import("../features/scholarships/recruiter/ScholarshipDetailPage"),
+  "ScholarshipDetailPage",
+);
+const ScholarshipApplicationPage = page(
+  () => import("../features/scholarships/recruiter/ScholarshipApplicationPage"),
+  "ScholarshipApplicationPage",
+);
+const ScholarshipApplicationRedirect = page(
+  () => import("../features/scholarships/recruiter/ScholarshipApplicationPage"),
+  "ScholarshipApplicationRedirect",
+);
 const OrganizationsPage = page(() => import("../features/admin/organizations/OrganizationsPage"), "OrganizationsPage");
 const AdminAccountPage = page(() => import("../features/admin/account/AccountPage"), "AccountPage");
 const ControlOverviewPage = page(() => import("../features/admin/controlCenter/OverviewPage"), "OverviewPage");
@@ -129,6 +152,9 @@ export function AppRoutes() {
         {/* The scholarship landing page. The segment is spelled `scolorship` on
             purpose: it is the published URL (scholarshipContent.ts). */}
         <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}`} element={<ScholarshipPage />} />
+        <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}/apply/:scholarshipId`} element={<ScholarshipApplyPage />} />
+        <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}/applications`} element={<ScholarshipFindApplicationPage />} />
+        <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}/applications/:token`} element={<ScholarshipStatusPage />} />
         <Route path="/assessment/:token" element={<AssessmentTakingPage />} />
         <Route path="/campus-drive/:token" element={<CampusDriveApplyPage />} />
         <Route path="/programs/:programId" element={<ProgramApplyPage />} />
@@ -160,6 +186,15 @@ export function AppRoutes() {
           <Route path="programs" element={<ProgramsPage />} />
           <Route path="programs/settings" element={<ProgramSettingsPage />} />
           <Route path="programs/:programId" element={<ProgramDetailPage />} />
+          <Route path="scholarships" element={<ScholarshipsPage />} />
+          <Route path="scholarships/new" element={<ScholarshipEditorPage />} />
+          <Route path="scholarships/applications/:applicationId" element={<ScholarshipApplicationRedirect />} />
+          <Route path="scholarships/:scholarshipId" element={<ScholarshipDetailPage />} />
+          <Route path="scholarships/:scholarshipId/edit" element={<ScholarshipEditorPage />} />
+          <Route
+            path="scholarships/:scholarshipId/applications/:applicationId"
+            element={<ScholarshipApplicationPage />}
+          />
           <Route path="institutions" element={<InstitutionsPage />} />
           <Route path="campus-drives" element={<CampusDrivesPage />} />
           <Route path="campus-drives/:driveId" element={<CampusDriveDetailPage />} />

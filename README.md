@@ -115,7 +115,7 @@ intentionally simplified for the local MVP — see each doc for specifics).
 - [`docs/scholarships.md`](docs/scholarships.md) — independent
   Scholarships module: HR form, terms versioning, verified application with
   a PDF resume, private status link, review, permissions, the recruiter
-  screens and the candidate page at `/org/<slug>/scolorship`.
+  screens and the candidate page at `/org/<slug>/scholarship`.
 - [`docs/ai-screening.md`](docs/ai-screening.md) — resume intelligence and
   AI screening pipeline, provider abstraction.
 - [`docs/sigvi.md`](docs/sigvi.md) — Sigvi, the public AI assistant: API,

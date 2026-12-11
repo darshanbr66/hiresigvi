@@ -168,7 +168,7 @@ async def test_verified_application_is_recorded_and_confirmed(
     [email] = recording_email.sent
     assert email.to == ["asha.student@apply.dev"]
     assert email.subject == "Application received – Merit Scholarship"
-    assert f"/org/{ctx['slug']}/scolorship/applications/{token}" in email.text
+    assert f"/org/{ctx['slug']}/scholarship/applications/{token}" in email.text
     for decision_word in ("selected", "congratulations", "awarded"):
         assert decision_word not in email.text.lower()
 

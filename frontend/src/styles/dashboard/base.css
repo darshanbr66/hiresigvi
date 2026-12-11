@@ -1,0 +1,346 @@
+/*
+ * Dashboard base: type, page header, icon tiles, cards and layout rhythm.
+ *
+ * Every selector is scoped with `:where([data-surface="dashboard"])`, which
+ * adds no specificity: a rule here beats the shared rule of the same shape in
+ * ../../index.css only because this folder is imported last, and any
+ * page-specific rule that is more specific still wins over it. Public pages
+ * never carry the mark, so nothing here reaches them.
+ */
+
+/* --- type ------------------------------------------------------------------ */
+
+:where([data-surface="dashboard"]) body {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-feature-settings: "cv11", "ss01";
+  letter-spacing: -0.003em;
+}
+
+:where([data-surface="dashboard"]) h1,
+:where([data-surface="dashboard"]) h2,
+:where([data-surface="dashboard"]) h3 {
+  color: var(--color-text);
+  line-height: var(--leading-tight);
+}
+
+:where([data-surface="dashboard"]) h1 {
+  font-size: var(--text-page-title);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.028em;
+  line-height: 1.15;
+}
+
+:where([data-surface="dashboard"]) h2 {
+  font-size: var(--text-section);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.018em;
+}
+
+:where([data-surface="dashboard"]) h3 {
+  font-size: var(--text-card-title);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.01em;
+}
+
+:where([data-surface="dashboard"]) .muted {
+  color: var(--color-text-muted);
+}
+
+:where([data-surface="dashboard"]) a {
+  color: var(--color-primary);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+:where([data-surface="dashboard"]) .eyebrow {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+:where([data-surface="dashboard"]) strong {
+  font-weight: var(--weight-strong);
+}
+
+/* --- layout rhythm ------------------------------------------------------------- */
+
+:where([data-surface="dashboard"]) .stack-lg {
+  gap: var(--space-6);
+}
+
+:where([data-surface="dashboard"]) .stack-sm {
+  gap: var(--space-3);
+}
+
+/* --- page header ------------------------------------------------------------------
+   [icon tile] Title            [actions]
+               Subtitle
+   One shape on every page (shared/components/PageHeader.tsx); a bare
+   `.page-header` (dialogs, sections) keeps the same type without the tile. */
+
+:where([data-surface="dashboard"]) .page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  flex-wrap: wrap;
+}
+
+:where([data-surface="dashboard"]) .page-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  flex: 1 1 22rem;
+}
+
+:where([data-surface="dashboard"]) .page-heading-text {
+  min-width: 0;
+}
+
+:where([data-surface="dashboard"]) .page-header h1 {
+  margin: 0;
+  font-size: var(--text-page-title);
+  overflow-wrap: anywhere;
+}
+
+:where([data-surface="dashboard"]) .page-header h1 + p,
+:where([data-surface="dashboard"]) .page-header h1 + .muted,
+:where([data-surface="dashboard"]) .page-heading-text > p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-body);
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+
+:where([data-surface="dashboard"]) .page-heading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+:where([data-surface="dashboard"]) .page-header-actions,
+:where([data-surface="dashboard"]) .page-header > .btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Headers inside cards and dialogs are section headers, not page titles. */
+:where([data-surface="dashboard"]) .card .page-header h2,
+:where([data-surface="dashboard"]) section > .page-header h2 {
+  margin: 0;
+}
+
+/* A back link sits just above the title it belongs to. */
+:where([data-surface="dashboard"]) .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+:where([data-surface="dashboard"]) .back-link:hover {
+  color: var(--color-primary);
+}
+
+:where([data-surface="dashboard"]) .stack-lg > .back-link:first-child + *,
+:where([data-surface="dashboard"]) .stack-lg > p:has(> .back-link:only-child) + * {
+  margin-top: calc(var(--space-6) * -1 + var(--space-3));
+}
+
+:where([data-surface="dashboard"]) .stack-lg > p:has(> .back-link:only-child) {
+  margin: 0;
+}
+
+/* Section headings between cards ("Quick actions"). */
+:where([data-surface="dashboard"]) .section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+
+/* --- icon tiles (shared/components/IconTile.tsx) ------------------------------------
+   A rounded square in the module's tone: a pastel wash with the glyph at
+   full tone strength, or solid with a white glyph for emphasis. */
+
+:where([data-surface="dashboard"]) .icon-tile {
+  --tile-size: 2.75rem;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--tile-size);
+  height: var(--tile-size);
+  border-radius: var(--radius-lg);
+  background: var(--tone-soft, var(--color-primary-soft));
+  color: var(--tone, var(--color-primary));
+}
+
+:where([data-surface="dashboard"]) .icon-tile-sm {
+  --tile-size: 2.25rem;
+  border-radius: 10px;
+}
+
+:where([data-surface="dashboard"]) .icon-tile-lg {
+  --tile-size: 3rem;
+  border-radius: 14px;
+}
+
+:where([data-surface="dashboard"]) .icon-tile-solid {
+  background: var(--tone, var(--color-primary));
+  color: #ffffff;
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--tone, var(--color-primary)) 70%, transparent);
+}
+
+:where([data-surface="dashboard"][data-theme="dark"]) .icon-tile-solid {
+  color: #0e1117;
+}
+
+/* --- cards ---------------------------------------------------------------------------- */
+
+:where([data-surface="dashboard"]) .card,
+:where([data-surface="dashboard"]) .filter-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+:where([data-surface="dashboard"]) .card {
+  padding: var(--card-pad);
+}
+
+:where([data-surface="dashboard"]) .card > h2:first-child,
+:where([data-surface="dashboard"]) .card > .page-header:first-child h2,
+:where([data-surface="dashboard"]) .card-title {
+  font-size: 1.125rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.012em;
+}
+
+:where([data-surface="dashboard"]) .card h3 {
+  font-size: 1rem;
+}
+
+:where([data-surface="dashboard"]) .card > h2:first-child {
+  margin-bottom: var(--space-4);
+}
+
+:where([data-surface="dashboard"]) a.card,
+:where([data-surface="dashboard"]) .module-card {
+  transition:
+    box-shadow var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+
+:where([data-surface="dashboard"]) a.card:hover,
+:where([data-surface="dashboard"]) .module-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-raised);
+}
+
+:where([data-surface="dashboard"]) .card-grid {
+  gap: var(--space-4);
+}
+
+/* Fieldsets: a group label, not a box with its legend cut into the border.
+   Inside a card the card already frames them. */
+:where([data-surface="dashboard"]) fieldset.field {
+  min-width: 0;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+}
+
+:where([data-surface="dashboard"]) fieldset.field > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-strong);
+  color: var(--color-text);
+}
+
+:where([data-surface="dashboard"]) fieldset.field > legend + *,
+:where([data-surface="dashboard"]) fieldset.card > legend + * {
+  clear: both;
+}
+
+/* A fieldset that is itself a card: the legend becomes its heading. */
+:where([data-surface="dashboard"]) fieldset.card {
+  min-width: 0;
+}
+
+:where([data-surface="dashboard"]) fieldset.card > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-4);
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.012em;
+  color: var(--color-text);
+}
+
+/* --- detail rows (candidate / application / job facts) ------------------------------ */
+
+:where([data-surface="dashboard"]) .detail-grid {
+  gap: var(--space-5);
+}
+
+:where([data-surface="dashboard"]) .detail-row {
+  padding: var(--space-3) 0;
+  border-bottom-color: var(--ui-hairline);
+  font-size: var(--text-table);
+}
+
+:where([data-surface="dashboard"]) .detail-row-label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+/* Inline code and keyboard hints. */
+:where([data-surface="dashboard"]) code {
+  border-color: var(--color-border);
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-sm);
+}
+
+/* --- small screens ----------------------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  :where([data-surface="dashboard"]) .page-heading {
+    flex-basis: 100%;
+    gap: var(--space-3);
+  }
+
+  :where([data-surface="dashboard"]) .page-heading .icon-tile {
+    --tile-size: 2.5rem;
+  }
+
+  :where([data-surface="dashboard"]) .page-header h1 + p,
+  :where([data-surface="dashboard"]) .page-heading-text > p {
+    font-size: 0.9375rem;
+  }
+
+  :where([data-surface="dashboard"]) .page-header-actions,
+  :where([data-surface="dashboard"]) .page-header > .btn-group {
+    width: 100%;
+  }
+}

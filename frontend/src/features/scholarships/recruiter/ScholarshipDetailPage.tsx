@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { useToast } from "../../../shared/components/ToastContext";
+import { useConfirmedDelete } from "../../../shared/hooks/useConfirmedDelete";
 import {
   APPLICATION_STATUS_LABELS,
   AWARD_FREQUENCY_LABELS,
@@ -18,14 +20,19 @@ import {
   type ScholarshipStatus,
 } from "../../../types/scholarship";
 import { useAuth } from "../../auth/AuthContext";
-import { changeScholarshipStatus, getScholarship, listScholarshipApplications } from "../api";
+import {
+  changeScholarshipStatus,
+  deleteScholarship,
+  getScholarship,
+  listScholarshipApplications,
+} from "../api";
 import {
   APPLICATION_STATUS_BADGE,
   MANAGE_ROLES,
   SCHOLARSHIP_STATUS_BADGE,
   SCHOLARSHIP_TRANSITIONS,
+  applicationWindow,
   awardLine,
-  formatDate,
   formatDateTime,
 } from "../format";
 
@@ -87,7 +94,7 @@ function ScholarshipFacts({ s }: { s: ScholarshipResponse }) {
         </span>
       </Row>
       <Row label="Applications">
-        {formatDate(s.opens_at)} – {formatDate(s.closes_at)}
+        {applicationWindow(s.opens_at, s.closes_at)}
         {s.status === "PUBLISHED" && (
           <span className="cell-sub">
             {s.accepting_applications ? "Accepting applications now" : "Not accepting applications now"}
@@ -127,6 +134,16 @@ export function ScholarshipDetailPage() {
     queryKey: ["recruiter", "scholarship", scholarshipId, "applications", appFilter],
     queryFn: () => listScholarshipApplications(scholarshipId, token, appFilter || undefined),
     enabled: accessToken !== null && query.isSuccess,
+  });
+
+  const deletion = useConfirmedDelete({
+    noun: "scholarship",
+    remove: (id) => deleteScholarship(id, token),
+    onDeleted: () => {
+      navigate("/recruiter/scholarships");
+      queryClient.removeQueries({ queryKey: ["recruiter", "scholarship", scholarshipId] });
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "scholarships"] });
+    },
   });
 
   const statusMutation = useMutation({
@@ -190,6 +207,10 @@ export function ScholarshipDetailPage() {
                 {ACTIONS[to].label(s.status)}
               </button>
             ))}
+            <ActionsMenu
+              label="More scholarship actions"
+              items={[{ label: "Delete", danger: true, onSelect: () => deletion.requestDelete(s) }]}
+            />
           </div>
         )}
       </div>
@@ -204,6 +225,7 @@ export function ScholarshipDetailPage() {
           </ul>
         </Alert>
       )}
+      {deletion.error && <Alert>{deletion.error}</Alert>}
       {actionError && (
         <Alert>
           {actionError.message}
@@ -286,6 +308,7 @@ export function ScholarshipDetailPage() {
           ))}
       </section>
 
+      {deletion.dialog}
       {pending && (
         <ConfirmDialog
           title={`${ACTIONS[pending].label(s.status)} "${s.title}"?`}

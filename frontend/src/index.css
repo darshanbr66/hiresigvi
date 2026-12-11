@@ -1276,6 +1276,72 @@ a,
   z-index: 1;
 }
 
+/* Actions menu (shared/components/ActionsMenu.tsx): a "⋯" button whose
+   menu is portalled and fixed to the viewport, so a scrolling table never
+   clips it. Below the dialog overlay (z-index 50) it opens. */
+.actions-menu-button {
+  min-width: 2rem;
+  padding-inline: 0.5rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* A table's trailing actions column: as narrow as its button. */
+.data-table .cell-actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.actions-menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 11rem;
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+
+.actions-menu-item {
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.actions-menu-item:hover:not(:disabled),
+.actions-menu-item:focus-visible {
+  background: var(--color-bg-subtle);
+  outline: none;
+}
+
+.actions-menu-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-focus);
+}
+
+.actions-menu-item:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.actions-menu-item-danger {
+  color: var(--color-danger-text);
+}
+
+.actions-menu-item-danger:hover:not(:disabled),
+.actions-menu-item-danger:focus-visible {
+  background: var(--color-danger-bg);
+}
+
 /* Confirmation dialog */
 .dialog-overlay {
   position: fixed;

@@ -33,6 +33,12 @@ export function updateProgram(programId: string, payload: ProgramUpdateRequest, 
   return apiClient.patch<ProgramResponse>(`${BASE}/${programId}`, payload, accessToken);
 }
 
+/** Permanent deletion. The server refuses (409, with the reasons) a program
+ * that has been published or holds anything that must be kept. */
+export function deleteProgram(programId: string, accessToken: string) {
+  return apiClient.delete(`${BASE}/${programId}`, accessToken);
+}
+
 export function changeProgramStatus(programId: string, status: ProgramStatus, accessToken: string) {
   return apiClient.post<ProgramResponse>(`${BASE}/${programId}/status`, { status }, accessToken);
 }

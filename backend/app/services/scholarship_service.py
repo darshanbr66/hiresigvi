@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError, UnprocessableError
+from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
 from app.models.scholarship import (
     AwardFrequency,
     Scholarship,
@@ -77,11 +77,14 @@ def publication_problems(scholarship: Scholarship) -> list[str]:
         problems.append("Enter the maximum scholarship amount and its currency.")
     if scholarship.award_frequency is None:
         problems.append("Choose the award frequency.")
-    if scholarship.opens_at is None:
-        problems.append("Choose the application opening date.")
-    if scholarship.closes_at is None:
-        problems.append("Choose the application closing date.")
-    elif scholarship.opens_at is not None and scholarship.closes_at <= scholarship.opens_at:
+    # Both dates are optional: no opening date opens applications as soon as
+    # the scholarship is published, no closing date keeps them open until HR
+    # closes it. The order is checked only when both are set.
+    if (
+        scholarship.opens_at is not None
+        and scholarship.closes_at is not None
+        and scholarship.closes_at <= scholarship.opens_at
+    ):
         problems.append("Applications must close after they open.")
     if _blank(scholarship.terms):
         problems.append("Add the commitments and candidate terms applicants must accept.")
@@ -213,8 +216,8 @@ async def create_scholarship(
     db: AsyncSession, *, actor: User, payload: ScholarshipCreateRequest
 ) -> Scholarship:
     """A new DRAFT, terms version 1. Nothing is copied from anywhere — every
-    value is what HR entered, except that the opening date defaults to now
-    when HR leaves it out (the approved form default: "today")."""
+    value is what HR entered. Dates left out stay empty: no opening date means
+    applications open on publishing, no closing date means they stay open."""
     assert actor.organization_id is not None
     scholarship = Scholarship(
         organization_id=actor.organization_id,
@@ -225,8 +228,6 @@ async def create_scholarship(
         eligible_study_years=[],
     )
     values = payload.model_dump(exclude_unset=True)
-    if values.get("opens_at") is None:
-        values["opens_at"] = _now()
     _apply_values(scholarship, values)
     _require_valid_window(scholarship)
     db.add(scholarship)
@@ -319,6 +320,82 @@ async def change_status(
         ),
     )
     return scholarship
+
+
+async def _deletion_state(db: AsyncSession, scholarship: Scholarship) -> tuple[list[str], int]:
+    """Why this scholarship can't be permanently deleted (empty = it can),
+    and how many applications it has. A published scholarship is open to
+    candidates right now; an application (with its resume and the exact
+    terms accepted) is a record the organization must keep."""
+    reasons: list[str] = []
+    if scholarship.status == ScholarshipPublicationStatus.PUBLISHED:
+        reasons.append("it is published, so candidates can open it and apply right now")
+    count = (
+        await application_counts(db, scholarship.organization_id, [scholarship.id])
+    ).get(scholarship.id, 0)
+    if count:
+        noun = "application has" if count == 1 else "applications have"
+        reasons.append(
+            f"{count} {noun} been submitted to it, and applicants' details, resumes and "
+            "accepted terms must be kept"
+        )
+    return reasons, count
+
+
+def _delete_advice(status: ScholarshipPublicationStatus, application_count: int) -> str:
+    if not application_count:
+        return "Close it first, then delete it."
+    if status == ScholarshipPublicationStatus.ARCHIVED:
+        return "It is already archived, which keeps its applications."
+    if status == ScholarshipPublicationStatus.PUBLISHED:
+        return "Close it and then archive it instead: archiving keeps every application."
+    return "Archive it instead: archiving keeps every application."
+
+
+async def delete_scholarship(db: AsyncSession, *, actor: User, scholarship: Scholarship) -> None:
+    """Permanently deletes a scholarship nobody has applied to and that is
+    not open to candidates; otherwise raises `ConflictError` saying why and
+    what to do instead. The row is locked first, so an application racing
+    the deletion either lands before it (and blocks it) or fails after it;
+    the `RESTRICT` foreign key from applications is the backstop. The
+    Activity log keeps the scholarship's history and records the deletion."""
+    await db.execute(
+        select(Scholarship.id)
+        .where(
+            Scholarship.organization_id == scholarship.organization_id,
+            Scholarship.id == scholarship.id,
+        )
+        .with_for_update()
+    )
+    reasons, application_count = await _deletion_state(db, scholarship)
+    if reasons:
+        raise ConflictError(
+            f"This scholarship can't be deleted: {'; '.join(reasons)}. "
+            f"{_delete_advice(scholarship.status, application_count)}",
+            code="scholarship_delete_blocked",
+            data={
+                "reasons": reasons,
+                "application_count": application_count,
+            },
+        )
+
+    organization_id, scholarship_id, title = (
+        scholarship.organization_id,
+        scholarship.id,
+        scholarship.title,
+    )
+    await db.delete(scholarship)
+    await db.flush()
+    await activity_service.record_activity(
+        db,
+        organization_id=organization_id,
+        actor=actor,
+        action="SCHOLARSHIP_DELETED",
+        entity_type="scholarship",
+        entity_id=scholarship_id,
+        entity_label=title,
+        description=f'Scholarship "{title}" was permanently deleted.',
+    )
 
 
 # --- applications (HR review) ---

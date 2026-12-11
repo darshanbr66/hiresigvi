@@ -37,3 +37,6 @@ backend/*.db
 # migration script is added later.
 backend/*.dump
 backend/local_data_only_*.sql
+
+
+docs/ui-reference/

@@ -132,7 +132,7 @@ export function AddResumeAndRoleModal({
           />
         </label>
 
-        <label className="field checkbox-row">
+        <label className="field checkbox-row toggle-row">
           <input
             type="checkbox"
             checked={runScreening}

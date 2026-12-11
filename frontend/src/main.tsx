@@ -15,6 +15,7 @@ import "./styles/careers.css";
 import "./styles/scholarship.css";
 import "./styles/loading.css";
 import "./styles/control-center.css";
+import "./styles/dashboard-ui.css";
 import { initBrandLoading } from "./shared/lib/brandLoading";
 
 const rootElement = document.getElementById("root");

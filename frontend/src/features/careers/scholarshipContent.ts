@@ -1,6 +1,5 @@
 /**
- * Paths of the scholarship landing page (`/org/<slug>/scolorship` — the
- * route's spelling is intentional and is the published URL; see
+ * Paths of the scholarship landing page (`/org/<slug>/scholarship`; see
  * app/routes.tsx).
  *
  * The page carries no hardcoded scholarship content: every scholarship,
@@ -8,8 +7,13 @@
  * (docs/scholarships.md), as HR publishes it — for any organization.
  */
 
-/** The path segment, spelled as published. */
-export const SCHOLARSHIP_SEGMENT = "scolorship";
+/** The path segment. */
+export const SCHOLARSHIP_SEGMENT = "scholarship";
+
+/** The misspelled segment the page was first published under. Links using it
+ * (including tracking links already emailed to applicants) are redirected to
+ * the same page under `SCHOLARSHIP_SEGMENT`; nothing new may link to it. */
+export const LEGACY_SCHOLARSHIP_SEGMENT = "scolorship";
 
 export function scholarshipPath(slug: string): string {
   return `/org/${slug}/${SCHOLARSHIP_SEGMENT}`;

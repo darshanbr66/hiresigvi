@@ -1,13 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
+import { useConfirmedDelete } from "../../../shared/hooks/useConfirmedDelete";
 import { SCHOLARSHIP_STATUS_LABELS, type ScholarshipStatus } from "../../../types/scholarship";
 import { useAuth } from "../../auth/AuthContext";
-import { listScholarships } from "../api";
+import { deleteScholarship, listScholarships } from "../api";
 import { MANAGE_ROLES, SCHOLARSHIP_STATUS_BADGE, awardLine, formatDate } from "../format";
 
 const STATUS_FILTERS: ScholarshipStatus[] = ["DRAFT", "PUBLISHED", "CLOSED", "ARCHIVED"];
@@ -18,6 +20,7 @@ export function ScholarshipsPage() {
   const { accessToken, user } = useAuth();
   const token = accessToken as string;
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const canManage = user?.roles.some((r) => MANAGE_ROLES.includes(r)) ?? false;
   const [status, setStatus] = useState<ScholarshipStatus | "">("");
 
@@ -25,6 +28,11 @@ export function ScholarshipsPage() {
     queryKey: ["recruiter", "scholarships", status],
     queryFn: () => listScholarships(token, status || undefined),
     enabled: accessToken !== null,
+  });
+  const deletion = useConfirmedDelete({
+    noun: "scholarship",
+    remove: (id) => deleteScholarship(id, token),
+    onDeleted: () => void queryClient.invalidateQueries({ queryKey: ["recruiter", "scholarships"] }),
   });
   const forbidden = listQuery.error instanceof ApiError && listQuery.error.status === 403;
 
@@ -65,6 +73,7 @@ export function ScholarshipsPage() {
         </div>
       )}
 
+      {deletion.error && <Alert>{deletion.error}</Alert>}
       {listQuery.isPending && <SkeletonTable columns={6} />}
       {forbidden && <Alert>You do not have permission to view scholarships.</Alert>}
       {listQuery.isError && !forbidden && <Alert>Could not load scholarships.</Alert>}
@@ -86,6 +95,11 @@ export function ScholarshipsPage() {
                   <th>Opens</th>
                   <th>Closes</th>
                   <th>Applications</th>
+                  {canManage && (
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -111,15 +125,24 @@ export function ScholarshipsPage() {
                       </span>
                     </td>
                     <td>{awardLine(s) ?? "Not set"}</td>
-                    <td>{formatDate(s.opens_at)}</td>
-                    <td>{formatDate(s.closes_at)}</td>
+                    <td>{s.opens_at ? formatDate(s.opens_at) : <span className="muted">On publishing</span>}</td>
+                    <td>{s.closes_at ? formatDate(s.closes_at) : <span className="muted">No closing date</span>}</td>
                     <td>{s.application_count}</td>
+                    {canManage && (
+                      <td className="cell-actions">
+                        <ActionsMenu
+                          label={`Actions for "${s.title}"`}
+                          items={[{ label: "Delete", danger: true, onSelect: () => deletion.requestDelete(s) }]}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ))}
+      {deletion.dialog}
     </div>
   );
 }

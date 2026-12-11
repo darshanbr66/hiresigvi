@@ -46,6 +46,16 @@ export function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** The application window in words. Both dates are optional: no opening
+ * date means applications open as soon as it is published, no closing date
+ * means they stay open until HR closes it. */
+export function applicationWindow(opensAt: string | null, closesAt: string | null): string {
+  if (opensAt && closesAt) return `${formatDate(opensAt)} – ${formatDate(closesAt)}`;
+  if (closesAt) return `Open now until ${formatDate(closesAt)}`;
+  if (opensAt) return `From ${formatDate(opensAt)}, no closing date`;
+  return "Open continuously, no fixed dates";
+}
+
 export function formatDateTime(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString(undefined, {

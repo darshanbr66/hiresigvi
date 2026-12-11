@@ -634,7 +634,7 @@ export function QuestionBankPage() {
               </datalist>
             </label>
             {editor.item === null && (
-              <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <label className="toggle-row" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                 <input
                   type="checkbox"
                   checked={editor.publish}

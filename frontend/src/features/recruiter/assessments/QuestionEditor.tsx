@@ -228,7 +228,7 @@ export function QuestionEditor({
               without them a grader marks it by hand.
             </span>
           </label>
-          <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <label className="toggle-row" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <input
               type="checkbox"
               checked={value.case_sensitive ?? false}

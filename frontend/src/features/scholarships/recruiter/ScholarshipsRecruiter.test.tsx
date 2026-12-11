@@ -167,7 +167,7 @@ describe("ScholarshipEditorPage", () => {
       award_frequency: "ANNUALLY",
       terms: null,
     });
-    expect(payload.opens_at).toBeTruthy();
+    expect(payload.opens_at).toBeNull(); // optional: left empty, opens on publishing
     expect(new Date(payload.closes_at as string).getDate()).toBe(31);
   });
 
@@ -195,6 +195,15 @@ describe("ScholarshipEditorPage", () => {
       { max_amount: "2000", currency: "USD", award_frequency: "MONTHLY" },
       "test-token",
     );
+  });
+
+  it("shows what empty application dates mean", async () => {
+    vi.spyOn(api, "listScholarships").mockResolvedValue([
+      summary({ id: "a", title: "A", opens_at: null, closes_at: null }),
+    ]);
+    renderAt("/recruiter/scholarships", <Route path="/recruiter/scholarships" element={<ScholarshipsPage />} />);
+    expect(await screen.findByText("On publishing")).toBeInTheDocument();
+    expect(screen.getByText("No closing date")).toBeInTheDocument();
   });
 
   it("formats each currency", async () => {

@@ -45,8 +45,8 @@ function emptyForm(): FormValue {
     maxAmount: "",
     currency: "INR",
     frequency: "",
-    // The approved default: applications open today.
-    opens: toDateInput(new Date().toISOString()),
+    // Both optional: empty opens on publishing / never closes.
+    opens: "",
     closes: "",
     terms: "",
   };
@@ -294,14 +294,29 @@ export function ScholarshipEditorPage() {
 
         <div className="field-row">
           <label className="field">
-            <span>Opening date</span>
+            <span>
+              Opening date <span className="optional-mark">(Optional)</span>
+            </span>
             <input type="date" value={value.opens} onChange={(e) => set({ opens: e.target.value })} disabled={busy} />
-            <span className="field-hint">Applications open at the start of this day.</span>
+            <span className="field-hint">
+              Applications open at the start of this day. Leave empty to open as soon as it is published.
+            </span>
           </label>
           <label className="field">
-            <span>Closing date</span>
-            <input type="date" value={value.closes} onChange={(e) => set({ closes: e.target.value })} disabled={busy} />
-            <span className="field-hint">Applications close at the end of this day.</span>
+            <span>
+              Closing date <span className="optional-mark">(Optional)</span>
+            </span>
+            <input
+              type="date"
+              value={value.closes}
+              min={value.opens || undefined}
+              onChange={(e) => set({ closes: e.target.value })}
+              disabled={busy}
+            />
+            <span className="field-hint">
+              Applications close at the end of this day. Leave empty to keep them open until you close the
+              scholarship.
+            </span>
           </label>
         </div>
 

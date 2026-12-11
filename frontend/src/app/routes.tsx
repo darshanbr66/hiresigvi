@@ -1,7 +1,11 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { LoginPage } from "../features/auth/LoginPage";
-import { SCHOLARSHIP_SEGMENT } from "../features/careers/scholarshipContent";
+import {
+  LEGACY_SCHOLARSHIP_SEGMENT,
+  SCHOLARSHIP_SEGMENT,
+  scholarshipPath,
+} from "../features/careers/scholarshipContent";
 import { LEGACY_ORG_SLUGS } from "../features/public/careersOrg";
 import { PublicHomePage } from "../features/public/PublicHomePage";
 import { SigviLayer } from "../features/sigvi/SigviLayer";
@@ -109,6 +113,16 @@ export function LegacyOrgRedirect({ to, page: subPage }: { to: string; page?: st
   return <Navigate to={`${path}${search}${hash}`} replace />;
 }
 
+/** `/org/<slug>/scolorship/...` (the segment's original misspelling) -> the
+ * same page under `/org/<slug>/scholarship/...`, keeping the rest of the
+ * path, the query string and the hash. A `replace`, so Back doesn't bounce. */
+export function LegacyScholarshipRedirect() {
+  const { slug = "", "*": rest = "" } = useParams<{ slug: string; "*": string }>();
+  const { search, hash } = useLocation();
+  const tail = rest ? `/${rest}` : "";
+  return <Navigate to={`${scholarshipPath(slug)}${tail}${search}${hash}`} replace />;
+}
+
 /** Full-page pending state for public routes (the app shell has its own).
  * On a cold start the startup screen covers it until the code arrives. */
 function PublicFallback() {
@@ -149,8 +163,9 @@ export function AppRoutes() {
           <Route path="/org/:slug" element={<CareersPage />} />
           <Route path="/org/:slug/jobs/:jobId" element={<JobDetailPage />} />
         </Route>
-        {/* The scholarship landing page. The segment is spelled `scolorship` on
-            purpose: it is the published URL (scholarshipContent.ts). */}
+        {/* The scholarship pages (scholarshipContent.ts). The old misspelled
+            segment redirects here, so links already shared or emailed still work. */}
+        <Route path={`/org/:slug/${LEGACY_SCHOLARSHIP_SEGMENT}/*`} element={<LegacyScholarshipRedirect />} />
         <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}`} element={<ScholarshipPage />} />
         <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}/apply/:scholarshipId`} element={<ScholarshipApplyPage />} />
         <Route path={`/org/:slug/${SCHOLARSHIP_SEGMENT}/applications`} element={<ScholarshipFindApplicationPage />} />

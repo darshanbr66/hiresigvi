@@ -558,7 +558,7 @@ export function CalendarPage() {
                   ))}
                 </select>
               </label>
-              <label className="field checkbox-row" style={{ alignSelf: "flex-end" }}>
+              <label className="field checkbox-row toggle-row" style={{ alignSelf: "flex-end" }}>
                 <input
                   type="checkbox"
                   checked={form.allDay}

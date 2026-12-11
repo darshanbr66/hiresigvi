@@ -57,7 +57,6 @@ async def _activities(client: AsyncClient, headers: dict, entity_type: str) -> l
 
 async def test_create_with_only_the_form_fields_and_publish(client: AsyncClient) -> None:
     ctx = await bootstrap_org(client, "sch-create")
-    before = datetime.now(UTC)
     created = await create_scholarship(client, ctx["headers"])
 
     assert created["status"] == "DRAFT"
@@ -65,9 +64,8 @@ async def test_create_with_only_the_form_fields_and_publish(client: AsyncClient)
     assert created["max_amount"] == "150000.00"
     assert created["currency"] == "INR"
     assert created["award_frequency"] == "ANNUALLY"
-    # The opening date defaults to "today" (now) when HR leaves it out.
-    opens_at = datetime.fromisoformat(created["opens_at"])
-    assert before - timedelta(seconds=5) <= opens_at <= datetime.now(UTC) + timedelta(seconds=5)
+    # No opening date given: it stays empty (applications open on publishing).
+    assert created["opens_at"] is None
     assert created["publication_problems"] == []
     assert created["accepting_applications"] is False  # drafts never accept
 
@@ -92,7 +90,8 @@ async def test_incomplete_draft_cannot_be_published(client: AsyncClient) -> None
     )
     assert response.status_code == 201, response.text
     draft = response.json()
-    assert len(draft["publication_problems"]) == 5  # levels, amount, frequency, closing, terms
+    assert len(draft["publication_problems"]) == 4  # levels, amount, frequency, terms
+    assert not any("opening date" in p or "closing date" in p for p in draft["publication_problems"])
 
     refused = await set_status(client, ctx["headers"], draft["id"], "PUBLISHED")
     assert refused.status_code == 422
@@ -120,14 +119,6 @@ async def test_form_validation(client: AsyncClient, override: dict, field: str) 
 
 async def test_closing_date_must_follow_opening_date(client: AsyncClient) -> None:
     ctx = await bootstrap_org(client, "sch-window")
-    past = (datetime.now(UTC) - timedelta(days=1)).isoformat()
-    # Opening date defaulted to now, closing date yesterday.
-    defaulted = await client.post(
-        HR_BASE, json=scholarship_form(closes_at=past), headers=ctx["headers"]
-    )
-    assert defaulted.status_code == 422
-    assert error_code(defaulted) == "scholarship_invalid_window"
-
     soon = datetime.now(UTC) + timedelta(days=5)
     both = await client.post(
         HR_BASE,
@@ -423,3 +414,54 @@ async def test_a_notification_failure_never_loses_the_application(
     listed = (await client.get(f"{HR_BASE}/{s['id']}/applications", headers=ctx["headers"])).json()
     assert [row["id"] for row in listed] == [applied["id"]]
     assert await _notification_titles(client, ctx["headers"]) == []
+
+
+@pytest.mark.parametrize(
+    ("opens_in_days", "closes_in_days", "accepting"),
+    [
+        (None, None, True),  # both empty: continuously open
+        (None, 10, True),  # open now, until the closing date
+        (-3, None, True),  # opened, never closes
+        (4, None, False),  # opens later, then never closes
+        (None, -1, False),  # past its closing date
+    ],
+)
+async def test_dates_are_optional(
+    client: AsyncClient, opens_in_days: int | None, closes_in_days: int | None, accepting: bool
+) -> None:
+    ctx = await bootstrap_org(client, "sch-optional-dates")
+    now = datetime.now(UTC)
+
+    def at(days: int | None) -> str | None:
+        return None if days is None else (now + timedelta(days=days)).isoformat()
+
+    created = await create_scholarship(
+        client, ctx["headers"], opens_at=at(opens_in_days), closes_at=at(closes_in_days)
+    )
+    assert created["publication_problems"] == []
+    published = await set_status(client, ctx["headers"], created["id"], "PUBLISHED")
+    assert published.status_code == 200, published.text
+    assert published.json()["accepting_applications"] is accepting
+
+    listed = await client.get(f"/api/v1/public/organizations/{ctx['slug']}/scholarships")
+    assert listed.status_code == 200, listed.text
+    expected = "OPEN" if accepting else ("OPENING_SOON" if (opens_in_days or 0) > 0 else "CLOSED")
+    [item] = [i for i in listed.json() if i["id"] == created["id"]]
+    assert item["availability"] == expected
+
+
+async def test_clearing_both_dates_keeps_a_live_scholarship_open(client: AsyncClient) -> None:
+    ctx = await bootstrap_org(client, "sch-clear-dates")
+    created = await create_scholarship(
+        client, ctx["headers"], opens_at=(datetime.now(UTC) - timedelta(days=1)).isoformat()
+    )
+    await set_status(client, ctx["headers"], created["id"], "PUBLISHED")
+    cleared = await client.patch(
+        f"{HR_BASE}/{created['id']}",
+        json={"opens_at": None, "closes_at": None},
+        headers=ctx["headers"],
+    )
+    assert cleared.status_code == 200, cleared.text
+    body = cleared.json()
+    assert body["opens_at"] is None and body["closes_at"] is None
+    assert body["accepting_applications"] is True

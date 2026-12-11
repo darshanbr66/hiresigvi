@@ -605,7 +605,7 @@ async def _delete_stored_resume(storage: ResumeStorage, storage_path: str) -> No
 
 def tracking_url(organization: Organization, token: str) -> str:
     base = get_settings().frontend_base_url.rstrip("/")
-    return f"{base}/org/{organization.slug}/scolorship/applications/{token}"
+    return f"{base}/org/{organization.slug}/scholarship/applications/{token}"
 
 
 async def _send_confirmation(

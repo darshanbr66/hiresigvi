@@ -9,7 +9,7 @@ email delivery, in-app notifications and the activity log.
 
 **Status:** implemented end to end, locally: the backend and database, the
 HR screens in the recruiter portal (§ 8) and the candidate-facing pages
-under `/org/:slug/scolorship` (§ 9). Not yet deployed.
+under `/org/:slug/scholarship` (§ 9). Not yet deployed.
 
 No scholarship is built into the code, and none is seeded. Each
 organization creates its own; amounts and terms are only ever what HR
@@ -24,8 +24,8 @@ entered.
 | Eligible years of study | Optional (1–10). Empty means any year. |
 | Maximum amount, currency | Required to publish; amount > 0, three-letter ISO currency. The amount is **per award period**: ₹1,50,000 with *Annually* reads "Up to ₹1,50,000 per year". There is no minimum amount. |
 | Award frequency | One-time, Monthly, Quarterly, Per semester, Annually. Required to publish. |
-| Opening date | Defaults to the moment of creation when left out. |
-| Closing date | Required to publish; must be after the opening date. |
+| Opening date | Optional. Empty: applications open as soon as the scholarship is published. |
+| Closing date | Optional. Empty: applications stay open until HR closes the scholarship. When both dates are set, the closing date must be after the opening date. |
 | Candidate terms and commitments | Required to publish. Shown to applicants, who must accept them. |
 
 The response's `publication_problems` lists, in plain words, what is still
@@ -43,9 +43,29 @@ The public page lists `PUBLISHED` and `CLOSED` scholarships (drafts and
 archived ones never appear), each with an `availability` the server
 computes: `OPEN` (accepting now), `OPENING_SOON` (published, before its
 opening date) or `CLOSED` (closed by HR, or past its closing date). Open
-ones come first, then opening soon, then closed. Archiving removes a
+ones come first, then opening soon, then closed. A published scholarship
+with neither date is continuously open. Archiving removes a
 scholarship from the page; its applications and their tracking links keep
 working.
+
+### Deleting a scholarship
+
+HR can permanently delete a scholarship (`DELETE /{id}`,
+`scholarship_service.delete_scholarship`) only when nothing would be lost
+and no candidate is affected:
+
+- not while it is `PUBLISHED` (candidates can open it and apply): close it
+  first;
+- not once **any** application exists (the applicant's details, resume and
+  the exact terms accepted must be kept): archive it instead.
+
+A refused deletion is `409 scholarship_delete_blocked`; the message gives
+every reason and what to do instead, and `data` carries `reasons` and
+`application_count`. Nothing changes. The scholarship row is locked first,
+so an application racing the deletion either lands before it (and blocks
+it) or fails after it; the `RESTRICT` foreign key from applications is the
+backstop. A deletion writes a `SCHOLARSHIP_DELETED` activity entry; the
+scholarship's earlier activity entries are kept.
 
 ### Terms versioning
 
@@ -86,7 +106,7 @@ The resume is stored through the storage abstraction, and only its metadata
 is in Postgres. A failed submission removes any file it stored.
 
 After the commit, a **confirmation email** goes to the applicant. It
-contains a private status link (`/org/:slug/scolorship/applications/:token`)
+contains a private status link (`/org/:slug/scholarship/applications/:token`)
 and never mentions a decision. A delivery failure never undoes the
 submission. The outcome is in the response (`confirmation_email_status`)
 and the activity log.
@@ -116,7 +136,7 @@ directly.
 | Permission | Granted to | Allows |
 |---|---|---|
 | `scholarship.read` | ORG_ADMIN, RECRUITER, HIRING_MANAGER | View scholarships, applications and resumes. |
-| `scholarship.manage` | ORG_ADMIN, RECRUITER | Create, edit, publish, close and archive scholarships; change application status. Receives the in-app "New scholarship application" notification. |
+| `scholarship.manage` | ORG_ADMIN, RECRUITER | Create, edit, publish, close, archive and delete (§ 1, "Deleting a scholarship") scholarships; change application status. Receives the in-app "New scholarship application" notification. |
 
 ## 5. Data and security
 
@@ -150,6 +170,7 @@ POST   ""                                           create draft (scholarship.ma
 GET    /{id}                                        detail incl. publication_problems
 PATCH  /{id}                                        edit (bumps terms_version when § 1 says so)
 POST   /{id}/status                                 {status}
+DELETE /{id}                                        permanent; 409 scholarship_delete_blocked when published or applied to
 GET    /{id}/applications?status=
 GET    /{id}/applications/{app_id}                  incl. accepted terms text, resume metadata
 GET    /{id}/applications/{app_id}/resume           streams the PDF
@@ -176,9 +197,10 @@ Sidebar **Scholarships**, under "Campus & programs", next to Programs
 (`frontend/src/features/scholarships/recruiter/`). Read-only for
 HIRING_MANAGER; ORG_ADMIN and RECRUITER manage.
 
-- `/recruiter/scholarships`: the list, with status filter, award ("Up to ₹1,50,000 per year"), dates and application counts.
-- `/recruiter/scholarships/new` and `/recruiter/scholarships/:id/edit`: the form, with exactly the § 1 fields. A new scholarship is saved as a draft. The opening date defaults to today. Dates are calendar days in the browser's time zone: applications open at the start of the opening date and close at the end of the closing date. An edit sends only the fields HR changed, so an untouched field never starts a new terms version. Server validation (including the `publication_problems` of a live scholarship) is shown as returned.
-- `/recruiter/scholarships/:id`: details, what still blocks publishing, the Publish / Close / Reopen / Archive actions (each confirmed; only the moves the workflow allows), and the applicants with a status filter.
+- `/recruiter/scholarships`: the list, with status filter, award ("Up to ₹1,50,000 per year"), dates and application counts. For managers each row has an actions menu (⋯) with **Delete**.
+- `/recruiter/scholarships/new` and `/recruiter/scholarships/:id/edit`: the form, with exactly the § 1 fields. A new scholarship is saved as a draft. Both dates are optional and start empty; the list shows "On publishing" / "No closing date" and the detail and apply pages describe the window in words ("Open continuously, no fixed dates" when neither is set). Dates are calendar days in the browser's time zone: applications open at the start of the opening date and close at the end of the closing date. An edit sends only the fields HR changed, so an untouched field never starts a new terms version. Server validation (including the `publication_problems` of a live scholarship) is shown as returned.
+- `/recruiter/scholarships/:id`: details, what still blocks publishing, the Publish / Close / Reopen / Archive actions (each confirmed; only the moves the workflow allows), an actions menu (⋯) with **Delete**, and the applicants with a status filter.
+- **Delete** (list or detail) always asks first: "Are you sure you want to delete this scholarship? This action cannot be undone." Nothing is sent until HR confirms. On success the list refreshes (the detail page returns to the list) and a success message is shown; a refusal shows the server's explanation and the scholarship stays. The menu is hidden from read-only roles, and the server re-checks `scholarship.manage` on every request.
 - `/recruiter/scholarships/:id/applications/:appId`: the applicant's declaration, the exact terms text and version accepted, resume download (through the authenticated API), and the status change with an optional internal note (only the allowed next statuses are offered). Status changes send no email.
 - `/recruiter/scholarships/applications/:appId`: where the "New scholarship application" notification links; it redirects to the page above.
 
@@ -189,11 +211,12 @@ particular organization's scholarships is in the code
 (`frontend/src/features/careers/ScholarshipPage.tsx`,
 `frontend/src/features/scholarships/public/`).
 
-- `/org/:slug/scolorship`: the original landing-page design (commit `e51d220`, `styles/scholarship.css`), now filled from `GET …/organizations/{slug}/scholarships`. The hero shows each scholarship's grant, the cards show each scholarship with its Open / Opening soon / Closed status, eligibility and dates, "How applying works" shows the process below, and the apply section lists the open ones. An organization with nothing listed, or an unknown slug, gets the "No scholarship program here" page. The legacy slug redirect is kept. HR changes appear on the next page load.
-- `/org/:slug/scolorship/apply/:id`: contact details, the one-time email code, then education level and year (only the eligible ones are offered), institution, specialization, the PDF resume, and the full terms with an acceptance checkbox. The terms version shown is the one submitted; if HR changed the terms meanwhile, the page reloads them and asks for acceptance again. On success it shows the private status link (also emailed). If a code was sent to the address moments earlier (for example before a page reload), it goes straight to the code step, since that code is still valid, and offers a resend once the cooldown ends.
-- `/org/:slug/scolorship/applications/:token`: the status page the private link opens.
+- `/org/:slug/scholarship`: the original landing-page design (commit `e51d220`, `styles/scholarship.css`), now filled from `GET …/organizations/{slug}/scholarships`. The hero shows each scholarship's grant, the cards show each scholarship with its Open / Opening soon / Closed status, eligibility and dates, "How applying works" shows the process below, and the apply section lists the open ones. An organization with nothing listed, or an unknown slug, gets the "No scholarship program here" page. The legacy slug redirect is kept. HR changes appear on the next page load.
+- `/org/:slug/scholarship/apply/:id`: contact details, the one-time email code, then education level and year (only the eligible ones are offered), institution, specialization, the PDF resume, and the full terms with an acceptance checkbox. The terms version shown is the one submitted; if HR changed the terms meanwhile, the page reloads them and asks for acceptance again. On success it shows the private status link (also emailed). If a code was sent to the address moments earlier (for example before a page reload), it goes straight to the code step, since that code is still valid, and offers a resend once the cooldown ends.
+- `/org/:slug/scholarship/applications/:token`: the status page the private link opens.
 - A scholarship's apply or status page opened under another organization's address redirects to its own organization's address.
-- `/org/:slug/scolorship/applications`: a lost link. The applicant enters their email, then the emailed code, and gets new links; the old link works until then.
+- `/org/:slug/scholarship/applications`: a lost link. The applicant enters their email, then the emailed code, and gets new links; the old link works until then.
+- `/org/:slug/scolorship/...`: the misspelled address the pages were first published under. Any such link (including status links in confirmation emails already sent) redirects to the same page under `/org/:slug/scholarship/...`, keeping the query string. Nothing links to it any more.
 
 `backend/tests/test_scholarship_journey.py` walks this whole flow through
 the API, HR sign-in to the candidate's status page, with email recorded

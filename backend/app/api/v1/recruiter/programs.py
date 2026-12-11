@@ -1,8 +1,9 @@
 """Recruiter-facing recruitment programs (docs/programs.md).
 
 Permissions: `program.read` to view, `program.manage` to configure/publish
-programs and move participants through affiliation verification,
-eligibility, test, interview, funding proposals, training (and milestones),
+programs, to delete one that holds nothing to keep
+(app/services/program_deletion_service.py), and to move participants
+through affiliation verification, eligibility, test, interview, funding proposals, training (and milestones),
 the employment review and the offer; `program.finance.manage` (ORG_ADMIN by
 default) to approve/reject funding, fix fee obligations, record payments and
 applied funding, the agreement, the bond and a non-standard internship
@@ -92,6 +93,7 @@ from app.schemas.program import (
     TrainingUpdateRequest,
 )
 from app.services import (
+    program_deletion_service,
     program_finance,
     program_internship_service,
     program_service,
@@ -416,6 +418,18 @@ async def update_program(
     program = await _program(db, current_user, program_id)
     updated = await program_service.update_program(db, program, payload, actor=current_user)
     return await _program_response(db, updated)
+
+
+@router.delete("/{program_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_program(
+    program_id: uuid.UUID,
+    current_user: User = Depends(require_permission("program.manage")),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Permanent deletion of a never-published program nobody has applied
+    to; 409 with the reasons otherwise (archive it instead)."""
+    program = await _program(db, current_user, program_id)
+    await program_deletion_service.delete_program(db, program, actor=current_user)
 
 
 @router.post("/{program_id}/status", response_model=ProgramResponse)

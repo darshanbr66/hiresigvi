@@ -1,0 +1,215 @@
+/*
+ * Dashboard design tokens — the recruiter and admin portals only
+ * (docs/design-system.md § Dashboard design system).
+ *
+ * `AppShell` sets `data-surface="dashboard"` on <html> while it is mounted, so
+ * these values also reach dialogs, menus and toasts portalled into <body>, but
+ * never the public career site, the candidate portal or the scholarship
+ * landing page: they keep the base tokens in ../tokens.css.
+ *
+ * Every dashboard stylesheet (this folder, ../shell.css and the feature
+ * sheets) reads these names; no rule hard-codes a colour, size or shadow.
+ * `ThemeProvider` always stamps `data-theme`, so dark mode needs no
+ * `prefers-color-scheme` duplicate here.
+ */
+
+:root[data-surface="dashboard"] {
+  /* --- type -------------------------------------------------------------- */
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", sans-serif;
+  --font-display: var(--font-sans);
+
+  /* One scale: page title / section / card title / body / table / label /
+     meta / caption. Nothing that carries information is set below 12px. */
+  --text-caption: 0.75rem; /* 12px — badges, tiny counters */
+  --text-meta: 0.8125rem; /* 13px — secondary lines, hints */
+  --text-label: 0.875rem; /* 14px — labels, buttons, table headers */
+  --text-table: 0.9375rem; /* 15px — table cells */
+  --text-body: 1rem; /* 16px */
+  --text-card-title: 1.0625rem; /* 17px */
+  --text-section: 1.25rem; /* 20px */
+  --text-page-title: 2rem; /* 32px */
+  --text-metric: 1.875rem; /* 30px */
+  --leading-tight: 1.25;
+  --leading-body: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 650;
+  --weight-bold: 700;
+
+  /* --- space (4px base) --------------------------------------------------- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --page-pad-x: 2rem;
+  --page-pad-y: 2rem;
+  --card-pad: 1.5rem;
+  --content-max: 1600px;
+
+  /* --- shape ------------------------------------------------------------- */
+  --radius-sm: 6px;
+  --radius-md: 8px; /* buttons, inputs */
+  --radius-lg: 12px; /* tiles, menus, chips */
+  --radius-xl: 16px; /* cards, tables */
+  --radius-2xl: 20px; /* dialogs */
+
+  /* --- controls ---------------------------------------------------------- */
+  --ui-control-h: 2.5rem;
+  --ui-control-h-sm: 2rem;
+  --ui-row-h: 3.5rem;
+  --sidebar-width: 256px;
+  --sidebar-width-collapsed: 4.5rem;
+
+  /* --- light palette (slate neutrals, indigo brand) ------------------------ */
+  --color-bg: #f4f6fa;
+  --color-bg-subtle: #eef1f6;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-border: #e4e8ee;
+  --color-border-strong: #d3d9e2;
+  --color-input-border: #8a93a2; /* 3.1:1 on white — WCAG 1.4.11 */
+  --color-input-bg: #ffffff;
+  --color-text: #0f172a;
+  --color-text-muted: #5b6474;
+  --color-text-subtle: #7a8394;
+
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-solid: #4f46e5;
+  --color-primary-solid-hover: #4338ca;
+  --color-primary-soft: #eef0fe;
+  --color-primary-ring: rgb(79 70 229 / 24%);
+  --color-focus: #4f46e5;
+
+  --ui-input-border-hover: #5b6474;
+  --ui-input-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  --ui-surface-muted: #f8fafc;
+  --ui-table-head: #f8fafc;
+  --ui-row-hover: #f8f9fc;
+  --ui-row-selected: rgb(79 70 229 / 5%);
+  --ui-hairline: #edf0f4;
+  --ui-switch-off: #cbd2dc;
+  --ui-nav-hover: #f1f3f8;
+
+  /* Depth: a hairline for resting cards, a soft lift on hover, a deep
+     shadow only for things that float (menus, dialogs, toasts). */
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 4%), 0 1px 3px rgb(15 23 42 / 3%);
+  --shadow-raised: 0 2px 4px -2px rgb(15 23 42 / 6%), 0 10px 24px -6px rgb(15 23 42 / 10%);
+  --shadow-popover: 0 20px 48px -12px rgb(15 23 42 / 22%), 0 2px 6px rgb(15 23 42 / 6%);
+  --shadow-primary: 0 1px 2px rgb(79 70 229 / 20%), 0 4px 12px -2px rgb(79 70 229 / 32%);
+  --ui-shadow-sm: var(--shadow-card);
+  --ui-shadow-md: var(--shadow-raised);
+  --color-overlay: rgb(15 23 42 / 45%);
+
+  /* --- module tones --------------------------------------------------------
+     One colour per functional group: the sidebar icon, the page header's
+     icon tile and the stat cards of that module all use it. `-fg` is the
+     glyph (>= 3:1 on its tile and on white), `-soft` the tile. */
+  --tone-indigo-fg: #4f46e5;
+  --tone-indigo-soft: #eceefe;
+  --tone-blue-fg: #2563eb;
+  --tone-blue-soft: #e6effd;
+  --tone-emerald-fg: #059669;
+  --tone-emerald-soft: #e2f6ee;
+  --tone-amber-fg: #c26a06;
+  --tone-amber-soft: #fdf1dc;
+  --tone-violet-fg: #7c3aed;
+  --tone-violet-soft: #f0e9fe;
+  --tone-cyan-fg: #0e7490;
+  --tone-cyan-soft: #e0f3f7;
+  --tone-rose-fg: #e11d48;
+  --tone-rose-soft: #fde7ec;
+  --tone-slate-fg: #475569;
+  --tone-slate-soft: #eef1f5;
+
+  --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%236b7484' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  --ui-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7484' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  --ui-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+}
+
+/* --- dark: designed, not inverted --------------------------------------------
+   A slate surface scale (bg < surface < raised), hairline borders doing the
+   separating, tiles as translucent washes of their tone. */
+:root[data-surface="dashboard"][data-theme="dark"] {
+  --color-bg: #0e1117;
+  --color-bg-subtle: #151922;
+  --color-surface: #161a22;
+  --color-surface-raised: #1c212b;
+  --color-border: #262c37;
+  --color-border-strong: #343b48;
+  --color-input-border: #5e6777; /* 3:1 on the dark input fill */
+  --color-input-bg: #11151c;
+  --color-text: #e8ebf1;
+  --color-text-muted: #a0a8b6;
+  --color-text-subtle: #7f8898;
+
+  --color-primary: #a5b4fc;
+  --color-primary-hover: #c7d2fe;
+  --color-primary-solid: #5b54ee;
+  --color-primary-solid-hover: #6d67f2;
+  --color-primary-soft: rgb(129 140 248 / 14%);
+  --color-primary-ring: rgb(129 140 248 / 38%);
+  --color-focus: #818cf8;
+
+  --ui-input-border-hover: #7f8898;
+  --ui-input-shadow: none;
+  --ui-surface-muted: #131720;
+  --ui-table-head: #1a1f28;
+  --ui-row-hover: #1b2029;
+  --ui-row-selected: rgb(129 140 248 / 9%);
+  --ui-hairline: #212631;
+  --ui-switch-off: #3f4756;
+  --ui-nav-hover: #1d222c;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 28px -10px rgb(0 0 0 / 60%);
+  --shadow-popover: 0 24px 56px -16px rgb(0 0 0 / 75%), 0 0 0 1px #262c37;
+  --shadow-primary: 0 1px 2px rgb(0 0 0 / 40%), 0 6px 16px -4px rgb(91 84 238 / 45%);
+  --color-overlay: rgb(3 5 9 / 68%);
+
+  --tone-indigo-fg: #a5b4fc;
+  --tone-indigo-soft: rgb(129 140 248 / 16%);
+  --tone-blue-fg: #7cb2fb;
+  --tone-blue-soft: rgb(96 165 250 / 15%);
+  --tone-emerald-fg: #4fd1a1;
+  --tone-emerald-soft: rgb(52 211 153 / 14%);
+  --tone-amber-fg: #f5b94a;
+  --tone-amber-soft: rgb(251 191 36 / 14%);
+  --tone-violet-fg: #c0a6fb;
+  --tone-violet-soft: rgb(167 139 250 / 16%);
+  --tone-cyan-fg: #5fd3ea;
+  --tone-cyan-soft: rgb(34 211 238 / 13%);
+  --tone-rose-fg: #fb8aa0;
+  --tone-rose-soft: rgb(251 113 133 / 15%);
+  --tone-slate-fg: #aab3c2;
+  --tone-slate-soft: rgb(148 163 184 / 14%);
+
+  --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%23a0a8b6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  --ui-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a0a8b6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+}
+
+@media (max-width: 720px) {
+  :root[data-surface="dashboard"] {
+    --text-page-title: 1.625rem;
+    --text-section: 1.125rem;
+    --page-pad-x: 1rem;
+    --page-pad-y: 1.25rem;
+    --card-pad: 1.125rem;
+  }
+}
+
+/* A tone sets `--tone` / `--tone-soft` on whatever carries it: icon tiles,
+   sidebar links, stat cards, page headers. */
+:where([data-surface="dashboard"]) .tone-indigo { --tone: var(--tone-indigo-fg); --tone-soft: var(--tone-indigo-soft); }
+:where([data-surface="dashboard"]) .tone-blue { --tone: var(--tone-blue-fg); --tone-soft: var(--tone-blue-soft); }
+:where([data-surface="dashboard"]) .tone-emerald { --tone: var(--tone-emerald-fg); --tone-soft: var(--tone-emerald-soft); }
+:where([data-surface="dashboard"]) .tone-amber { --tone: var(--tone-amber-fg); --tone-soft: var(--tone-amber-soft); }
+:where([data-surface="dashboard"]) .tone-violet { --tone: var(--tone-violet-fg); --tone-soft: var(--tone-violet-soft); }
+:where([data-surface="dashboard"]) .tone-cyan { --tone: var(--tone-cyan-fg); --tone-soft: var(--tone-cyan-soft); }
+:where([data-surface="dashboard"]) .tone-rose { --tone: var(--tone-rose-fg); --tone-soft: var(--tone-rose-soft); }
+:where([data-surface="dashboard"]) .tone-slate { --tone: var(--tone-slate-fg); --tone-soft: var(--tone-slate-soft); }

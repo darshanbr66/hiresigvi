@@ -57,6 +57,13 @@ describe("AppShell", () => {
     localStorage.clear();
   });
 
+  it("marks the document as a dashboard while mounted, and clears it on leaving", () => {
+    const { unmount } = renderShell();
+    expect(document.documentElement.dataset.surface).toBe("dashboard");
+    unmount();
+    expect(document.documentElement.dataset.surface).toBeUndefined();
+  });
+
   it("renders the page in the content region, with a skip link straight to it", () => {
     renderShell();
 

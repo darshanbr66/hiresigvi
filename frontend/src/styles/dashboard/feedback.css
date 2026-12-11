@@ -1,0 +1,182 @@
+/*
+ * Dashboard feedback: alerts, empty states, loading skeletons, dialogs and
+ * toasts. Scoped like base.css; dialogs and toasts are portalled into <body>
+ * but still sit under the <html data-surface> mark.
+ */
+
+/* --- alerts ---------------------------------------------------------------- */
+
+:where([data-surface="dashboard"]) .alert {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-lg);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+
+:where([data-surface="dashboard"]) .alert-error,
+:where([data-surface="dashboard"]) .alert-success {
+  border-left-width: 3px;
+}
+
+/* --- empty states -------------------------------------------------------------
+   Inside a card or table the card is already the frame: no second dashed
+   box, just a centred tile, title and one line of guidance. */
+
+:where([data-surface="dashboard"]) .empty-state {
+  padding: 3rem 1.5rem;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+
+:where([data-surface="dashboard"]) .card .empty-state,
+:where([data-surface="dashboard"]) .dialog-card .empty-state,
+:where([data-surface="dashboard"]) .table-scroll .empty-state {
+  border: none;
+  background: transparent;
+}
+
+:where([data-surface="dashboard"]) .empty-state-compact {
+  padding: 1.75rem 1rem;
+}
+
+:where([data-surface="dashboard"]) .empty-state-icon {
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--space-4);
+  border: none;
+  border-radius: 14px;
+  background: var(--color-primary-soft);
+  box-shadow: none;
+  color: var(--color-primary);
+}
+
+:where([data-surface="dashboard"]) .empty-state-compact .empty-state-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-lg);
+}
+
+:where([data-surface="dashboard"]) .empty-state-title {
+  font-size: var(--text-card-title);
+}
+
+:where([data-surface="dashboard"]) .empty-state-text {
+  max-width: 42ch;
+  font-size: var(--text-table);
+  line-height: 1.5;
+}
+
+/* --- loading ------------------------------------------------------------------- */
+
+:where([data-surface="dashboard"]) .skeleton {
+  --color-skeleton-base: var(--color-bg-subtle);
+  --color-skeleton-shine: var(--color-surface);
+  border-radius: var(--radius-sm);
+}
+
+:where([data-surface="dashboard"][data-theme="dark"]) .skeleton {
+  --color-skeleton-base: #1d222b;
+  --color-skeleton-shine: #262c37;
+}
+
+/* --- dialogs ---------------------------------------------------------------------- */
+
+:where([data-surface="dashboard"]) .dialog-overlay {
+  backdrop-filter: blur(3px);
+}
+
+:where([data-surface="dashboard"]) .dialog-card {
+  padding: 1.75rem;
+  border-color: var(--color-border);
+  border-radius: var(--radius-2xl);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  max-width: 460px;
+}
+
+:where([data-surface="dashboard"]) .dialog-card-wide {
+  max-width: 680px;
+}
+
+:where([data-surface="dashboard"]) .dialog-card-xwide {
+  max-width: 980px;
+}
+
+:where([data-surface="dashboard"]) .dialog-card > .page-header,
+:where([data-surface="dashboard"]) .dialog-card > h2:first-child {
+  margin-bottom: var(--space-4);
+}
+
+:where([data-surface="dashboard"]) .dialog-card .page-header {
+  align-items: flex-start;
+}
+
+:where([data-surface="dashboard"]) .dialog-card h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.018em;
+}
+
+:where([data-surface="dashboard"]) .dialog-card p {
+  color: var(--color-text-muted);
+  font-size: var(--text-table);
+  line-height: 1.55;
+}
+
+:where([data-surface="dashboard"]) .dialog-actions {
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--ui-hairline);
+}
+
+/* --- toasts ----------------------------------------------------------------------------- */
+
+:where([data-surface="dashboard"]) .toast-stack {
+  right: 1.5rem;
+  bottom: 1.5rem;
+  max-width: min(400px, calc(100vw - 2rem));
+}
+
+:where([data-surface="dashboard"]) .toast {
+  gap: var(--space-3);
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  font-size: var(--text-label);
+  line-height: 1.45;
+}
+
+:where([data-surface="dashboard"]) .toast-success::before,
+:where([data-surface="dashboard"]) .toast-error::before,
+:where([data-surface="dashboard"]) .toast-info::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+@media (max-width: 720px) {
+  :where([data-surface="dashboard"]) .dialog-card {
+    padding: 1.25rem;
+    border-radius: var(--radius-xl);
+  }
+
+  :where([data-surface="dashboard"]) .dialog-actions {
+    flex-wrap: wrap-reverse;
+  }
+
+  :where([data-surface="dashboard"]) .dialog-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  /* Above the phone tab bar. */
+  :where([data-surface="dashboard"]) .toast-stack {
+    right: 1rem;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    left: 1rem;
+    max-width: none;
+  }
+}

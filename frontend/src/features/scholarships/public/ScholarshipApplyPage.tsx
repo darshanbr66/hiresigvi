@@ -33,7 +33,7 @@ import {
   requestScholarshipEmailCode,
   verifyScholarshipEmailCode,
 } from "../api";
-import { awardLine, formatDate } from "../format";
+import { applicationWindow, awardLine, formatDate } from "../format";
 
 type StepKey = "details" | "verify" | "application";
 const STEPS: { key: StepKey; label: string }[] = [
@@ -142,7 +142,7 @@ function Confirmation({
 }
 
 /**
- * Applying for one scholarship (`/org/<slug>/scolorship/apply/<id>`): the
+ * Applying for one scholarship (`/org/<slug>/scholarship/apply/<id>`): the
  * candidate's contact details, a one-time email code, then their studies,
  * PDF resume and acceptance of the exact terms shown. The server checks
  * everything again; on success the candidate gets their private status
@@ -392,7 +392,7 @@ export function ScholarshipApplyPage() {
                   )}
                   <dt>Applications</dt>
                   <dd>
-                    {formatDate(scholarship.opens_at)} – {formatDate(scholarship.closes_at)}
+                    {applicationWindow(scholarship.opens_at, scholarship.closes_at)}
                   </dd>
                 </dl>
               </section>

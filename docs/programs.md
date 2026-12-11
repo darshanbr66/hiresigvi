@@ -153,6 +153,36 @@ DRAFT --archive--> ARCHIVED         PUBLISHED/PAUSED --close--> CLOSED
 CLOSED --reopen--> PUBLISHED        CLOSED --archive--> ARCHIVED
 ```
 
+**Deleting a program** (`DELETE /api/v1/recruiter/programs/{id}`,
+`program.manage`, app/services/program_deletion_service.py) is permanent
+and allowed only when nothing worth keeping would go with it. It is refused
+(`409 program_delete_blocked`, with every reason in the message and in
+`data.reasons`, and archiving suggested) when:
+
+- the program has ever been published: its configuration versions (§ 2a)
+  record what candidates were shown and agreed to;
+- any application was made to it (including one HR later deleted from the
+  pipeline);
+- a candidate has started applying (an apply-flow draft, possibly with
+  uploaded files);
+- a recruiter note is linked to its carrier job.
+
+So in practice only a never-published draft (or a never-published archived
+one) can be deleted. What goes: the program, its eligible-institution links,
+and its carrier job (never listed anywhere) with that job's derived rows
+(requirements, qualifications, AI match results). Calendar events that named
+the job stay, unlinked. The row is locked first, so an application racing
+the deletion either lands before it (and blocks it) or fails after it; the
+`RESTRICT` foreign keys are the backstop. A `PROGRAM_DELETED` activity entry
+is written, and the program's earlier entries are kept.
+
+In the recruiter portal, managers get an actions menu (⋯) with **Delete** on
+each row of `/recruiter/programs` and in the header of the program's page.
+It always asks first ("Are you sure you want to delete this program? This
+action cannot be undone."); on success the list refreshes (the detail page
+returns to the list) with a success message, and a refusal shows the
+server's explanation.
+
 A **draft may be incomplete.** Publishing (`program_service.publication_problems`)
 requires: title and description; at least one education level; a training
 duration (when training is tracked); the finalized fee **or** approved fee wording; the finalized
@@ -204,7 +234,7 @@ application and stores the declaration, the accepted terms version and
 
 ### 3b. Scholarship landing page (no longer part of Programs)
 
-`/org/<slug>/scolorship` is now the candidate page of the independent
+`/org/<slug>/scholarship` is now the candidate page of the independent
 Scholarships module (`docs/scholarships.md` § 9): it lists the scholarships
 HR publishes in Recruiter → Scholarships, for any organization, and takes
 applications itself. It no longer reads or links to programs, and nothing
@@ -447,7 +477,7 @@ comments or amounts beyond what HR writes.
 | Permission | Default roles | Grants |
 |---|---|---|
 | `program.read` | ORG_ADMIN, RECRUITER, HIRING_MANAGER | view programs, participants, report |
-| `program.manage` | ORG_ADMIN, RECRUITER | configure/publish; affiliation verification, eligibility, test invite, interview process complete, funding *eligibility* and *proposals*, training and milestones, starting the employment review, offer, joining |
+| `program.manage` | ORG_ADMIN, RECRUITER | configure/publish; delete a program that holds nothing to keep (§ 2); affiliation verification, eligibility, test invite, interview process complete, funding *eligibility* and *proposals*, training and milestones, starting the employment review, offer, joining |
 | `program.finance.manage` | ORG_ADMIN | funding *approval/rejection*, fee obligation, payments, funding applied, terms acceptance, agreement, agreement document, bond, a non-standard internship stipend (and seeing stipends) |
 | `program.settings.manage` | ORG_ADMIN | edit the organization's default program settings (§ 1a) |
 | `program.employment.approve` | ORG_ADMIN, HIRING_MANAGER | approve / decline employment progression |

@@ -297,7 +297,7 @@ export function ProgramForm({
       | "internshipRequiredForEmployment",
     label: string,
   ) => (
-    <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+    <label className="toggle-row" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
       <input
         type="checkbox"
         checked={value[key]}

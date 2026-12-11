@@ -13,7 +13,7 @@ database (with pgvector). Full design rationale: [`architecture.md`](architectur
 
 ```
 Browser (React 19 SPA, Vite)
-  ├─ public career site + candidate flows      /, /org/:slug, /org/:slug/scolorship, /campus-drive/:token, /programs/:id, /assessment/:token
+  ├─ public career site + candidate flows      /, /org/:slug, /org/:slug/scholarship, /campus-drive/:token, /programs/:id, /assessment/:token
   ├─ recruiter portal                           /recruiter/*
   └─ platform admin                             /admin/*
         │  JSON over HTTPS, frontend/src/lib/apiClient.ts

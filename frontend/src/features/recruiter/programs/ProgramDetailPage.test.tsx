@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../lib/apiClient";
@@ -98,6 +98,7 @@ function renderPage() {
         <MemoryRouter initialEntries={["/recruiter/programs/prog-1"]}>
           <Routes>
             <Route path="/recruiter/programs/:programId" element={<ProgramDetailPage />} />
+            <Route path="/recruiter/programs" element={<p>programs list</p>} />
           </Routes>
         </MemoryRouter>
       </ToastProvider>
@@ -162,5 +163,70 @@ describe("ProgramDetailPage", () => {
     expect(await screen.findByRole("heading", { name: draft.title })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit configuration" })).not.toBeInTheDocument();
+  });
+
+  describe("deleting", () => {
+    async function openDelete() {
+      fireEvent.click(await screen.findByRole("button", { name: "More program actions" }));
+      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Delete" }));
+      return screen.findByRole("alertdialog");
+    }
+
+    it("asks for confirmation, deletes, and returns to the program list", async () => {
+      vi.spyOn(api, "getProgram").mockResolvedValue(draft);
+      const remove = vi.spyOn(api, "deleteProgram").mockResolvedValue(undefined);
+
+      renderPage();
+      const dialog = await openDelete();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(
+        within(dialog).getByText("Are you sure you want to delete this program? This action cannot be undone."),
+      ).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete program" }));
+
+      await waitFor(() => expect(remove).toHaveBeenCalledWith("prog-1", "test-token"));
+      expect(await screen.findByText("programs list")).toBeInTheDocument();
+      expect(screen.getByText(`Program "${draft.title}" was deleted.`)).toBeInTheDocument();
+    });
+
+    it("does nothing when the confirmation is cancelled", async () => {
+      vi.spyOn(api, "getProgram").mockResolvedValue(draft);
+      const remove = vi.spyOn(api, "deleteProgram").mockResolvedValue(undefined);
+
+      renderPage();
+      const dialog = await openDelete();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(remove).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { name: draft.title })).toBeInTheDocument();
+    });
+
+    it("shows why the server refused and keeps the program", async () => {
+      vi.spyOn(api, "getProgram").mockResolvedValue({ ...draft, status: "CLOSED" });
+      const reason =
+        "This program can't be deleted: it has been published, and the terms candidates were shown are kept " +
+        "as its version history. Archive it instead: archiving keeps these records.";
+      vi.spyOn(api, "deleteProgram").mockRejectedValue(new ApiError(reason, 409, "program_delete_blocked"));
+
+      renderPage();
+      const dialog = await openDelete();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete program" }));
+
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: draft.title })).toBeInTheDocument();
+    });
+
+    it("offers no delete action to a read-only role", async () => {
+      auth.roles = ["HIRING_MANAGER"];
+      vi.spyOn(api, "getProgram").mockResolvedValue(draft);
+
+      renderPage();
+
+      expect(await screen.findByRole("heading", { name: draft.title })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "More program actions" })).not.toBeInTheDocument();
+    });
   });
 });

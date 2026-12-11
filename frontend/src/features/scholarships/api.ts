@@ -41,6 +41,12 @@ export function updateScholarship(id: string, payload: ScholarshipFields, token:
   return apiClient.patch<ScholarshipResponse>(`${HR}/${id}`, payload, token);
 }
 
+/** Permanent deletion. The server refuses (409, with the reasons) a
+ * scholarship that is published or that anyone has applied to. */
+export function deleteScholarship(id: string, token: string) {
+  return apiClient.delete(`${HR}/${id}`, token);
+}
+
 export function changeScholarshipStatus(id: string, status: ScholarshipStatus, token: string) {
   return apiClient.post<ScholarshipResponse>(`${HR}/${id}/status`, { status }, token);
 }

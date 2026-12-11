@@ -98,6 +98,18 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(readStoredCollapsed);
   const isCollapsed = collapsed && !isPhone;
 
+  // Marks the document as a dashboard page while the shell is mounted, so
+  // the dashboard design system (styles/dashboard-ui.css) also reaches
+  // dialogs and toasts, which render into <body> outside the shell. Public
+  // and candidate pages never carry the mark and keep their own design.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.surface = "dashboard";
+    return () => {
+      delete root.dataset.surface;
+    };
+  }, []);
+
   // A single floating tooltip, portalled to <body> and positioned with
   // `getBoundingClientRect` + `position: fixed`. NOT a CSS `::after` on the
   // trigger itself: that approach (still occupying its layout box even at
@@ -252,7 +264,7 @@ export function AppShell({
             }
           />
           {sections.map((section, index) => (
-            <div key={section.label ?? index} className="nav-group">
+            <div key={section.label ?? index} className="nav-group" data-tone={index % 6}>
               {section.label && !isCollapsed && <div className="sidebar-section-label">{section.label}</div>}
               {section.items.map((item) => (
                 <NavLink

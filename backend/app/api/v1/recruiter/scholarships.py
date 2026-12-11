@@ -1,8 +1,9 @@
 """Scholarships — HR API (docs/scholarships.md).
 
 Permissions: `scholarship.read` to view scholarships and their applications,
-`scholarship.manage` to create, edit, publish/close/archive and to record
-review decisions. Every lookup is scoped to the caller's organization in the
+`scholarship.manage` to create, edit, publish/close/archive, delete (only
+when nothing must be kept — `scholarship_service.delete_scholarship`) and to
+record review decisions. Every lookup is scoped to the caller's organization in the
 service (and by RLS); route handlers hold no business logic.
 """
 
@@ -172,6 +173,18 @@ async def update_scholarship(
         db, actor=current_user, scholarship=scholarship, payload=payload
     )
     return await _response(db, scholarship)
+
+
+@router.delete("/{scholarship_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_scholarship(
+    scholarship_id: uuid.UUID,
+    current_user: User = Depends(_MANAGE),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Permanent deletion; 409 with the reasons when applications exist or
+    the scholarship is published (archive or close it instead)."""
+    scholarship = await scholarship_service.get_scholarship(db, _org(current_user), scholarship_id)
+    await scholarship_service.delete_scholarship(db, actor=current_user, scholarship=scholarship)
 
 
 @router.post("/{scholarship_id}/status", response_model=ScholarshipResponse)

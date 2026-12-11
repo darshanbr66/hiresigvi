@@ -218,7 +218,7 @@ function highestAward(scholarships: PublicScholarshipSummary[]): PublicScholarsh
 }
 
 /**
- * An organization's scholarship landing page (`/org/<slug>/scolorship`).
+ * An organization's scholarship landing page (`/org/<slug>/scholarship`).
  * Public and anonymous, like the careers page: a navy hero with each
  * scholarship's grant, the scholarship cards, how applying works, then the
  * apply section. Everything shown is what the organization's HR published

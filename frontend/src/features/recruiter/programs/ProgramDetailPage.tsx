@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { SkeletonLines } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
+import { useConfirmedDelete } from "../../../shared/hooks/useConfirmedDelete";
 import { humanizeStatus } from "../../../shared/lib/statusTone";
 import {
   EDUCATION_LEVEL_LABELS,
@@ -21,6 +23,7 @@ import {
 import { useAuth } from "../../auth/AuthContext";
 import {
   changeProgramStatus,
+  deleteProgram,
   getProgram,
   getProgramReport,
   listEnrollments,
@@ -116,6 +119,7 @@ export function ProgramDetailPage() {
   const { accessToken, user } = useAuth();
   const token = accessToken as string;
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const canManage = user?.roles.some((r) => ["ORG_ADMIN", "RECRUITER"].includes(r)) ?? false;
   const [editing, setEditing] = useState<ProgramFormValue | null>(null);
@@ -142,6 +146,16 @@ export function ProgramDetailPage() {
     queryKey: [...key, "enrollments"],
     queryFn: () => listEnrollments(programId, token),
     enabled: accessToken !== null,
+  });
+
+  const deletion = useConfirmedDelete({
+    noun: "program",
+    remove: (id) => deleteProgram(id, token),
+    onDeleted: () => {
+      navigate("/recruiter/programs");
+      queryClient.removeQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "programs"] });
+    },
   });
 
   const saveMutation = useMutation({
@@ -225,9 +239,15 @@ export function ProgramDetailPage() {
                 {ACTION_LABELS[next]}
               </button>
             ))}
+            <ActionsMenu
+              label="More program actions"
+              items={[{ label: "Delete", danger: true, onSelect: () => deletion.requestDelete(program) }]}
+            />
           </div>
         )}
       </div>
+
+      {deletion.error && <Alert>{deletion.error}</Alert>}
 
       {statusError && (
         <Alert>
@@ -526,6 +546,8 @@ export function ProgramDetailPage() {
           onConfirm={() => statusMutation.mutate(confirming)}
         />
       )}
+
+      {deletion.dialog}
 
       {openEnrollment && (
         <EnrollmentPanel program={program} enrollmentId={openEnrollment} onClose={() => setOpenEnrollment(null)} />

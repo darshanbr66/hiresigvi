@@ -1,0 +1,918 @@
+/*
+ * Dashboard design system — the recruiter and admin portals only.
+ *
+ * Every rule is scoped to `:root[data-surface="dashboard"]`, which the
+ * dashboard shell (app/AppShell.tsx) sets on <html> while it is mounted.
+ * The scope reaches dialogs and toasts (portalled into <body>) but never the
+ * public career site, the candidate portal or the scholarship landing page,
+ * which keep their own approved designs.
+ *
+ * Imported last, so it refines the shared rules in index.css, polish.css and
+ * filters.css instead of rewriting them. Markup and behaviour are unchanged:
+ * where a control's look changes (chips, option cards, switches) it is still
+ * the same native input underneath, with the same keyboard behaviour.
+ */
+
+/* --- tokens ----------------------------------------------------------------- */
+
+:root[data-surface="dashboard"] {
+  /* Larger, more readable type: body 15px, tables and controls 15px. */
+  --text-meta: 0.78rem;
+  --text-label: 0.875rem;
+  --text-body: 0.9375rem;
+  --text-card-title: 1.0625rem;
+  --text-section: 1.1875rem;
+  --text-page-title: 1.875rem;
+
+  /* Softer, rounder surfaces. */
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --ui-control-h: 2.5rem;
+  --ui-control-h-sm: 2rem;
+  /* 3.2:1 on white: meets WCAG 1.4.11 for control boundaries, but lighter
+     than the old outline so forms no longer look like a grid of boxes. */
+  --ui-input-border: #8a909a;
+  --ui-input-border-hover: #5f6670;
+  --ui-input-shadow: 0 1px 2px rgb(16 24 40 / 5%);
+  --ui-surface-muted: #f9fafb;
+  --ui-table-head: #f8f9fb;
+  --ui-row-hover: #f5f7fb;
+  --ui-row-selected: rgb(79 70 229 / 6%);
+  --ui-hairline: #eceef2;
+  --ui-shadow-sm: 0 1px 2px rgb(16 24 40 / 4%), 0 1px 3px rgb(16 24 40 / 6%);
+  --ui-shadow-md: 0 2px 4px -2px rgb(16 24 40 / 6%), 0 6px 16px -4px rgb(16 24 40 / 10%);
+  --ui-switch-off: #c3c8d0;
+  --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%237b8494' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  --ui-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237b8494' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  --ui-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+
+  /* Restrained accents for navigation icons, one per sidebar group. */
+  --ui-tone-0: var(--color-primary);
+  --ui-tone-1: var(--kind-job);
+  --ui-tone-2: var(--kind-assessment);
+  --ui-tone-3: var(--pipeline-hold);
+  --ui-tone-4: var(--kind-candidate);
+  --ui-tone-5: var(--kind-ai);
+}
+
+:root[data-surface="dashboard"][data-theme="dark"] {
+  --ui-input-border: #6c717b;
+  --ui-input-border-hover: #8d929c;
+  --ui-input-shadow: none;
+  --ui-surface-muted: #1d1e23;
+  --ui-table-head: #1d1e23;
+  --ui-row-hover: #222329;
+  --ui-row-selected: rgb(165 180 252 / 9%);
+  --ui-hairline: #26272c;
+  --ui-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --ui-shadow-md: 0 8px 24px -8px rgb(0 0 0 / 55%);
+  --ui-switch-off: #4a4d55;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-surface="dashboard"]:not([data-theme="light"]) {
+    --ui-input-border: #6c717b;
+    --ui-input-border-hover: #8d929c;
+    --ui-input-shadow: none;
+    --ui-surface-muted: #1d1e23;
+    --ui-table-head: #1d1e23;
+    --ui-row-hover: #222329;
+    --ui-row-selected: rgb(165 180 252 / 9%);
+    --ui-hairline: #26272c;
+    --ui-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --ui-shadow-md: 0 8px 24px -8px rgb(0 0 0 / 55%);
+    --ui-switch-off: #4a4d55;
+  }
+}
+
+/* --- page structure ----------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .page-header h1 {
+  font-size: var(--text-page-title);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+:root[data-surface="dashboard"] .page-header-actions,
+:root[data-surface="dashboard"] .btn-group {
+  align-items: center;
+}
+
+/* A back link sits close to the title it belongs to. */
+:root[data-surface="dashboard"] .back-link {
+  margin-bottom: 0;
+  font-size: 0.875rem;
+  font-weight: var(--weight-medium);
+}
+
+:root[data-surface="dashboard"] .stack-lg > .back-link:first-child + *,
+:root[data-surface="dashboard"] .stack-lg > p:has(> .back-link:only-child) + * {
+  margin-top: -1.25rem;
+}
+
+:root[data-surface="dashboard"] .stack-lg > p:has(> .back-link:only-child) {
+  margin: 0;
+}
+
+:root[data-surface="dashboard"] h2 {
+  letter-spacing: -0.01em;
+}
+
+/* --- cards and panels ------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .card,
+:root[data-surface="dashboard"] .filter-panel {
+  border-color: var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+:root[data-surface="dashboard"] a.card:hover,
+:root[data-surface="dashboard"] .module-card:hover {
+  box-shadow: var(--ui-shadow-md);
+}
+
+/* Fieldsets: a group label, not a box drawn around the group with the label
+   cut into its border. Inside a card the card already frames them. */
+:root[data-surface="dashboard"] fieldset.field {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0 0 1.25rem;
+  min-width: 0;
+}
+
+:root[data-surface="dashboard"] fieldset.field > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 0.55rem;
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+:root[data-surface="dashboard"] fieldset.field > legend + * {
+  clear: both;
+}
+
+/* A fieldset that is itself a card (Program Settings): the legend becomes
+   the card's heading, inside it. */
+:root[data-surface="dashboard"] fieldset.card {
+  min-width: 0;
+}
+
+:root[data-surface="dashboard"] fieldset.card > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 0.9rem;
+  font-family: var(--font-display);
+  font-size: var(--text-card-title);
+  font-weight: var(--weight-strong);
+  color: var(--color-text);
+}
+
+:root[data-surface="dashboard"] fieldset.card > legend + * {
+  clear: both;
+}
+
+/* --- form fields --------------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .field {
+  gap: 0.4rem;
+  font-size: var(--text-label);
+}
+
+:root[data-surface="dashboard"] .field > span:first-child,
+:root[data-surface="dashboard"] label.field > span:not(.field-hint):not(.field-error) {
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+:root[data-surface="dashboard"] .field-hint {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+:root[data-surface="dashboard"] .optional-mark {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}
+
+:root[data-surface="dashboard"] .field-row {
+  gap: 0 1.25rem;
+}
+
+/* Three short fields (amount / currency / frequency) share one row. */
+:root[data-surface="dashboard"] .field-row:has(> .field:nth-child(3)) {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+/* Text inputs, selects, textareas, search boxes and filter selects: one
+   height, one radius, one border, one focus ring. */
+:root[data-surface="dashboard"] .field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),
+:root[data-surface="dashboard"] .field select,
+:root[data-surface="dashboard"] .field textarea,
+:root[data-surface="dashboard"] .search-input,
+:root[data-surface="dashboard"] .filter-select,
+:root[data-surface="dashboard"] select {
+  min-height: var(--ui-control-h);
+  border: 1px solid var(--ui-input-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-input-bg);
+  box-shadow: var(--ui-input-shadow);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-body);
+  line-height: 1.4;
+}
+
+:root[data-surface="dashboard"] .field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),
+:root[data-surface="dashboard"] .field textarea {
+  padding: 0.5rem 0.8rem;
+}
+
+:root[data-surface="dashboard"] .field textarea {
+  line-height: 1.55;
+  min-height: 5.5rem;
+}
+
+:root[data-surface="dashboard"] .field input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled):not(:focus),
+:root[data-surface="dashboard"] .field textarea:hover:not(:disabled):not(:focus),
+:root[data-surface="dashboard"] .search-input:hover:not(:disabled):not(:focus),
+:root[data-surface="dashboard"] select:hover:not(:disabled):not(:focus) {
+  border-color: var(--ui-input-border-hover);
+}
+
+:root[data-surface="dashboard"] .field input:not([type="checkbox"]):not([type="radio"]):focus,
+:root[data-surface="dashboard"] .field textarea:focus,
+:root[data-surface="dashboard"] .search-input:focus,
+:root[data-surface="dashboard"] select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
+}
+
+:root[data-surface="dashboard"] .field input:disabled,
+:root[data-surface="dashboard"] .field textarea:disabled,
+:root[data-surface="dashboard"] select:disabled {
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+:root[data-surface="dashboard"] .field input[readonly] {
+  background-color: var(--ui-surface-muted);
+}
+
+/* Every select gets the chevron back — `.field select` used to reset the
+   background shorthand, which removed it inside forms. */
+:root[data-surface="dashboard"] select,
+:root[data-surface="dashboard"] .field select,
+:root[data-surface="dashboard"] .filter-select {
+  appearance: none;
+  padding: 0.45rem 2.25rem 0.45rem 0.8rem;
+  background-image: var(--ui-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.8rem center;
+  background-size: 12px 8px;
+  cursor: pointer;
+}
+
+:root[data-surface="dashboard"] select[multiple] {
+  padding-right: 0.8rem;
+  background-image: none;
+}
+
+/* Native date / time pickers: a quieter calendar icon that still opens the
+   browser's picker (keyboard entry is unchanged). */
+:root[data-surface="dashboard"] input[type="date"],
+:root[data-surface="dashboard"] input[type="datetime-local"],
+:root[data-surface="dashboard"] input[type="time"],
+:root[data-surface="dashboard"] input[type="month"] {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-surface="dashboard"] input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.55;
+  border-radius: 6px;
+  padding: 0.2rem;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+:root[data-surface="dashboard"] input::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.9;
+  background-color: var(--color-bg-subtle);
+}
+
+:root[data-surface="dashboard"][data-theme="dark"] input::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-surface="dashboard"]:not([data-theme="light"]) input::-webkit-calendar-picker-indicator {
+    filter: invert(0.85);
+  }
+}
+
+/* File inputs: the browser's button, restyled as a quiet secondary button. */
+:root[data-surface="dashboard"] input[type="file"] {
+  font-size: var(--text-label);
+  color: var(--color-text-muted);
+}
+
+:root[data-surface="dashboard"] input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+:root[data-surface="dashboard"] input[type="file"]::file-selector-button:hover {
+  background: var(--color-bg-subtle);
+}
+
+/* --- search and toolbars --------------------------------------------------------- */
+
+/* Search boxes size to their content instead of spanning the page. */
+:root[data-surface="dashboard"] .toolbar > .search-input,
+:root[data-surface="dashboard"] .toolbar > .search-input-wrap,
+:root[data-surface="dashboard"] .list-search {
+  flex: 1 1 16rem;
+  max-width: 26rem;
+}
+
+:root[data-surface="dashboard"] .search-input {
+  padding: 0.45rem 0.8rem;
+}
+
+/* A plain search box (no icon of its own) gets a leading search icon. */
+:root[data-surface="dashboard"] .search-input:not(.search-input-wrap .search-input) {
+  padding-left: 2.3rem;
+  background-image: var(--ui-search-icon);
+  background-repeat: no-repeat;
+  background-position: left 0.8rem center;
+  background-size: 15px 15px;
+}
+
+:root[data-surface="dashboard"] .search-input-wrap .search-input,
+:root[data-surface="dashboard"] .field .search-input-wrap input.search-input {
+  padding-left: 2.3rem;
+  padding-right: 2.3rem;
+}
+
+:root[data-surface="dashboard"] .toolbar {
+  gap: 0.6rem;
+}
+
+:root[data-surface="dashboard"] .toolbar > select,
+:root[data-surface="dashboard"] .toolbar > .filter-select {
+  flex: 0 0 auto;
+  min-width: 10rem;
+}
+
+/* Labelled filter rows: the search field stays a sensible width and the
+   filters keep a compact, consistent size, wrapping as a row. */
+:root[data-surface="dashboard"] .filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+:root[data-surface="dashboard"] .filter-bar > .field {
+  flex: 0 1 11.5rem;
+  min-width: 9rem;
+}
+
+:root[data-surface="dashboard"] .filter-bar > .field:first-child {
+  flex: 1 1 15rem;
+  max-width: 22rem;
+}
+
+:root[data-surface="dashboard"] .filter-bar .field > span {
+  font-size: var(--text-meta);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+:root[data-surface="dashboard"] .filter-grid {
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+}
+
+@media (max-width: 720px) {
+  :root[data-surface="dashboard"] .toolbar > .search-input,
+  :root[data-surface="dashboard"] .toolbar > .search-input-wrap,
+  :root[data-surface="dashboard"] .list-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  :root[data-surface="dashboard"] .filter-bar > .field {
+    flex: 1 1 calc(50% - 0.75rem);
+  }
+
+  :root[data-surface="dashboard"] .filter-bar > .field:first-child {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  :root[data-surface="dashboard"] .toolbar > select,
+  :root[data-surface="dashboard"] .toolbar > .filter-select {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+}
+
+/* --- buttons ------------------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: var(--ui-control-h);
+  padding: 0.5rem 1.05rem;
+  border-radius: var(--radius-md);
+  font-size: 0.9063rem;
+  font-weight: var(--weight-medium);
+  text-align: center;
+}
+
+:root[data-surface="dashboard"] .btn-sm {
+  min-height: var(--ui-control-h-sm);
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8438rem;
+  border-radius: 8px;
+}
+
+:root[data-surface="dashboard"] .btn-lg {
+  min-height: 2.875rem;
+  padding: 0.65rem 1.35rem;
+}
+
+:root[data-surface="dashboard"] .btn-ghost {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--ui-input-shadow);
+}
+
+:root[data-surface="dashboard"] .btn-ghost:hover:not(:disabled) {
+  border-color: var(--ui-input-border);
+}
+
+/* Row actions in tables stay compact, on one line where there is room. */
+:root[data-surface="dashboard"] .data-table td .btn-sm {
+  min-height: 1.875rem;
+  padding: 0.25rem 0.6rem;
+  box-shadow: none;
+}
+
+:root[data-surface="dashboard"] .data-table td .btn-group {
+  gap: 0.25rem;
+}
+
+@media (min-width: 1200px) {
+  :root[data-surface="dashboard"] .data-table td .btn-group {
+    flex-wrap: nowrap;
+  }
+}
+
+/* Tab strips: sized to their tabs, not a grey rail across the page. */
+:root[data-surface="dashboard"] .btn-group[role="tablist"] {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:root[data-surface="dashboard"] .btn-group[role="tablist"] .btn {
+  min-height: 2.125rem;
+}
+
+/* --- checkboxes and radios --------------------------------------------------------- */
+
+:root[data-surface="dashboard"] input[type="checkbox"],
+:root[data-surface="dashboard"] input[type="radio"] {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  /* min-* win over the inline `width: auto` some forms set. */
+  width: 1.125rem;
+  height: 1.125rem;
+  min-width: 1.125rem;
+  min-height: 1.125rem;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--ui-input-border);
+  border-radius: 5px;
+  background: var(--color-input-bg);
+  color: var(--color-on-primary);
+  cursor: pointer;
+  vertical-align: middle;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+:root[data-surface="dashboard"] input[type="radio"] {
+  border-radius: 50%;
+}
+
+:root[data-surface="dashboard"] input[type="checkbox"]:hover:not(:disabled),
+:root[data-surface="dashboard"] input[type="radio"]:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+:root[data-surface="dashboard"] input[type="checkbox"]::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  background: currentColor;
+  mask: var(--ui-check) center / contain no-repeat;
+  transform: scale(0);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+:root[data-surface="dashboard"] input[type="checkbox"]:checked,
+:root[data-surface="dashboard"] input[type="checkbox"]:indeterminate {
+  border-color: var(--color-primary-solid);
+  background: var(--color-primary-solid);
+}
+
+:root[data-surface="dashboard"] input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+:root[data-surface="dashboard"] input[type="checkbox"]:indeterminate::before {
+  width: 0.55rem;
+  height: 2px;
+  border-radius: 2px;
+  mask: none;
+  transform: scale(1);
+}
+
+:root[data-surface="dashboard"] input[type="radio"]::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-primary-solid);
+  transform: scale(0);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+:root[data-surface="dashboard"] input[type="radio"]:checked {
+  border-color: var(--color-primary-solid);
+}
+
+:root[data-surface="dashboard"] input[type="radio"]:checked::before {
+  transform: scale(1);
+}
+
+:root[data-surface="dashboard"] input[type="checkbox"]:focus-visible,
+:root[data-surface="dashboard"] input[type="radio"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
+}
+
+:root[data-surface="dashboard"] input[type="checkbox"]:disabled,
+:root[data-surface="dashboard"] input[type="radio"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A label wrapping a checkbox or radio is clickable as a whole. */
+:root[data-surface="dashboard"] label:has(> input[type="checkbox"]),
+:root[data-surface="dashboard"] label:has(> input[type="radio"]) {
+  cursor: pointer;
+}
+
+/* Multi-select option groups (education levels, years…): selectable chips. */
+:root[data-surface="dashboard"] .btn-group > label:has(> input[type="checkbox"]),
+:root[data-surface="dashboard"] .btn-group > label:has(> input[type="radio"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.85rem 0.35rem 0.65rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: var(--weight-medium);
+  user-select: none;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+:root[data-surface="dashboard"] .btn-group > label:has(> input[type="checkbox"]):hover,
+:root[data-surface="dashboard"] .btn-group > label:has(> input[type="radio"]):hover {
+  border-color: var(--ui-input-border);
+  background: var(--color-bg-subtle);
+}
+
+:root[data-surface="dashboard"] .btn-group > label:has(> input:checked) {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+:root[data-surface="dashboard"] .btn-group > label:has(> input:checked):hover {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+:root[data-surface="dashboard"] .btn-group > label > input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  min-width: 1rem;
+  min-height: 1rem;
+  border-radius: 4px;
+}
+
+:root[data-surface="dashboard"] .btn-group > label:has(> input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
+}
+
+:root[data-surface="dashboard"] .btn-group > label > input:focus-visible {
+  box-shadow: none;
+}
+
+:root[data-surface="dashboard"] .btn-group > label:has(> input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Single-choice lists in a form (decision, invitation type…): option cards. */
+:root[data-surface="dashboard"] fieldset .stack-sm > label:has(> input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+:root[data-surface="dashboard"] fieldset .stack-sm > label:has(> input[type="radio"]):hover {
+  border-color: var(--ui-input-border);
+}
+
+:root[data-surface="dashboard"] fieldset .stack-sm > label:has(> input[type="radio"]:checked) {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  background: var(--color-primary-soft);
+}
+
+:root[data-surface="dashboard"] fieldset .stack-sm > label:has(> input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
+}
+
+/* On/off settings: a switch. Still a checkbox for assistive technology and
+   keyboard (Space toggles it). */
+:root[data-surface="dashboard"] .toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-direction: row;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+:root[data-surface="dashboard"] .field.toggle-row {
+  display: flex;
+}
+
+:root[data-surface="dashboard"] .toggle-row > input[type="checkbox"] {
+  width: 2.25rem;
+  height: 1.3rem;
+  min-width: 2.25rem;
+  min-height: 1.3rem;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--ui-switch-off);
+  display: inline-block;
+  position: relative;
+}
+
+:root[data-surface="dashboard"] .toggle-row > input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #ffffff;
+  mask: none;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 25%);
+  transform: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+:root[data-surface="dashboard"] .toggle-row > input[type="checkbox"]:checked {
+  background: var(--color-primary-solid);
+}
+
+:root[data-surface="dashboard"] .toggle-row > input[type="checkbox"]:checked::before {
+  transform: translateX(0.95rem);
+}
+
+/* --- tables -------------------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .table-scroll {
+  border-color: var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+:root[data-surface="dashboard"] .data-table {
+  font-size: 0.9063rem;
+}
+
+:root[data-surface="dashboard"] .data-table th,
+:root[data-surface="dashboard"] .data-table td {
+  padding: 0.8rem 1rem;
+  border-bottom-color: var(--ui-hairline);
+  vertical-align: middle;
+}
+
+:root[data-surface="dashboard"] .data-table th {
+  padding-top: 0.65rem;
+  padding-bottom: 0.65rem;
+  background: var(--ui-table-head);
+  border-bottom-color: var(--color-border);
+  font-size: 0.72rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+}
+
+:root[data-surface="dashboard"] .data-table th:first-child,
+:root[data-surface="dashboard"] .data-table td:first-child {
+  padding-left: 1.25rem;
+}
+
+:root[data-surface="dashboard"] .data-table th:last-child,
+:root[data-surface="dashboard"] .data-table td:last-child {
+  padding-right: 1.25rem;
+}
+
+:root[data-surface="dashboard"] .data-table tbody tr:hover,
+:root[data-surface="dashboard"] .data-table tr.clickable-row:hover {
+  background: var(--ui-row-hover);
+}
+
+:root[data-surface="dashboard"] .data-table tbody tr.is-selected {
+  background: var(--ui-row-selected);
+}
+
+:root[data-surface="dashboard"] .data-table td strong,
+:root[data-surface="dashboard"] .data-table td > a:first-child {
+  font-weight: var(--weight-medium);
+}
+
+:root[data-surface="dashboard"] .cell-sub {
+  font-size: 0.8125rem;
+}
+
+/* --- badges -------------------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .badge {
+  font-size: 0.75rem;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.01em;
+}
+
+/* --- empty, loading and error states ---------------------------------------------- */
+
+:root[data-surface="dashboard"] .empty-state {
+  padding: 3rem 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+:root[data-surface="dashboard"] .card .empty-state,
+:root[data-surface="dashboard"] .dialog-card .empty-state {
+  border-style: dashed;
+  box-shadow: none;
+  background: var(--ui-surface-muted);
+}
+
+:root[data-surface="dashboard"] .empty-state-icon {
+  width: 3rem;
+  height: 3rem;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-primary) 4%, transparent);
+}
+
+:root[data-surface="dashboard"] .empty-state-compact .empty-state-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+:root[data-surface="dashboard"] .empty-state-text {
+  max-width: 42ch;
+  line-height: 1.55;
+}
+
+:root[data-surface="dashboard"] .alert {
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+:root[data-surface="dashboard"] .skeleton {
+  border-radius: 6px;
+}
+
+/* --- dialogs ------------------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .dialog-overlay {
+  background: rgb(15 17 20 / 42%);
+}
+
+:root[data-surface="dashboard"] .dialog-card {
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-popover);
+}
+
+:root[data-surface="dashboard"] .dialog-card .page-header h2 {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+/* --- pagination ----------------------------------------------------------------- */
+
+:root[data-surface="dashboard"] .pager-summary {
+  font-size: var(--text-label);
+}
+
+/* --- navigation ----------------------------------------------------------------- */
+
+/* Icons carry their group's accent; labels stay neutral, so colour marks
+   *where* you are without making the sidebar loud. */
+:root[data-surface="dashboard"] .nav-group[data-tone="0"] .sidebar-link svg { color: var(--ui-tone-0); }
+:root[data-surface="dashboard"] .nav-group[data-tone="1"] .sidebar-link svg { color: var(--ui-tone-1); }
+:root[data-surface="dashboard"] .nav-group[data-tone="2"] .sidebar-link svg { color: var(--ui-tone-2); }
+:root[data-surface="dashboard"] .nav-group[data-tone="3"] .sidebar-link svg { color: var(--ui-tone-3); }
+:root[data-surface="dashboard"] .nav-group[data-tone="4"] .sidebar-link svg { color: var(--ui-tone-4); }
+:root[data-surface="dashboard"] .nav-group[data-tone="5"] .sidebar-link svg { color: var(--ui-tone-5); }
+
+:root[data-surface="dashboard"] .sidebar-link svg {
+  opacity: 0.85;
+}
+
+:root[data-surface="dashboard"] .sidebar-link:hover svg,
+:root[data-surface="dashboard"] .sidebar-link.active svg {
+  opacity: 1;
+}
+
+:root[data-surface="dashboard"] .sidebar-link {
+  font-size: 0.9188rem;
+}
+
+:root[data-surface="dashboard"] .sidebar-section-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+}
+
+/* --- small screens -------------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  :root[data-surface="dashboard"] {
+    --text-page-title: 1.5rem;
+  }
+
+  :root[data-surface="dashboard"] .card {
+    padding: 1.15rem;
+  }
+
+  /* 16px text stops iOS zooming into a field on focus. */
+  :root[data-surface="dashboard"] .field input:not([type="checkbox"]):not([type="radio"]),
+  :root[data-surface="dashboard"] .field textarea,
+  :root[data-surface="dashboard"] .search-input,
+  :root[data-surface="dashboard"] select {
+    font-size: 1rem;
+  }
+}

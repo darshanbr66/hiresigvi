@@ -48,7 +48,7 @@ function renderAt(url: string, routes: ReactNode) {
   );
 }
 
-const applyRoute = <Route path="/org/:slug/scolorship/apply/:scholarshipId" element={<ScholarshipApplyPage />} />;
+const applyRoute = <Route path="/org/:slug/scholarship/apply/:scholarshipId" element={<ScholarshipApplyPage />} />;
 
 beforeEach(() => {
   vi.spyOn(careersApi, "getPublicOrganization").mockResolvedValue({
@@ -91,7 +91,7 @@ describe("ScholarshipApplyPage", () => {
       confirmation_email_status: "SENT",
       careers_contact_email: null,
     });
-    renderAt("/org/acme/scolorship/apply/sch-1", applyRoute);
+    renderAt("/org/acme/scholarship/apply/sch-1", applyRoute);
 
     await verifyEmail();
     expect(request).toHaveBeenCalledWith("sch-1", "asha@example.test");
@@ -135,7 +135,7 @@ describe("ScholarshipApplyPage", () => {
     );
     expect(screen.getByRole("link", { name: /Check my application status/ })).toHaveAttribute(
       "href",
-      "/org/acme/scolorship/applications/track-123",
+      "/org/acme/scholarship/applications/track-123",
     );
   });
 
@@ -144,7 +144,7 @@ describe("ScholarshipApplyPage", () => {
     vi.spyOn(api, "requestScholarshipEmailCode").mockResolvedValue({ expires_in_seconds: 600, resend_available_in_seconds: 0 });
     vi.spyOn(api, "verifyScholarshipEmailCode").mockResolvedValue({ verification_token: "v", expires_at: "x" });
     const apply = vi.spyOn(api, "applyForScholarship");
-    renderAt("/org/acme/scolorship/apply/sch-1", applyRoute);
+    renderAt("/org/acme/scholarship/apply/sch-1", applyRoute);
 
     await verifyEmail();
     fireEvent.change(screen.getByLabelText(/Resume/), {
@@ -162,7 +162,7 @@ describe("ScholarshipApplyPage", () => {
         serverMessage: "Please wait 42 seconds before requesting a new code.",
       }),
     );
-    renderAt("/org/acme/scolorship/apply/sch-1", applyRoute);
+    renderAt("/org/acme/scholarship/apply/sch-1", applyRoute);
 
     fireEvent.change(await screen.findByLabelText(/Full name/), { target: { value: "Asha Rao" } });
     fireEvent.change(screen.getByLabelText(/Email address/), { target: { value: "asha@example.test" } });
@@ -177,14 +177,14 @@ describe("ScholarshipApplyPage", () => {
   it("redirects to the scholarship's own organization address", async () => {
     vi.spyOn(api, "getPublicScholarship").mockResolvedValue(view({ organization_slug: "acme" }));
     renderAt(
-      "/org/other-org/scolorship/apply/sch-1",
+      "/org/other-org/scholarship/apply/sch-1",
       <>
         {applyRoute}
       </>,
     );
     // Rendered again under /org/acme/…: the page loads normally there.
     expect(await screen.findByRole("heading", { name: "Apply for Research Scholarship" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Back to scholarships/ })).toHaveAttribute("href", "/org/acme/scolorship");
+    expect(screen.getByRole("link", { name: /Back to scholarships/ })).toHaveAttribute("href", "/org/acme/scholarship");
   });
 
   it("shows the server's reason when the scholarship isn't accepting applications", async () => {
@@ -195,7 +195,7 @@ describe("ScholarshipApplyPage", () => {
         not_accepting_reason: "Applications for this scholarship are closed.",
       }),
     );
-    renderAt("/org/acme/scolorship/apply/sch-1", applyRoute);
+    renderAt("/org/acme/scholarship/apply/sch-1", applyRoute);
 
     expect(await screen.findByText("Applications for this scholarship are closed.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Full name/)).not.toBeInTheDocument();
@@ -203,7 +203,7 @@ describe("ScholarshipApplyPage", () => {
 });
 
 describe("ScholarshipStatusPage", () => {
-  const route = <Route path="/org/:slug/scolorship/applications/:token" element={<ScholarshipStatusPage />} />;
+  const route = <Route path="/org/:slug/scholarship/applications/:token" element={<ScholarshipStatusPage />} />;
 
   it("shows the applicant's status from the private link", async () => {
     const get = vi.spyOn(api, "getScholarshipApplicationStatus").mockResolvedValue({
@@ -217,7 +217,7 @@ describe("ScholarshipStatusPage", () => {
       terms_version_accepted: 2,
       careers_contact_email: null,
     });
-    renderAt("/org/acme/scolorship/applications/track-123", route);
+    renderAt("/org/acme/scholarship/applications/track-123", route);
 
     expect(await screen.findByRole("heading", { name: /Asha Rao, your application is: Under review/ })).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("track-123");
@@ -228,10 +228,10 @@ describe("ScholarshipStatusPage", () => {
 
   it("offers a new link when the token is unknown or replaced", async () => {
     vi.spyOn(api, "getScholarshipApplicationStatus").mockRejectedValue(new ApiError("Not found", 404, "not_found"));
-    renderAt("/org/acme/scolorship/applications/old", route);
+    renderAt("/org/acme/scholarship/applications/old", route);
 
     expect(await screen.findByText("This link isn't valid")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Get a new link/ })).toHaveAttribute("href", "/org/acme/scolorship/applications");
+    expect(screen.getByRole("link", { name: /Get a new link/ })).toHaveAttribute("href", "/org/acme/scholarship/applications");
   });
 });
 
@@ -242,8 +242,8 @@ describe("ScholarshipFindApplicationPage", () => {
       links: [{ scholarship_id: "sch-1", scholarship_title: "Research Scholarship", tracking_token: "new-tok" }],
     });
     renderAt(
-      "/org/acme/scolorship/applications",
-      <Route path="/org/:slug/scolorship/applications" element={<ScholarshipFindApplicationPage />} />,
+      "/org/acme/scholarship/applications",
+      <Route path="/org/:slug/scholarship/applications" element={<ScholarshipFindApplicationPage />} />,
     );
 
     expect(await screen.findByText("Acme Corp Scholarship Program")).toBeInTheDocument();
@@ -257,7 +257,7 @@ describe("ScholarshipFindApplicationPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Get my link" }));
     expect(await screen.findByRole("link", { name: "Research Scholarship" })).toHaveAttribute(
       "href",
-      "/org/acme/scolorship/applications/new-tok",
+      "/org/acme/scholarship/applications/new-tok",
     );
     expect(verify).toHaveBeenCalledWith("acme", "asha@example.test", "654321");
   });

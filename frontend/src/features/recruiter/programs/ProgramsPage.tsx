@@ -2,15 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { Modal } from "../../../shared/components/Modal";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
+import { useConfirmedDelete } from "../../../shared/hooks/useConfirmedDelete";
 import { PROGRAM_STATUS_LABELS } from "../../../types/program";
 import { useAuth } from "../../auth/AuthContext";
-import { createProgram, listPrograms } from "./api";
+import { createProgram, deleteProgram, listPrograms } from "./api";
 import { PROGRAM_STATUS_BADGE } from "./presentation";
 
 /** Recruitment programs, e.g. the MTech/PhD Scholarship & Paid Training
@@ -32,6 +34,12 @@ export function ProgramsPage() {
     queryKey: ["recruiter", "programs"],
     queryFn: () => listPrograms(token),
     enabled: accessToken !== null,
+  });
+
+  const deletion = useConfirmedDelete({
+    noun: "program",
+    remove: (id) => deleteProgram(id, token),
+    onDeleted: () => void queryClient.invalidateQueries({ queryKey: ["recruiter", "programs"] }),
   });
 
   const createMutation = useMutation({
@@ -86,6 +94,7 @@ export function ProgramsPage() {
         )}
       </div>
 
+      {deletion.error && <Alert>{deletion.error}</Alert>}
       {listQuery.isPending && <SkeletonTable columns={5} />}
       {forbidden && <Alert>You do not have permission to view programs.</Alert>}
       {listQuery.isError && !forbidden && <Alert>Could not load programs.</Alert>}
@@ -104,6 +113,11 @@ export function ProgramsPage() {
                   <th>Training</th>
                   <th>Applications close</th>
                   <th>Applicants</th>
+                  {canManage && (
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -140,12 +154,22 @@ export function ProgramsPage() {
                         : "—"}
                     </td>
                     <td>{program.enrollment_count}</td>
+                    {canManage && (
+                      <td className="cell-actions">
+                        <ActionsMenu
+                          label={`Actions for "${program.title}"`}
+                          items={[{ label: "Delete", danger: true, onSelect: () => deletion.requestDelete(program) }]}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ))}
+
+      {deletion.dialog}
 
       {creating && (
         <Modal title="New program" onClose={() => !createMutation.isPending && setCreating(false)}>

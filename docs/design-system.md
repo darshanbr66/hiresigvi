@@ -374,6 +374,35 @@ beneath, keyboard-aware). It appears only on the home, careers and role pages �
 never on assessment/campus-drive pages or the staff app. Details:
 `docs/sigvi.md` § 8.
 
+## Dashboard design system (`styles/dashboard-ui.css`)
+
+The recruiter and admin portals share one layer of refinements on top of the
+tokens. `AppShell` sets `data-surface="dashboard"` on `<html>` while it is
+mounted, and every rule in `dashboard-ui.css` is scoped to that mark, so it
+also reaches dialogs and toasts (portalled into `<body>`) but never the public
+site, the candidate portal or the scholarship landing page.
+
+- **Type:** 15px body and controls, larger page titles and card titles.
+- **Controls:** one height (2.5rem, 2rem small), radius and border for inputs,
+  selects, textareas and search boxes. Input borders are `#8a909a` (3.2:1 on
+  white, still WCAG 1.4.11). Every select has the chevron. Date pickers have
+  a quieter calendar icon, and file inputs a secondary-button picker.
+- **Search and filters:** search boxes are capped at 26rem with a leading icon,
+  and labelled filter rows (`.filter-bar`) wrap as compact fields.
+- **Checkboxes and radios:** native inputs, custom drawn. Multi-select option
+  groups (`.btn-group > label > input`) render as selectable chips, and radio
+  lists in a fieldset (`fieldset .stack-sm > label > input[type=radio]`) as
+  option cards. A single on/off setting uses `label.toggle-row` and renders as
+  a switch; it stays a checkbox for keyboards and screen readers.
+- **Fieldsets:** a group label instead of a box with its legend cut into the
+  border. A `fieldset.card` puts its legend inside the card as a heading.
+- **Tables:** roomier rows, a quiet header, a neutral row hover, row actions on
+  one line from 1200px.
+- **Surfaces:** cards and tables with 16px radius and a soft shadow, empty
+  states as cards with a round tinted icon, and tab strips sized to their tabs.
+- **Navigation:** each sidebar group (`.nav-group[data-tone]`) tints its icons
+  with one restrained accent; labels stay neutral.
+
 ## Dialogs
 
 `Modal` and `ConfirmDialog` (every dialog in the app goes through one of them)
@@ -386,6 +415,20 @@ below the visible area depending on how long the page was and where it was
 scrolled. A dialog taller than the viewport scrolls itself (`.dialog-card`
 is capped at the viewport height and has `overflow-y: auto`); wheel scrolling
 never reaches the page behind. Positioning uses no measurement or JavaScript.
+
+## Actions menus
+
+`ActionsMenu` (`shared/components/ActionsMenu.tsx`, styles `.actions-menu*`
+in `index.css`) is the "⋯" button for secondary and destructive row/page
+actions (today: **Delete** on Programs and Scholarships). It follows the
+WAI-ARIA menu-button pattern: `aria-haspopup="menu"`, focus moves to the first
+enabled item, Arrow keys/Home/End move between items, Escape closes and
+returns focus to the button, and a click outside, scrolling or resizing
+closes it. Unlike a dialog it is anchored to its button, so it is portalled
+and `position: fixed` from the button's measured rect — a menu inside
+`.table-scroll` would otherwise be clipped. Clicks never bubble to a
+clickable row around it. Destructive items (`danger`) are red and always
+open a `ConfirmDialog` before anything is sent (`shared/hooks/useConfirmedDelete.tsx`).
 
 ## Route-level code splitting
 

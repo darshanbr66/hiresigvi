@@ -129,7 +129,8 @@ fee payments), `note`, `calendar_event`, `notification`, `activity`,
 | `shared/components/ToastContext` | transient notifications (`aria-live`) | ToastContext.test |
 | `shared/components/Pagination`, `EmptyState`, `Skeleton`, `Spinner`, `BarList`, `PipelineTrack`, `BackLink`, `Avatar`, `Icon` | lists, loading/empty states, small visuals | Pagination.test, EmptyState.test, PipelineTrack.test, BackLink.test |
 | `shared/components/NetworkBackdrop`, `Reveal`, `PageTransition`, `AnimatedNumber`, `Magnetic` | decorative/motion helpers (public pages; honour reduced motion) | NetworkBackdrop.test, Reveal.test, AnimatedNumber.test |
-| `shared/hooks/*` | debounced value, media query, in-view, reduced motion | useDebouncedValue.test |
+| `shared/components/ActionsMenu` | row/page actions menu button (optional item icons and dividers) | ActionsMenu.test |
+| `shared/hooks/*` | debounced value, media query, in-view, reduced motion, client-side pagination (`useClientPagination`) | useDebouncedValue.test, useClientPagination.test |
 
 Each feature directory has an `api.ts` with its endpoint functions, and
 the page uses TanStack Query keys of the form `["recruiter", "<area>", …]`.

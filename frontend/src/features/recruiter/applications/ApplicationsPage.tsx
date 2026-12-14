@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -262,7 +263,11 @@ export function ApplicationsPage() {
                     <th>Source</th>
                     <th>Applied</th>
                     <th>Resume</th>
-                    {canManageApplications && <th>Actions</th>}
+                    {canManageApplications && (
+                      <th className="cell-actions">
+                        <span className="th-label-hidden">Actions</span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -293,14 +298,18 @@ export function ApplicationsPage() {
                       <td>{new Date(application.applied_at).toLocaleDateString()}</td>
                       <td>{application.resume_id ? "Yes" : "—"}</td>
                       {canManageApplications && (
-                        <td onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => openDeleteModal(application)}
-                          >
-                            Delete
-                          </button>
+                        <td className="cell-actions" onClick={(e) => e.stopPropagation()}>
+                          <ActionsMenu
+                            label={`Actions for ${application.candidate_full_name}’s application to ${application.job_title}`}
+                            items={[
+                              {
+                                label: "Delete",
+                                icon: "trash",
+                                danger: true,
+                                onSelect: () => openDeleteModal(application),
+                              },
+                            ]}
+                          />
                         </td>
                       )}
                     </tr>

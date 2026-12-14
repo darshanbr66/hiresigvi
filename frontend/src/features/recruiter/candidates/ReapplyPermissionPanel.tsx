@@ -67,7 +67,7 @@ export function ReapplyPermissionPanel() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
-        <button type="submit" className="btn btn-ghost" disabled={searchQuery.isFetching}>
+        <button type="submit" className="btn btn-ghost search-button" disabled={searchQuery.isFetching}>
           {searchQuery.isFetching ? <Spinner label="Searching…" /> : "Search"}
         </button>
       </form>

@@ -36,6 +36,18 @@
   --ui-input-border: #8a909a;
   --ui-input-border-hover: #5f6670;
   --ui-input-shadow: 0 1px 2px rgb(16 24 40 / 5%);
+  /* A soft neutral-grey page behind the white cards and tables (the base
+     #f6f7f8 read as plain white beside them). */
+  --color-bg: #eff1f4;
+  /* Search boxes and the toolbar controls beside them: a light border and a
+     soft focus ring (see "search and toolbars"). */
+  --ui-search-border: #d9dde4;
+  --ui-search-border-hover: #b9c0cb;
+  --ui-search-bg: #ffffff;
+  --ui-search-placeholder: #8e96a3;
+  --ui-search-ring: rgb(79 70 229 / 14%);
+  --ui-actions-hover: #eef0f3;
+  --ui-search-icon-focus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
   --ui-surface-muted: #f9fafb;
   --ui-table-head: #f8f9fb;
   --ui-row-hover: #f5f7fb;
@@ -69,6 +81,14 @@
   --ui-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
   --ui-shadow-md: 0 8px 24px -8px rgb(0 0 0 / 55%);
   --ui-switch-off: #4a4d55;
+  --color-bg: #111214;
+  --ui-search-border: #3a3c44;
+  --ui-search-border-hover: #555862;
+  --ui-search-bg: var(--color-input-bg);
+  --ui-search-placeholder: #80858f;
+  --ui-actions-hover: #26282e;
+  --ui-search-ring: rgb(129 140 248 / 22%);
+  --ui-search-icon-focus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a5b4fc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
 }
 
 @media (prefers-color-scheme: dark) {
@@ -84,6 +104,14 @@
     --ui-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
     --ui-shadow-md: 0 8px 24px -8px rgb(0 0 0 / 55%);
     --ui-switch-off: #4a4d55;
+    --color-bg: #111214;
+    --ui-search-border: #3a3c44;
+    --ui-search-border-hover: #555862;
+    --ui-search-bg: var(--color-input-bg);
+    --ui-search-placeholder: #80858f;
+    --ui-actions-hover: #26282e;
+    --ui-search-ring: rgb(129 140 248 / 22%);
+    --ui-search-icon-focus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a5b4fc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
   }
 }
 
@@ -348,8 +376,8 @@
 :root[data-surface="dashboard"] .toolbar > .search-input,
 :root[data-surface="dashboard"] .toolbar > .search-input-wrap,
 :root[data-surface="dashboard"] .list-search {
-  flex: 1 1 16rem;
-  max-width: 26rem;
+  flex: 1 1 14rem;
+  max-width: 22rem;
 }
 
 :root[data-surface="dashboard"] .search-input {
@@ -369,6 +397,35 @@
 :root[data-surface="dashboard"] .field .search-input-wrap input.search-input {
   padding-left: 2.3rem;
   padding-right: 2.3rem;
+}
+
+/* Every search box: a light border on white, a muted placeholder, and on
+   focus a brand border with a soft ring and a brand-coloured icon. */
+:root[data-surface="dashboard"] .search-input {
+  border-color: var(--ui-search-border);
+  background-color: var(--ui-search-bg);
+  box-shadow: none;
+  transition:
+    border-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+:root[data-surface="dashboard"] .search-input::placeholder {
+  color: var(--ui-search-placeholder);
+  opacity: 1;
+}
+
+:root[data-surface="dashboard"] .search-input:hover:not(:disabled):not(:focus) {
+  border-color: var(--ui-search-border-hover);
+}
+
+:root[data-surface="dashboard"] .search-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px var(--ui-search-ring);
+}
+
+:root[data-surface="dashboard"] .search-input:not(.search-input-wrap .search-input):focus {
+  background-image: var(--ui-search-icon-focus);
 }
 
 :root[data-surface="dashboard"] .toolbar {
@@ -429,6 +486,108 @@
 
   :root[data-surface="dashboard"] .toolbar > select,
   :root[data-surface="dashboard"] .toolbar > .filter-select {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+}
+
+/* Split toolbar (Jobs, Candidates, Applications, Notifications, Notes): the
+   search on the left, the filter / sort controls grouped at the far right.
+   Below 720px the search takes the full row and the controls wrap beneath it. */
+:root[data-surface="dashboard"] .toolbar-split > .search-input + *,
+:root[data-surface="dashboard"] .toolbar-split > .search-input-wrap + *,
+:root[data-surface="dashboard"] .toolbar-split > .list-search + * {
+  margin-left: auto;
+}
+
+/* Several right-hand controls (Notifications, Notes) sit in one
+   `.toolbar-group`, so when the row runs out of room they wrap together. */
+:root[data-surface="dashboard"] .toolbar-split > .toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+:root[data-surface="dashboard"] .toolbar-split > .toolbar-group > select,
+:root[data-surface="dashboard"] .toolbar-split > .toolbar-group > .filter-select {
+  flex: 0 0 auto;
+  min-width: 10rem;
+}
+
+/* A segmented control (Received / Sent, All / Unread) in a split toolbar
+   sits on the toolbar's line and matches the other controls' height. */
+:root[data-surface="dashboard"] .toolbar-split .segmented-control {
+  margin-bottom: 0;
+}
+
+:root[data-surface="dashboard"] .toolbar-split .segmented-control > .btn {
+  min-height: var(--ui-control-h);
+}
+
+/* The toolbar controls beside a search box — sort / type selects, the
+   Filters toggle, a Search button — share its light border, hover and soft
+   focus ring, so the row reads as one toolbar. */
+:root[data-surface="dashboard"] .toolbar-split > select,
+:root[data-surface="dashboard"] .toolbar-split > .filter-select,
+:root[data-surface="dashboard"] .toolbar-split > .toolbar-group > select,
+:root[data-surface="dashboard"] .toolbar-split > .filters-toggle,
+:root[data-surface="dashboard"] .btn.search-button {
+  border-color: var(--ui-search-border);
+  background-color: var(--ui-search-bg);
+  box-shadow: none;
+  transition:
+    border-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+:root[data-surface="dashboard"] .toolbar-split > select:hover:not(:disabled):not(:focus),
+:root[data-surface="dashboard"] .toolbar-split > .toolbar-group > select:hover:not(:disabled):not(:focus),
+:root[data-surface="dashboard"] .toolbar-split > .filters-toggle:hover:not(:disabled),
+:root[data-surface="dashboard"] .btn.search-button:hover:not(:disabled) {
+  border-color: var(--ui-search-border-hover);
+  background-color: var(--ui-surface-muted);
+}
+
+:root[data-surface="dashboard"] .btn.search-button:hover:not(:disabled) {
+  color: var(--color-primary);
+}
+
+:root[data-surface="dashboard"] .toolbar-split > select:focus,
+:root[data-surface="dashboard"] .toolbar-split > .toolbar-group > select:focus,
+:root[data-surface="dashboard"] .toolbar-split > .filters-toggle:focus-visible,
+:root[data-surface="dashboard"] .btn.search-button:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px var(--ui-search-ring);
+}
+
+:root[data-surface="dashboard"] .toolbar-split > .filters-toggle.is-open {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+}
+
+@media (max-width: 720px) {
+  :root[data-surface="dashboard"] .toolbar-split > .search-input,
+  :root[data-surface="dashboard"] .toolbar-split > .list-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  :root[data-surface="dashboard"] .toolbar-split > .search-input + *,
+  :root[data-surface="dashboard"] .toolbar-split > .search-input-wrap + *,
+  :root[data-surface="dashboard"] .toolbar-split > .list-search + * {
+    margin-left: 0;
+  }
+
+  :root[data-surface="dashboard"] .toolbar-split > .toolbar-group {
+    flex-basis: 100%;
+  }
+
+  :root[data-surface="dashboard"] .toolbar-split > .toolbar-group > select,
+  :root[data-surface="dashboard"] .toolbar-split > .toolbar-group > .filter-select {
     flex: 1 1 9rem;
     min-width: 0;
   }
@@ -792,6 +951,174 @@
   font-size: 0.8125rem;
 }
 
+/* Jobs table: compact rows, long titles and locations wrap to two lines
+   (full text on hover via `title`), numbers right-aligned, and one narrow
+   actions column holding the row's menu button. */
+:root[data-surface="dashboard"] .jobs-table td {
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+:root[data-surface="dashboard"] .jobs-table th {
+  white-space: nowrap;
+}
+
+:root[data-surface="dashboard"] .jobs-table .cell-title {
+  min-width: 12rem;
+  max-width: 22rem;
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+:root[data-surface="dashboard"] .jobs-table .cell-location {
+  min-width: 8rem;
+  max-width: 14rem;
+}
+
+:root[data-surface="dashboard"] .jobs-table .cell-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:root[data-surface="dashboard"] .jobs-table .cell-index {
+  color: var(--color-text-muted);
+}
+
+:root[data-surface="dashboard"] .jobs-table .cell-nowrap {
+  white-space: nowrap;
+}
+
+/* Narrower screens: titles and locations give up width first (they wrap to
+   two lines), so the table fits without a sideways scroll down to tablet
+   width; on phones the table scrolls sideways inside its card. */
+@media (max-width: 1200px) {
+  :root[data-surface="dashboard"] .jobs-table th,
+  :root[data-surface="dashboard"] .jobs-table td {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+
+  :root[data-surface="dashboard"] .jobs-table .cell-title {
+    min-width: 8.5rem;
+  }
+
+  :root[data-surface="dashboard"] .jobs-table .cell-location {
+    min-width: 6rem;
+  }
+}
+
+/* Tablets and phones: the menu column stays pinned to the table's right edge
+   while the other columns scroll, and below 900px the department moves under
+   the title instead of taking a column of its own. */
+:root[data-surface="dashboard"] .jobs-table .cell-sub-narrow {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  :root[data-surface="dashboard"] .jobs-table .cell-actions {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: inset 1px 0 0 var(--ui-hairline);
+  }
+
+  :root[data-surface="dashboard"] .jobs-table th.cell-actions {
+    background: var(--ui-table-head);
+  }
+
+  :root[data-surface="dashboard"] .jobs-table tbody tr:hover .cell-actions {
+    background: var(--ui-row-hover);
+  }
+}
+
+@media (max-width: 900px) {
+  :root[data-surface="dashboard"] .jobs-table .col-department {
+    display: none;
+  }
+
+  :root[data-surface="dashboard"] .jobs-table .cell-sub-narrow {
+    display: block;
+    font-weight: var(--weight-regular, 400);
+  }
+}
+
+/* An actions column's heading is for screen readers only; visually the
+   column is as narrow as its menu button (Jobs, Applications, Candidates). */
+:root[data-surface="dashboard"] .data-table .th-label-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:root[data-surface="dashboard"] .jobs-table td.cell-actions {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+
+:root[data-surface="dashboard"] .cell-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* The actions menu button (every ActionsMenu): a 36 × 36px target with a
+   centred 20px icon — borderless and transparent at rest, a soft grey
+   rounded fill on hover or while open, and a brand focus ring for keyboard
+   users. Selectors include .btn.btn-sm to outrank the table's compact
+   button rule. */
+:root[data-surface="dashboard"] .btn.btn-sm.actions-menu-button {
+  width: 2.25rem;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-muted);
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+:root[data-surface="dashboard"] .btn.btn-sm.actions-menu-button:hover:not(:disabled),
+:root[data-surface="dashboard"] .btn.btn-sm.actions-menu-button[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--ui-actions-hover);
+  color: var(--color-text);
+}
+
+:root[data-surface="dashboard"] .btn.btn-sm.actions-menu-button:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-primary);
+}
+
+:root[data-surface="dashboard"] .actions-menu {
+  min-width: 12.5rem;
+  padding: 0.35rem;
+  border-radius: var(--radius-lg);
+}
+
+:root[data-surface="dashboard"] .actions-menu-item {
+  min-height: 2.25rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-md);
+  font-size: var(--text-label);
+}
+
 /* --- badges -------------------------------------------------------------------- */
 
 :root[data-surface="dashboard"] .badge {
@@ -866,6 +1193,23 @@
 
 :root[data-surface="dashboard"] .pager-summary {
   font-size: var(--text-label);
+}
+
+/* Page buttons: borderless until hovered; the current page is tinted. */
+:root[data-surface="dashboard"] .pager-number {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-surface="dashboard"] .pager-number:hover:not(:disabled) {
+  border-color: var(--color-border);
+  background: var(--ui-surface-muted);
+}
+
+:root[data-surface="dashboard"] .pager-number[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 /* --- navigation ----------------------------------------------------------------- */

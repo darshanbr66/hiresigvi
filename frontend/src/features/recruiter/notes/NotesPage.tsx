@@ -181,7 +181,7 @@ export function NotesPage() {
         </button>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar toolbar-split">
         <div className="search-input-wrap">
           <Icon name="search" size={16} className="search-input-icon" />
           <input
@@ -196,20 +196,23 @@ export function NotesPage() {
             </button>
           )}
         </div>
-        <select
-          className="filter-select"
-          value={visibilityFilter}
-          onChange={(e) => setVisibilityFilter(e.target.value as "" | NoteVisibility)}
-        >
-          <option value="">All notes</option>
-          <option value="PRIVATE">Private only</option>
-          <option value="SHARED">Shared only</option>
-        </select>
-        <select className="filter-select" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-          <option value="created_at">Newest first</option>
-          <option value="updated_at">Recently updated</option>
-          <option value="title">Title (A-Z)</option>
-        </select>
+        {/* The right-hand controls wrap as one group on narrow screens. */}
+        <div className="toolbar-group">
+          <select
+            className="filter-select"
+            value={visibilityFilter}
+            onChange={(e) => setVisibilityFilter(e.target.value as "" | NoteVisibility)}
+          >
+            <option value="">All notes</option>
+            <option value="PRIVATE">Private only</option>
+            <option value="SHARED">Shared only</option>
+          </select>
+          <select className="filter-select" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+            <option value="created_at">Newest first</option>
+            <option value="updated_at">Recently updated</option>
+            <option value="title">Title (A-Z)</option>
+          </select>
+        </div>
       </div>
 
       {notesQuery.isPending && <SkeletonList rows={4} />}

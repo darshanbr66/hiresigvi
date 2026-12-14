@@ -1,5 +1,10 @@
+import { pageNumberItems } from "../lib/pageNumbers";
+
 /** Prev/next pager with a "Showing 26–50 of 123" summary. Pure presentation:
- * the caller owns the page number and asks the server for that page. */
+ * the caller owns the page number — and either asks the server for that page
+ * or slices a loaded list (see shared/hooks/useClientPagination). With
+ * `showPageNumbers` it also lists page buttons (collapsed to "Page x of y"
+ * on narrow screens). */
 export function Pagination({
   page,
   pageSize,
@@ -7,6 +12,7 @@ export function Pagination({
   onPageChange,
   disabled = false,
   noun = "results",
+  showPageNumbers = false,
 }: {
   /** 1-based. */
   page: number;
@@ -16,6 +22,8 @@ export function Pagination({
   /** e.g. while the next page is loading. */
   disabled?: boolean;
   noun?: string;
+  /** Numbered page buttons between Previous and Next. */
+  showPageNumbers?: boolean;
 }) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -37,7 +45,31 @@ export function Pagination({
           >
             ‹ Previous
           </button>
-          <span className="pager-page">
+          {showPageNumbers && (
+            <ul className="pager-numbers" aria-label="Pages">
+              {pageNumberItems(page, pageCount).map((item, index) =>
+                item === "gap" ? (
+                  <li key={`gap-${index}`} className="pager-gap" aria-hidden="true">
+                    …
+                  </li>
+                ) : (
+                  <li key={item}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm pager-number"
+                      onClick={() => onPageChange(item)}
+                      disabled={disabled}
+                      aria-label={`Page ${item}`}
+                      aria-current={item === page ? "page" : undefined}
+                    >
+                      {item}
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
+          )}
+          <span className={showPageNumbers ? "pager-page pager-page-compact" : "pager-page"}>
             Page {page} of {pageCount}
           </span>
           <button

@@ -59,4 +59,27 @@ describe("ActionsMenu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(onDelete).not.toHaveBeenCalled();
   });
+
+  it("shows item icons, a divider before a separated item, and an icon button", () => {
+    render(
+      <ActionsMenu
+        label="Actions for Job"
+        buttonIcon="more-vertical"
+        items={[
+          { label: "Edit", icon: "edit", onSelect: vi.fn() },
+          { label: "Delete", icon: "trash", danger: true, separated: true, onSelect: vi.fn() },
+        ]}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Actions for Job" });
+    expect(button.querySelector("svg")).not.toBeNull();
+
+    fireEvent.click(button);
+    const [edit, del] = screen.getAllByRole("menuitem");
+    expect(edit.querySelector("svg")).not.toBeNull();
+    expect(edit).toHaveTextContent(/^Edit$/);
+    const separator = screen.getByRole("separator");
+    expect(separator.nextElementSibling).toBe(del);
+  });
 });
+

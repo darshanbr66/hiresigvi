@@ -210,6 +210,33 @@ const PATHS = {
       <path d="M8.5 13.3 7 21l5-2.5 5 2.5-1.5-7.7" />
     </>
   ),
+  // Three stacked dots — a row's actions menu button.
+  "more-vertical": (
+    <>
+      <circle cx="12" cy="5.5" r="1.6" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="12" cy="18.5" r="1.6" fill="currentColor" />
+    </>
+  ),
+  edit: (
+    <>
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+      <path d="m13.5 6.5 4 4" />
+    </>
+  ),
+  pause: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M10 9v6M14 9v6" />
+    </>
+  ),
+  // A circular arrow — reopen / restart.
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+      <path d="M20 4.5V11h-6.5" />
+    </>
+  ),
   eyeOff: (
     <path d="M3 3l18 18M10.6 10.7a3 3 0 0 0 4.2 4.2M6.6 6.7C3.9 8.4 1.5 12 1.5 12S5 19 12 19c1.8 0 3.4-.4 4.7-1M17.4 17.3C20.1 15.6 22.5 12 22.5 12S19.4 6.2 14 5.2" />
   ),

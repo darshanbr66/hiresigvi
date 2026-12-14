@@ -193,23 +193,7 @@ export function NotificationsPage() {
         </div>
       </div>
 
-      <div className="toolbar">
-        <div className="segmented-control">
-          <button
-            type="button"
-            className={`btn btn-sm ${tab === "received" ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => setTab("received")}
-          >
-            Received
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${tab === "sent" ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => setTab("sent")}
-          >
-            Sent
-          </button>
-        </div>
+      <div className="toolbar toolbar-split">
         <div className="search-input-wrap">
           <Icon name="search" size={16} className="search-input-icon" />
           <input
@@ -224,24 +208,43 @@ export function NotificationsPage() {
             </button>
           )}
         </div>
-        {tab === "received" && (
+        {/* The right-hand controls wrap as one group on narrow screens. */}
+        <div className="toolbar-group">
           <div className="segmented-control">
             <button
               type="button"
-              className={`btn btn-sm ${filter === "all" ? "btn-primary" : "btn-ghost"}`}
-              onClick={() => setFilter("all")}
+              className={`btn btn-sm ${tab === "received" ? "btn-primary" : "btn-ghost"}`}
+              onClick={() => setTab("received")}
             >
-              All
+              Received
             </button>
             <button
               type="button"
-              className={`btn btn-sm ${filter === "unread" ? "btn-primary" : "btn-ghost"}`}
-              onClick={() => setFilter("unread")}
+              className={`btn btn-sm ${tab === "sent" ? "btn-primary" : "btn-ghost"}`}
+              onClick={() => setTab("sent")}
             >
-              Unread{unreadCount > 0 ? ` (${unreadCount})` : ""}
+              Sent
             </button>
           </div>
-        )}
+          {tab === "received" && (
+            <div className="segmented-control">
+              <button
+                type="button"
+                className={`btn btn-sm ${filter === "all" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setFilter("all")}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${filter === "unread" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setFilter("unread")}
+              >
+                Unread{unreadCount > 0 ? ` (${unreadCount})` : ""}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {tab === "received" && (

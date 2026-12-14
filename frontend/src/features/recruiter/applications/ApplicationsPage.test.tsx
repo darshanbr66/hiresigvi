@@ -501,7 +501,8 @@ describe("ApplicationsPage — server-side search and filters", () => {
     renderPage();
     await screen.findByText("Candidate 1");
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Actions for / })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 
     expect(await screen.findByRole("heading", { name: "Delete application" })).toBeInTheDocument();
     expect(screen.queryByText("Application detail page")).not.toBeInTheDocument();
@@ -523,7 +524,8 @@ describe("ApplicationsPage — permanent deletion", () => {
   async function confirmDelete(reason = "Duplicate application") {
     renderPage();
     await screen.findByText("Candidate 1");
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Actions for / })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Reason for deletion"), {
       target: { value: reason },
@@ -535,7 +537,8 @@ describe("ApplicationsPage — permanent deletion", () => {
   it("warns that the deletion is permanent and can take the candidate with it", async () => {
     renderPage();
     await screen.findByText("Candidate 1");
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Actions for / })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("permanently deletes this application");
     expect(dialog).toHaveTextContent(

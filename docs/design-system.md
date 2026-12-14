@@ -158,7 +158,12 @@ because Chromium ignores the webkit parts on elements that set them), with
 no rounded-corner or thumb-hover control. Nothing transitions — scrollbar
 parts don't animate reliably across engines. Touch screens keep the
 platform's native overlay scrollbars. Scrolling is never disabled; the one
-deliberately hidden bar is the swipeable pipeline track.
+deliberately hidden bar is the swipeable pipeline track. The page scroller
+(`.content`) also sets `scrollbar-gutter: stable`: the gutter stays when a
+page stops scrolling (a filter or a short page of results), so the layout
+never shifts sideways. With paged lists (Jobs, 10 rows) a typical desktop
+page fits without scrolling at all; the only other scroller is the sidebar's
+link list.
 
 ### Startup screen (`index.html`, `styles/loading.css`, `shared/lib/brandLoading.ts`)
 
@@ -394,8 +399,21 @@ site, the candidate portal or the scholarship landing page.
   selects, textareas and search boxes. Input borders are `#8a909a` (3.2:1 on
   white, still WCAG 1.4.11). Every select has the chevron. Date pickers have
   a quieter calendar icon, and file inputs a secondary-button picker.
-- **Search and filters:** search boxes are capped at 26rem with a leading icon,
-  and labelled filter rows (`.filter-bar`) wrap as compact fields.
+- **Search and filters:** toolbar search boxes are capped at 22rem with a
+  leading icon, and labelled filter rows (`.filter-bar`) wrap as compact
+  fields. Search boxes (`.search-input`) are deliberately lighter than other
+  inputs: a `--ui-search-border` hairline (`#d9dde4`) on white, a muted
+  placeholder, and on focus a brand border, a soft 4px ring and a brand-coloured
+  icon. That border is below the 3:1 of WCAG 1.4.11 on its own; the leading
+  icon and placeholder identify the control. A split toolbar
+  (`.toolbar.toolbar-split`: Jobs, Candidates, Notifications, Notes, and the
+  application list controls on Applications and Campus Drive detail) puts the
+  search on the left and groups the filter / sort controls at the far right,
+  styled to match the search; several right-hand controls go in one
+  `.toolbar-group` so they wrap together (right-aligned on tablets), and a
+  `.segmented-control` inside it matches the 40px control height; below 720px the search takes the full row and the
+  controls wrap beneath it. A Search submit button beside a search box uses
+  `.search-button` (Reapply Permission) for the same look.
 - **Checkboxes and radios:** native inputs, custom drawn. Multi-select option
   groups (`.btn-group > label > input`) render as selectable chips, and radio
   lists in a fieldset (`fieldset .stack-sm > label > input[type=radio]`) as
@@ -403,8 +421,26 @@ site, the candidate portal or the scholarship landing page.
   a switch; it stays a checkbox for keyboards and screen readers.
 - **Fieldsets:** a group label instead of a box with its legend cut into the
   border. A `fieldset.card` puts its legend inside the card as a heading.
+- **Page background:** in the light theme the dashboard page is a soft
+  neutral grey (`--color-bg: #eff1f4`, set in `dashboard-ui.css`) so white
+  cards and tables stand off it; the dark theme is unchanged.
 - **Tables:** roomier rows, a quiet header, a neutral row hover, row actions on
-  one line from 1200px.
+  one line from 1200px. The Jobs table (`.jobs-table`) is the pattern for
+  list modules: compact rows, title and location clamped to two lines (full
+  text in `title`), right-aligned numbers, readable status labels ("On hold"),
+  and a single icon-only actions menu per row instead of a row of buttons.
+  Below 1200px the cell padding tightens; up to 1024px the menu column is
+  pinned to the table's right edge while other columns scroll; below 900px
+  the department moves under the title.
+- **Pagination:** `Pagination` (`shared/components`) with `showPageNumbers`
+  shows Previous / numbered pages (1 … 4 5 6 … 12, from
+  `shared/lib/pageNumbers.ts`) / Next and a "Showing 1–10 of 47 jobs"
+  summary; below 560px the numbers collapse to "Page x of y". For a list
+  already loaded in full, `useClientPagination` (`shared/hooks`) pages the
+  searched/filtered result (default 10), so search and filters always cover
+  every row; pages reset to 1 when a filter changes, and a page past the end
+  after a delete shows the last page. Used by Jobs; Applications and Campus
+  Drive use server-side paging without page numbers.
 - **Surfaces:** cards and tables with 16px radius and a soft shadow, empty
   states as cards with a round tinted icon, and tab strips sized to their tabs.
 - **Navigation:** each sidebar group (`.nav-group[data-tone]`) tints its icons
@@ -426,10 +462,20 @@ never reaches the page behind. Positioning uses no measurement or JavaScript.
 ## Actions menus
 
 `ActionsMenu` (`shared/components/ActionsMenu.tsx`, styles `.actions-menu*`
-in `index.css`) is the "⋯" button for secondary and destructive row/page
-actions (today: **Delete** on Programs and Scholarships). It follows the
+in `index.css`, dashboard look in `dashboard-ui.css`) is the three-dot button
+for secondary and destructive row/page actions (Delete on Programs,
+Scholarships, Applications and Candidates; every row action on Jobs). In a
+table it sits in a right-aligned `.cell-actions` column whose heading is
+screen-reader-only (`.th-label-hidden`). The button is a 36 × 36px target
+with a centred 20px vertical ellipsis (`more-vertical`, the default
+`buttonIcon`): borderless at rest, a soft grey rounded fill
+(`--ui-actions-hover`) on hover or while open, and a brand-coloured focus
+ring for keyboard users. Items may carry an `icon`, and
+`separated` draws a divider above an item (Jobs sets Delete apart this way).
+The menu opens below its button, or above when there is no room below. It follows the
 WAI-ARIA menu-button pattern: `aria-haspopup="menu"`, focus moves to the first
-enabled item, Arrow keys/Home/End move between items, Escape closes and
+enabled item once the menu is positioned (it is `visibility: hidden` until
+measured, and a hidden element can't take focus), Arrow keys/Home/End move between items, Escape closes and
 returns focus to the button, and a click outside, scrolling or resizing
 closes it. Unlike a dialog it is anchored to its button, so it is portalled
 and `position: fixed` from the button's measured rect — a menu inside

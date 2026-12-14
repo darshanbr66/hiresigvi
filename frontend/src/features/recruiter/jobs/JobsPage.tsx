@@ -2,14 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { ActionsMenu, type ActionsMenuItem } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
-import { Icon } from "../../../shared/components/Icon";
+import type { IconName } from "../../../shared/components/Icon";
 import { Modal } from "../../../shared/components/Modal";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { Pagination } from "../../../shared/components/Pagination";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
+import { useClientPagination } from "../../../shared/hooks/useClientPagination";
 import {
   EMPLOYMENT_TYPE_LABELS,
   EMPLOYMENT_TYPES,
@@ -37,22 +40,38 @@ const STATUS_BADGE_CLASS: Record<JobStatus, string> = {
   WITHDRAWN: "badge-inactive",
 };
 
-function jobActions(job: JobResponse): { label: string; status: JobStatus; confirm?: boolean }[] {
+/** Status shown in the badge (the enum value stays the data). */
+const STATUS_LABEL: Record<JobStatus, string> = {
+  DRAFT: "Draft",
+  OPEN: "Open",
+  ON_HOLD: "On hold",
+  CLOSED: "Closed",
+  WITHDRAWN: "Withdrawn",
+};
+
+interface JobStatusAction {
+  label: string;
+  status: JobStatus;
+  icon: IconName;
+  confirm?: boolean;
+}
+
+function jobActions(job: JobResponse): JobStatusAction[] {
   switch (job.status) {
     case "DRAFT":
-      return [{ label: "Publish", status: "OPEN" }];
+      return [{ label: "Publish", status: "OPEN", icon: "send" }];
     case "OPEN":
       return [
-        { label: "Put on hold", status: "ON_HOLD" },
-        { label: "Close", status: "CLOSED", confirm: true },
+        { label: "Put on hold", status: "ON_HOLD", icon: "pause" },
+        { label: "Close", status: "CLOSED", icon: "x", confirm: true },
       ];
     case "ON_HOLD":
       return [
-        { label: "Reopen", status: "OPEN" },
-        { label: "Close", status: "CLOSED", confirm: true },
+        { label: "Reopen", status: "OPEN", icon: "refresh" },
+        { label: "Close", status: "CLOSED", icon: "x", confirm: true },
       ];
     case "CLOSED":
-      return [{ label: "Reopen", status: "OPEN" }];
+      return [{ label: "Reopen", status: "OPEN", icon: "refresh" }];
     default:
       return [];
   }
@@ -231,7 +250,7 @@ export function JobsPage() {
     saveMutation.mutate();
   }
 
-  function handleAction(job: JobResponse, action: { label: string; status: JobStatus; confirm?: boolean }) {
+  function handleAction(job: JobResponse, action: JobStatusAction) {
     if (action.confirm) {
       setPendingClose(job);
     } else {
@@ -292,6 +311,23 @@ export function JobsPage() {
     );
   }, [jobsQuery.data, search, typeFilter]);
 
+  // Search and the type filter run over every job; only the result is paged.
+  const pagination = useClientPagination(filteredJobs);
+
+  function rowActions(job: JobResponse): ActionsMenuItem[] {
+    return [
+      { label: "AI Match", icon: "sparkles", onSelect: () => navigate(`/recruiter/ai?jobId=${job.id}`) },
+      { label: "Edit", icon: "edit", onSelect: () => openEditForm(job) },
+      ...jobActions(job).map((action) => ({
+        label: action.label,
+        icon: action.icon,
+        disabled: statusMutation.isPending,
+        onSelect: () => handleAction(job, action),
+      })),
+      { label: "Delete", icon: "trash", danger: true, separated: true, onSelect: () => openDeleteModal(job) },
+    ];
+  }
+
   return (
     <div className="stack-lg">
       <div className="page-header">
@@ -337,17 +373,23 @@ export function JobsPage() {
             </EmptyState>
           ) : (
             <>
-              <div className="toolbar">
+              <div className="toolbar toolbar-split">
                 <input
                   className="search-input"
                   placeholder="Search by title, department, or location…"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    pagination.setPage(1);
+                  }}
                 />
                 <select
                   aria-label="Employment type"
                   value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value as EmploymentType | "")}
+                  onChange={(e) => {
+                    setTypeFilter(e.target.value as EmploymentType | "");
+                    pagination.setPage(1);
+                  }}
                 >
                   <option value="">All types</option>
                   {EMPLOYMENT_TYPES.map((type) => (
@@ -357,85 +399,83 @@ export function JobsPage() {
                   ))}
                 </select>
               </div>
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Title</th>
-                      <th>Department</th>
-                      <th>Location</th>
-                      <th>Type</th>
-                      <th>Openings</th>
-                      <th>Status</th>
-                      {canManageJobs && <th>Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredJobs.map((job, index) => (
-                      <tr key={job.id} className={flashJobId === job.id ? "row-flash" : undefined}>
-                        <td>{index + 1}</td>
-                        <td>{job.title}</td>
-                        <td>{job.department ?? "—"}</td>
-                        <td>{job.location ?? "—"}</td>
-                        <td>{job.employment_type ? EMPLOYMENT_TYPE_LABELS[job.employment_type] : "Program"}</td>
-                        <td>{job.openings_count}</td>
-                        <td>
-                          <span
-                            key={job.status}
-                            className={`badge ${STATUS_BADGE_CLASS[job.status]}${flashJobId === job.id ? " badge-pop" : ""}`}
-                          >
-                            {job.status}
-                          </span>
-                        </td>
-                        {canManageJobs && (
-                          <td>
-                            <div className="btn-group">
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/recruiter/ai?jobId=${job.id}`);
-                                }}
+              {filteredJobs.length === 0 ? (
+                <EmptyState icon="search" title="No jobs match these filters">
+                  Try a different search, or choose another type.
+                </EmptyState>
+              ) : (
+                <>
+                  <div className="table-scroll">
+                    <table className="data-table jobs-table">
+                      <thead>
+                        <tr>
+                          <th className="cell-num">#</th>
+                          <th>Title</th>
+                          <th className="col-department">Department</th>
+                          <th>Location</th>
+                          <th>Type</th>
+                          <th className="cell-num">Openings</th>
+                          <th>Status</th>
+                          {canManageJobs && (
+                            <th className="cell-actions">
+                              <span className="th-label-hidden">Actions</span>
+                            </th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagination.pageItems.map((job, index) => (
+                          <tr key={job.id} className={flashJobId === job.id ? "row-flash" : undefined}>
+                            <td className="cell-num cell-index">{pagination.offset + index + 1}</td>
+                            <td className="cell-title">
+                              <span className="cell-clamp" title={job.title}>
+                                {job.title}
+                              </span>
+                              {/* Shown under the title only when the Department column is hidden (narrow screens). */}
+                              {job.department && <span className="cell-sub cell-sub-narrow">{job.department}</span>}
+                            </td>
+                            <td className="col-department">{job.department ?? "—"}</td>
+                            <td className="cell-location">
+                              <span className="cell-clamp" title={job.location ?? undefined}>
+                                {job.location ?? "—"}
+                              </span>
+                            </td>
+                            <td className="cell-nowrap">
+                              {job.employment_type ? EMPLOYMENT_TYPE_LABELS[job.employment_type] : "Program"}
+                            </td>
+                            <td className="cell-num">{job.openings_count}</td>
+                            <td className="cell-nowrap">
+                              <span
+                                key={job.status}
+                                className={`badge ${STATUS_BADGE_CLASS[job.status]}${flashJobId === job.id ? " badge-pop" : ""}`}
                               >
-                                <Icon name="sparkles" size={14} />
-                                AI Match
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                onClick={() => openEditForm(job)}
-                              >
-                                Edit
-                              </button>
-                              {jobActions(job).map((action) => (
-                                <button
-                                  key={action.status}
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  disabled={statusMutation.isPending}
-                                  onClick={() => handleAction(job, action)}
-                                >
-                                  {action.label}
-                                </button>
-                              ))}
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                onClick={() => openDeleteModal(job)}
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                                {STATUS_LABEL[job.status]}
+                              </span>
+                            </td>
+                            {canManageJobs && (
+                              <td className="cell-actions">
+                                <ActionsMenu
+                                  label={`Actions for “${job.title}”`}
+                                  buttonIcon="more-vertical"
+                                  items={rowActions(job)}
+                                />
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <Pagination
+                    page={pagination.page}
+                    pageSize={pagination.pageSize}
+                    total={pagination.total}
+                    noun={pagination.total === 1 ? "job" : "jobs"}
+                    onPageChange={pagination.setPage}
+                    showPageNumbers
+                  />
+                </>
+              )}
             </>
           )}
         </section>

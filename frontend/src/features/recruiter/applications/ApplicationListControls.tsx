@@ -362,7 +362,7 @@ export function ApplicationListControls({
 
   return (
     <div className="list-controls">
-      <div className="toolbar">
+      <div className="toolbar toolbar-split">
         <form
           role="search"
           className="list-search"

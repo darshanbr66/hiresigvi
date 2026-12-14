@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { Avatar } from "../../../shared/components/Avatar";
@@ -266,7 +267,7 @@ export function CandidatesPage() {
             </EmptyState>
           ) : (
             <>
-              <div className="toolbar">
+              <div className="toolbar toolbar-split">
                 <input
                   className="search-input"
                   placeholder="Search by name, email, title, or location…"
@@ -285,7 +286,11 @@ export function CandidatesPage() {
                       <th>Location</th>
                       <th>Experience</th>
                       <th>Source</th>
-                      {canManageCandidates && <th>Actions</th>}
+                      {canManageCandidates && (
+                        <th className="cell-actions">
+                          <span className="th-label-hidden">Actions</span>
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -316,14 +321,18 @@ export function CandidatesPage() {
                           </span>
                         </td>
                         {canManageCandidates && (
-                          <td onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() => openDeleteModal(candidate)}
-                            >
-                              Delete
-                            </button>
+                          <td className="cell-actions" onClick={(e) => e.stopPropagation()}>
+                            <ActionsMenu
+                              label={`Actions for ${candidate.full_name}`}
+                              items={[
+                                {
+                                  label: "Delete",
+                                  icon: "trash",
+                                  danger: true,
+                                  onSelect: () => openDeleteModal(candidate),
+                                },
+                              ]}
+                            />
                           </td>
                         )}
                       </tr>

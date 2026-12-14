@@ -611,6 +611,9 @@
      grid) would silently earn its own horizontal scrollbar here instead of
      wrapping/shrinking as intended. */
   overflow-x: hidden;
+  /* Reserve the scrollbar's lane, so the page doesn't shift sideways when a
+     shorter list (a filter, a page change) stops it scrolling. */
+  scrollbar-gutter: stable;
   padding: 1.75rem 2rem 3rem;
   width: 100%;
   scroll-padding-top: 1rem;

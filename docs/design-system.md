@@ -251,7 +251,7 @@ Contents, and nothing else: a compact dark header (ZPHIREX wordmark · divider �
 the official Zodiac Patent logo linking to zodiacpatent.com in a new tab; on the
 right a quiet "Staff sign in" text link to `/recruiter/login`, hidden below
 400px, and the theme switch), the heading "Explore Opportunities" with one
-supporting line, and four equal cards. No sections, footer or marketing copy.
+supporting line, and five equal cards. No sections, footer or marketing copy.
 
 | Card | Opens | Lists |
 |---|---|---|
@@ -259,6 +259,7 @@ supporting line, and four equal cards. No sections, footer or marketing copy.
 | Internships | `/org/<slug>?view=jobs` | the Open Roles tab: open roles that aren't internships |
 | Campus Hiring | `/org/<slug>?view=jobs` | the Open Roles tab |
 | Training Programs | `/org/<slug>?view=jobs` | the Open Roles tab |
+| Scholarships | `/org/<slug>/scholarship` | the public scholarship page (`features/careers/ScholarshipPage.tsx`) |
 
 The views are filters over the careers page's existing public API data
 (`features/careers/careersView.ts`); the careers page's own tabs are only All (every published role and
@@ -270,9 +271,15 @@ from `VITE_CAREERS_ORG_SLUG` (default `zodiac-patent`,
 
 **Fit.** Header + heading + cards fit the viewport without scrolling on
 laptops/desktops (checked at 1024×640, 1280×720, 1366×768, 1920×1080), tablets
-(820×1180) and phones (390×844); on a 360×640 phone all four cards are visible
-and only the reserved launcher space scrolls. Layout: 2 × 2 from 640px, one
-column below with tighter spacing. Nothing has a fixed height, so nothing
+(820×1180) and phones (390×844) with the original four cards; on a 360×640
+phone those four were visible and only the reserved launcher space scrolled.
+With five cards: from 1024px the grid is 3 + 2 (six tracks, each card two
+wide, equal row heights, the second row centred; up to 78rem wide, with
+taller card padding from 860px viewport height), which fits without scrolling
+at 1920×1080, 1648×928 (cards 400×238) and 1366×768; 1280×720 and 1024×640
+scroll by ~10–25px. Between 640px and
+1023px it stays two columns (the fifth card sits alone on a third row; 820×1180
+scrolls by ~25px). Below 640px: one column with tighter spacing. Nothing has a fixed height, so nothing
 clips on shorter screens — the page just scrolls. Bottom padding reserves room
 for the Zodi launcher, and the one-time Zodi teaser bubble is not shown on
 phones, so neither covers a card.
@@ -284,7 +291,7 @@ blue-grey band `#F5F7F9`, hairlines `#E5E9EE`. The page follows the official
 site's "dark hero → blue rule → light content" structure: header and heading
 sit on a deep navy band (two soft blue radial lights and a faint 22px dot grid
 that fades out — a nod to patent drawings), a 4px `#0092D4` rule (the official
-hero's 5px rule) closes it, and the four white cards lift over that edge onto
+hero's 5px rule) closes it, and the white cards lift over that edge onto
 the blue-grey stage. Cards: navy titles, `#586678` text, `#0074A8` CTAs
 (`#0092D4` is too light for small text on white). Resting state, so the cards
 read as designed before any hover: a surface fading from white to `#F2F7FC`

@@ -355,6 +355,26 @@
   display: flex;
 }
 
+/* desktop: 3 + 2 — six tracks, every card two wide, so all five cards are the
+   same width; the fourth starts on track 2 to centre the second row. Wider
+   than the 2 × 2 grid so three cards per row keep a comfortable width. */
+@media (min-width: 1024px) {
+  .zx-cards {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 1.5rem;
+    max-width: 78rem;
+  }
+
+  .zx-cards > li {
+    grid-column: span 2;
+  }
+
+  .zx-cards > li:nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+}
+
 .zx-card {
   position: relative;
   isolation: isolate;
@@ -485,6 +505,20 @@
     right: -4.6rem;
     width: 11.5rem;
     height: 11.5rem;
+  }
+}
+
+/* desktop 3 + 2: roomier cards; taller only where the viewport has the
+   height for it, so both rows still fit without scrolling */
+@media (min-width: 1024px) {
+  .zx-card {
+    padding-inline: clamp(1.5rem, 2vw, 2.25rem);
+  }
+}
+
+@media (min-width: 1024px) and (min-height: 860px) {
+  .zx-card {
+    padding-block: clamp(1.75rem, 4vh, 2.5rem);
   }
 }
 

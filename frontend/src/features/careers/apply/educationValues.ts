@@ -1,4 +1,4 @@
-import type { EducationDetails, SpecializationCategoryView } from "../../../types/applyFlow";
+import type { EducationDetails } from "../../../types/applyFlow";
 
 /** Longest accepted values, in characters after trimming — the same limits
  * the server enforces (app/services/education/specializations.py). */
@@ -55,23 +55,5 @@ export function toDetails(values: EducationValues): EducationDetails {
     institution: values.institution.trim(),
     completion_year: Number(values.completion_year),
     tenth_marks_percentage: optional(values.tenth_marks_percentage),
-  };
-}
-
-/** Typing suggestions from the server's specialization catalogue — never a
- * restriction. Categories: every category label. Specializations: those of
- * the category the candidate typed, when it names one (any case), otherwise
- * every specialization. */
-export function specializationSuggestions(
-  categories: SpecializationCategoryView[] | undefined,
-  typedCategory: string,
-): { categories: string[]; specializations: string[] } {
-  const all = categories ?? [];
-  const wanted = typedCategory.trim().toLowerCase();
-  const match = all.find((item) => item.label.toLowerCase() === wanted);
-  const pool = match ? [match] : all;
-  return {
-    categories: all.map((item) => item.label),
-    specializations: [...new Set(pool.flatMap((item) => item.specializations.map((s) => s.label)))],
   };
 }

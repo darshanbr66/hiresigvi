@@ -284,11 +284,6 @@ const SPECIALIZATION = /^Specialization(?! category)/;
 const DOCUMENT_INSTRUCTION =
   "Upload your final-year (or consolidated) marks card, provisional certificate or degree certificate for ME/MS/M.Tech/MSc/PhD. PDF, PNG, JPG, up to 5 MB.";
 
-function suggestions(input: HTMLElement): string[] {
-  const list = document.getElementById(input.getAttribute("list") ?? "");
-  return Array.from(list?.querySelectorAll("option") ?? []).map((option) => option.value);
-}
-
 /** What the candidate is told for an AI mismatch (exact wording) and for an
  * unclear or failed check (app/services/education/document_check.py). */
 const UPLOADED_MESSAGE =
@@ -588,7 +583,7 @@ describe("JobApplicationForm — progressive apply flow", () => {
       }
     });
 
-    it("has no Specialization field; the category stays required free text with suggestions", async () => {
+    it("has no Specialization field; the category is required plain free text with no options list", async () => {
       mockApi();
       await reachEducation();
       const categoryInput = await screen.findByLabelText(/Specialization category/);
@@ -597,15 +592,11 @@ describe("JobApplicationForm — progressive apply flow", () => {
       expect(categoryInput).toBeRequired();
       expect(categoryInput).toBeEnabled();
       expect(categoryInput).toHaveAttribute("maxLength", "100");
-      expect(suggestions(categoryInput)).toEqual([
-        "Computer Science & Information Technology",
-        "Electronics & Electrical",
-        "Mechanical & Manufacturing",
-        "Civil & Infrastructure",
-        "Chemical & Materials",
-        "Biotechnology & Biomedical",
-        "Other Technology Domains",
-      ]);
+      expect(categoryInput).toHaveAttribute("placeholder", "Enter your specialization category");
+      // No predefined options: no suggestion list, no select.
+      expect(categoryInput).not.toHaveAttribute("list");
+      expect(document.querySelector("datalist")).toBeNull();
+      expect(screen.queryByRole("option", { name: "Electronics & Electrical" })).not.toBeInTheDocument();
     });
 
     it("sends a category outside the catalogue exactly as typed, trimmed, with no specialization", async () => {

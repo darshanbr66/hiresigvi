@@ -14,7 +14,6 @@ import {
 } from "../api";
 import {
   SPECIALIZATION_CATEGORY_MAX_LENGTH,
-  specializationSuggestions,
   toDetails,
   type EducationValues,
 } from "./educationValues";
@@ -64,7 +63,7 @@ type Phase ={ kind: "idle" } | { kind: "uploading"; progress: number } | { kind:
  * always continues — AI verified, or sent to the recruitment team for manual
  * review when the AI saw a possible mismatch, was unsure or unavailable.
  * The outcome comes only from the server. The specialization category is
- * free text; the catalogue only offers suggestions. (There is no
+ * plain free text, with no list of options to pick from. (There is no
  * Specialization field; an older draft's value is kept as it was.)
  */
 export function EducationStep({
@@ -97,7 +96,6 @@ export function EducationStep({
     qualification: useId(),
     degree: useId(),
     category: useId(),
-    categorySuggestions: useId(),
     institution: useId(),
     year: useId(),
     marks: useId(),
@@ -120,10 +118,6 @@ export function EducationStep({
   });
   const options = optionsQuery.data;
   const selected = options?.options.find((option) => option.key === values.qualification_key);
-  const suggestions = specializationSuggestions(
-    options?.specialization_categories,
-    values.specialization_category,
-  );
   const check = draft.education_check;
   const busy = phase.kind !== "idle";
   const savedKey = draft.education?.qualification_key ?? null;
@@ -371,16 +365,10 @@ export function EducationStep({
               const trimmed = e.target.value.trim();
               if (trimmed !== e.target.value) set("specialization_category", trimmed);
             }}
-            list={ids.categorySuggestions}
             autoComplete="off"
-            placeholder="e.g. Computer Science & Information Technology"
+            placeholder="Enter your specialization category"
             disabled={busy}
           />
-          <datalist id={ids.categorySuggestions}>
-            {suggestions.categories.map((label) => (
-              <option key={label} value={label} />
-            ))}
-          </datalist>
         </FormField>
 
         {selected && (

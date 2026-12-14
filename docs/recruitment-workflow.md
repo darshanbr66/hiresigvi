@@ -289,9 +289,10 @@ of the AI's reading:
   `QUALIFICATION_REVIEW_REQUIRED` activity), never refused.
 
 **Education — specialization category (free text).** After the
-qualification the candidate types a **specialization category** (e.g.
-"Computer Science & Information Technology"). It is required and accepts
-any value: the server trims it, rejects empty or whitespace-only values,
+qualification the candidate types a **specialization category** in a
+plain text field ("Enter your specialization category") — there is no
+dropdown or suggestion list of predefined categories. It is required and
+accepts any value: the server trims it, rejects empty or whitespace-only values,
 and caps it at **100** characters — the same limit in the form, the API
 schema (`specializations.CATEGORY_MAX_LENGTH`) and the database column.
 What the candidate typed is stored as typed (trimmed), never replaced by a
@@ -305,8 +306,9 @@ draft's value is carried through the form unchanged. Historical
 applications keep their specialization and HR still sees it.
 
 The catalogue in `app/services/education/specializations.py` (seven
-categories, stable keys, display labels, served by `qualification-options`)
-only supplies typing suggestions for the category, recognises a catalogue
+categories, stable keys, display labels, still served by
+`qualification-options`) is not offered to the candidate in the form; it
+recognises a catalogue
 specialization when matching a JD's field of study, and resolves **legacy
 records**: drafts, applications and verification runs saved before
 free-text entry hold catalogue keys (`CS_IT`, `AI_ML`, …), which are shown

@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as careersApi from "../careers/api";
 import { CareersPage } from "../careers/CareersPage";
+import { ScholarshipPage } from "../careers/ScholarshipPage";
+import * as scholarshipsApi from "../scholarships/api";
 import { ThemeProvider } from "../theme/ThemeContext";
 import { careersPath } from "./careersOrg";
 import { PublicHomePage } from "./PublicHomePage";
@@ -33,7 +35,7 @@ describe("PublicHomePage", () => {
     expect(document.title).toBe("Careers at Zodiac Patent | ZPHIREX");
   });
 
-  it("shows one heading and exactly four opportunity cards, in order", () => {
+  it("shows one heading and exactly five opportunity cards, in order", () => {
     renderHome();
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Explore Opportunities");
@@ -45,15 +47,16 @@ describe("PublicHomePage", () => {
       "Internships",
       "Campus Hiring",
       "Training Programs",
+      "Scholarships",
     ]);
   });
 
-  it("keeps Open Roles as the one link, to the careers page's All view", () => {
+  it("keeps Open Roles linked to the careers page's All view", () => {
     renderHome();
 
     const list = screen.getByRole("list", { name: "Opportunity categories" });
-    // the only real link (with a destination) among the cards
-    expect(list.querySelectorAll("a[href]")).toHaveLength(1);
+    // the only real links (with a destination): Open Roles and Scholarships
+    expect(list.querySelectorAll("a[href]")).toHaveLength(2);
     expect(careersPath).toBe("/org/zodiac-patent");
     const openRoles = screen.getByRole("link", { name: /^Open Roles/ });
     expect(openRoles).toHaveAttribute("href", "/org/zodiac-patent?view=all");
@@ -63,6 +66,20 @@ describe("PublicHomePage", () => {
     expect(openRoles).toHaveTextContent("Explore current job opportunities.");
     expect(openRoles).toHaveTextContent("View Open Roles");
     expect(openRoles).not.toHaveTextContent("Coming Soon");
+  });
+
+  it("links Scholarships to the public scholarship page with a relative route", () => {
+    renderHome();
+
+    const card = screen.getByRole("link", { name: /^Scholarships/ });
+    expect(card.tagName).toBe("A");
+    expect(card).toHaveAttribute("href", "/org/zodiac-patent/scholarship");
+    expect(card).toHaveAttribute("class", "zx-card");
+    expect(card).not.toHaveAttribute("aria-disabled");
+    expect(card.querySelector(".zx-card-icon svg")).not.toBeNull();
+    expect(card).toHaveTextContent("Explore scholarship opportunities.");
+    expect(card.querySelector(".zx-card-cta")).toHaveTextContent("View Scholarships");
+    expect(card).not.toHaveTextContent("Coming Soon");
   });
 
   it.each([
@@ -93,7 +110,7 @@ describe("PublicHomePage", () => {
     const { container } = renderHome();
 
     const decos = container.querySelectorAll(".zx-card-deco");
-    expect(decos).toHaveLength(4);
+    expect(decos).toHaveLength(5);
     for (const deco of decos) expect(deco).toHaveAttribute("aria-hidden", "true");
   });
 
@@ -102,7 +119,7 @@ describe("PublicHomePage", () => {
 
     expect(container.querySelector("footer")).toBeNull();
     expect(container.querySelectorAll("section")).toHaveLength(0);
-    expect(container.textContent).not.toMatch(/FAQ|Work Areas|Scholarship|Training Academy|About Zodiac/i);
+    expect(container.textContent).not.toMatch(/FAQ|Work Areas|Training Academy|About Zodiac/i);
   });
 
   it("keeps the staff sign-in as a quiet header link", () => {
@@ -122,6 +139,7 @@ describe("homepage card -> careers tab", () => {
   function renderHomeWithCareers() {
     vi.spyOn(careersApi, "listOpenJobs").mockResolvedValue([]);
     vi.spyOn(careersApi, "listPublicPrograms").mockResolvedValue([]);
+    vi.spyOn(scholarshipsApi, "listPublicScholarships").mockResolvedValue([]);
     vi.spyOn(careersApi, "getPublicOrganization").mockResolvedValue({
       name: "Zodiac Patent",
       slug: "zodiac-patent",
@@ -135,6 +153,7 @@ describe("homepage card -> careers tab", () => {
             <Routes>
               <Route path="/" element={<PublicHomePage />} />
               <Route path="/org/:slug" element={<CareersPage />} />
+              <Route path="/org/:slug/scholarship" element={<ScholarshipPage />} />
             </Routes>
           </MemoryRouter>
         </ThemeProvider>
@@ -142,7 +161,7 @@ describe("homepage card -> careers tab", () => {
     );
   }
 
-  const renderedCards = (container: HTMLElement) => expect(container.querySelectorAll(".zx-card")).toHaveLength(4);
+  const renderedCards = (container: HTMLElement) => expect(container.querySelectorAll(".zx-card")).toHaveLength(5);
 
   it.each(["Internships", "Campus Hiring", "Training Programs"])(
     "%s goes nowhere on click, keyboard or touch",
@@ -174,5 +193,14 @@ describe("homepage card -> careers tab", () => {
     expect(within(tabs).getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
     const other = tab === "All" ? "Open Roles" : "All";
     expect(within(tabs).getByRole("link", { name: other })).not.toHaveAttribute("aria-current");
+  });
+
+  it("Scholarships opens the public scholarship page", async () => {
+    renderHomeWithCareers();
+
+    fireEvent.click(screen.getByRole("link", { name: /^Scholarships/ }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: /Fund your studies/ })).toBeInTheDocument();
+    expect(scholarshipsApi.listPublicScholarships).toHaveBeenCalledWith("zodiac-patent");
   });
 });

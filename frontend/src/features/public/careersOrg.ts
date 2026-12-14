@@ -1,4 +1,5 @@
 import type { CareersView } from "../careers/careersView";
+import { scholarshipPath } from "../careers/scholarshipContent";
 
 /**
  * The organization whose careers site this deployment's homepage presents.
@@ -18,6 +19,12 @@ export const careersPath = `/org/${CAREERS_ORG_SLUG}`;
  * with the All tab selected. */
 export function careersViewPath(view: CareersView | "all"): string {
   return `${careersPath}?view=${view}`;
+}
+
+/** Where a homepage card opens: a careers-page view, or the organization's
+ * public scholarship page. Always a relative app route. */
+export function opportunityPath(destination: CareersView | "all" | "scholarship"): string {
+  return destination === "scholarship" ? scholarshipPath(CAREERS_ORG_SLUG) : careersViewPath(destination);
 }
 
 /**

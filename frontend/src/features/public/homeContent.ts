@@ -1,9 +1,10 @@
 /**
  * Copy for the public ZPHIREX homepage — a compact opportunity picker for
  * Zodiac Patent candidates (many arrive from a newspaper advertisement and
- * just need to choose a path). Four cards, nothing else: no marketing
+ * just need to choose a path). Five cards, nothing else: no marketing
  * sections, no long copy. Open Roles opens the careers page's All view
- * (`view=all`: every published role and program). Internships, Campus Hiring
+ * (`view=all`: every published role and program); Scholarships opens the
+ * public scholarship page (`/org/<slug>/scholarship`). Internships, Campus Hiring
  * and Training Programs are not open yet: shown as inactive "Coming Soon"
  * cards that go nowhere (`comingSoon`). Listings come from live data only.
  */
@@ -16,11 +17,12 @@ export const OFFICIAL_SITE_URL = "https://zodiacpatent.com/";
  * wordmark is white, so it is shown on the dark brand header only. */
 export const ORGANIZATION_LOGO_SRC = "/brand/zodiac-patent-logo.png";
 
-export type OpportunityGlyphName = "jobs" | "internships" | "campus" | "programs";
+export type OpportunityGlyphName = "jobs" | "internships" | "campus" | "programs" | "scholarship";
 
-/** Which careers-page view a card opens: `jobs` is the Open Roles filter;
- * `all` is the All view (the careers page lists everything for it). */
-export type OpportunityDestination = "jobs" | "all";
+/** Where a card opens: `jobs` is the careers page's Open Roles filter;
+ * `all` is its All view (it lists everything for it); `scholarship` is the
+ * organization's public scholarship page. */
+export type OpportunityDestination = "jobs" | "all" | "scholarship";
 
 export interface OpportunityCard {
   id: string;
@@ -71,5 +73,13 @@ export const OPPORTUNITIES: OpportunityCard[] = [
     text: "Discover training and trainee opportunities.",
     cta: "Coming Soon",
     comingSoon: true,
+  },
+  {
+    id: "scholarship",
+    destination: "scholarship",
+    glyph: "scholarship",
+    title: "Scholarships",
+    text: "Explore scholarship opportunities.",
+    cta: "View Scholarships",
   },
 ];

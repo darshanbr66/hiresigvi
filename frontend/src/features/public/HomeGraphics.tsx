@@ -48,6 +48,13 @@ const GLYPHS: Record<OpportunityGlyphName, React.ReactNode> = {
       <path d="M12 6.5v13" />
     </>
   ),
+  // award: scholarship
+  scholarship: (
+    <>
+      <circle cx="12" cy="8.5" r="5.5" />
+      <path d="m8.5 13-1 8 4.5-2.5 4.5 2.5-1-8" />
+    </>
+  ),
 };
 
 export function OpportunityGlyph({ name, size = 24 }: { name: OpportunityGlyphName; size?: number }) {

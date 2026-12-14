@@ -2,16 +2,17 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "../../shared/components/Icon";
 import { ThemeToggle } from "../theme/ThemeToggle";
-import { careersViewPath } from "./careersOrg";
+import { opportunityPath } from "./careersOrg";
 import { OpportunityGlyph, ZphirexWordmark } from "./HomeGraphics";
 import { OFFICIAL_SITE_URL, OPPORTUNITIES, ORGANIZATION_LOGO_SRC, ORGANIZATION_NAME } from "./homeContent";
 
 /**
  * The public ZPHIREX homepage — a single-screen opportunity picker for
  * Zodiac Patent candidates. A compact brand header (ZPHIREX with Zodiac
- * Patent's official logo), one heading, and four cards — Open Jobs,
- * Internships, Campus Hiring, Training Programs — each opening the matching
- * careers-page view (careers/careersView.ts). No marketing sections and no
+ * Patent's official logo), one heading, and five cards — Open Roles,
+ * Internships, Campus Hiring, Training Programs, Scholarships — each opening
+ * the matching careers-page view (careers/careersView.ts) or, for
+ * Scholarships, the public scholarship page. No marketing sections and no
  * footer: it is sized to fit the viewport without scrolling. The staff sign-in
  * is a quiet header link, not a call to action.
  */
@@ -74,7 +75,7 @@ export function PublicHomePage() {
                     </span>
                   </div>
                 ) : (
-                  <Link to={careersViewPath(card.destination)} className="zx-card">
+                  <Link to={opportunityPath(card.destination)} className="zx-card">
                     {/* decoration only: corner rings and dot pattern (styles/home.css) */}
                     <span className="zx-card-deco" aria-hidden="true" />
                     <span className="zx-card-icon">

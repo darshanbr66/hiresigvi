@@ -189,6 +189,90 @@ properties, all implemented in `app/services/email_verification_service.py`:
   markup characters. Date of birth must be in the past and give an age from 16 to 100.
   Languages must be real names (1–15 of them), and URLs are validated.
 
+### 6b. Application submission location
+
+The careers-site, campus-drive and recruitment-program application forms can
+record the **city** a candidate submitted an application from
+(`frontend/src/features/careers/apply/submissionLocation.ts`,
+`app/services/application_location_service.py`). Scholarship applications,
+the logged-in candidate portal, and staff-created or imported applications
+don't collect it. Their location stays NULL ("not recorded").
+
+**What is collected.** The city name and the outcome (`submission_location_source`).
+No other place level (district, state, country), street, postcode, IP
+address or coordinate is stored.
+
+**Consent.**
+- Before anything is requested, the review step explains the purpose: "Allow
+  us to identify your approximate city to help us understand application
+  locations. Your precise location will not be displayed to recruiters."
+- The browser's geolocation prompt appears only after the candidate presses
+  "Share my location". Nothing is requested on page load.
+- "Not now", withdrawing ("Don't share"), refusing the prompt, an
+  unsupported browser, an insecure page, a timeout or a failed city lookup
+  all leave the submit button enabled. Each is recorded as its own outcome:
+  `NOT_SHARED`, `PERMISSION_DENIED`, `UNAVAILABLE` or `GEOCODING_FAILED`.
+  `BROWSER_GPS` means the city was identified.
+
+**City resolution happens in the candidate's browser.**
+- The browser asks for coarse accuracy (`enableHighAccuracy: false`) and
+  immediately calls BigDataCloud's free client-side reverse geocoding
+  (`https://api.bigdatacloud.net/data/reverse-geocode-client`). It needs no
+  API key, account or contact address. Its fair-use policy requires the
+  call to come from the device that obtained the position with the user's
+  permission, and forbids sending coordinates to a server first. Calling it
+  from our backend is refused (HTTP 402), so the backend has no
+  reverse-geocoding code or configuration.
+- Only `latitude`, `longitude` and `localityLanguage=en` are sent, without
+  cookies or a referrer. BigDataCloud also sees the candidate's IP address,
+  as with any request. It states that it uses the coordinate/IP pairing
+  anonymously to improve its IP geolocation and doesn't link it to
+  individuals. Its pages don't state a retention period.
+- Only the response's `city` is read. An empty city (common in rural
+  areas) is never replaced by the locality, district or state. It becomes
+  `GEOCODING_FAILED`, as do a failed, refused or timed-out (8 s) lookup and
+  a name that isn't a valid city name.
+- The lookup is never made without coordinates, because BigDataCloud would
+  then fall back to IP geolocation. There is no IP-based location anywhere.
+
+**Coordinates never leave the candidate's device except to that lookup.**
+- They exist only inside `requestSubmissionLocation` and are discarded
+  once the city is known. They are not kept in React state, localStorage or
+  sessionStorage.
+- The submit request carries only `location_source` and, for `BROWSER_GPS`,
+  `location_city`. The backend has no coordinate fields: any it receives
+  are ignored, never read. There are no coordinate columns, and coordinates
+  are not logged, audited or returned by any API.
+- The server re-validates the city (letters with their combining marks,
+  digits, spaces and `.,'’()-`, at most 120 characters) and requires it
+  exactly with `BROWSER_GPS`. Validation errors don't echo submitted
+  values.
+
+**Who sees what.**
+- The location is stored per application (`applications.submission_*`),
+  never on `candidates`. The candidate's profile `location`, where they say
+  they live, is never changed by it.
+- Recruiters with `application.read` see one value in both the Applications
+  table's "Submitted from" column and the detail page's "Submitted from"
+  card: the city; "Not shared" (`NOT_SHARED`, `PERMISSION_DENIED`);
+  "Unavailable" (`UNAVAILABLE`); or "Not available" (`GEOCODING_FAILED`).
+  The table shows `—` when nothing was recorded, and the card is then not
+  shown.
+- The API exposes `submission_location_source` and `submission_city` only.
+- The earlier `application.location.read` permission and coordinate endpoint
+  were removed (migration `8e2f3a4b5c6d`).
+
+**Tenant isolation and retention.** The columns live on `applications`, so
+the existing `organization_id` scoping and RLS policy cover them. They have no
+separate retention period: they are kept and deleted with the application
+(candidate/application deletion and reapply clearing remove them with the
+row).
+
+**Content Security Policy.** None is set yet
+(`deploy/vps/nginx/snippets/zphirex-security-headers.conf`). Adding one later
+must allow `connect-src https://api.bigdatacloud.net`, or every lookup will
+fail as `GEOCODING_FAILED`, without blocking submissions.
+
 ## 7. Data exposure boundaries
 
 - Public API: job listing/detail fields only — no candidate data, no

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.application import (
     ApplicationEducationStatus,
+    ApplicationLocationSource,
     ApplicationSource,
     ApplicationStatus,
 )
@@ -85,12 +86,21 @@ class ApplicationResponse(BaseModel):
     #: The job's qualification requirements were ambiguous at submission:
     #: HR must check eligibility against the JD.
     eligibility_review_required: bool = False
+    #: Timezone-aware (stored as `timestamptz`); clients format it in the
+    #: viewer's own timezone.
     applied_at: datetime
     created_at: datetime
     updated_at: datetime
     resume_id: uuid.UUID | None = None
     resume_filename: str | None = None
     deleted_at: datetime | None = None
+    #: Where the candidate submitted it from (docs/security.md § 6b): how
+    #: the location was obtained, and the city only. None source = not
+    #: recorded; None city = not resolved, never another area in its place.
+    #: The other administrative areas are stored but not exposed, and no
+    #: coordinates exist anywhere to expose.
+    submission_location_source: ApplicationLocationSource | None = None
+    submission_city: str | None = None
 
 
 class EducationDocumentEntry(BaseModel):

@@ -99,6 +99,49 @@ describe("ApplicationsPage — server-side search and filters", () => {
     expect(screen.getByText("Showing 1–2 of 2 applications")).toBeInTheDocument();
   });
 
+  it("shows the applied date with weekday and time, and the city or the location status", async () => {
+    const appliedAt = "2026-09-01T09:05:00+00:00";
+    list.mockResolvedValue(
+      pageOf([
+        makeApplication(1, {
+          applied_at: appliedAt,
+          submission_location_source: "BROWSER_GPS",
+          submission_city: "Mysuru",
+        }),
+        makeApplication(2, { submission_location_source: "PERMISSION_DENIED" }),
+        makeApplication(3, { submission_location_source: "NOT_SHARED" }),
+        makeApplication(4, { submission_location_source: "UNAVAILABLE" }),
+        makeApplication(5, { submission_location_source: "GEOCODING_FAILED" }),
+        // Shared, but without a city: no other area stands in for it.
+        makeApplication(6, { submission_location_source: "BROWSER_GPS", submission_city: null }),
+        // Nothing recorded (staff-added, or before location capture).
+        makeApplication(7),
+      ]),
+    );
+    renderPage();
+
+    const first = (await screen.findByText("Candidate 1")).closest("tr")!;
+    expect(screen.getByRole("columnheader", { name: "Submitted from" })).toBeInTheDocument();
+    // Same instant, formatted in the viewer's timezone — never date-only.
+    const instant = new Date(appliedAt);
+    const time = first.querySelector("td.cell-applied time")!;
+    expect(time).toHaveAttribute("dateTime", appliedAt);
+    expect(time).toHaveTextContent(instant.toLocaleDateString(undefined, { weekday: "short" }));
+    expect(time).toHaveTextContent(
+      instant.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" }),
+    );
+    expect(first.querySelector("td.cell-applied-from")?.textContent).toBe("Mysuru");
+
+    const cell = (n: number) => screen.getByText(`Candidate ${n}`).closest("tr")!.querySelector("td.cell-applied-from")!;
+    expect(cell(2).textContent).toBe("Not shared");
+    expect(cell(2)).toHaveAttribute("title", expect.stringMatching(/declined/));
+    expect(cell(3).textContent).toBe("Not shared");
+    expect(cell(4).textContent).toBe("Unavailable");
+    expect(cell(5).textContent).toBe("Not available");
+    expect(cell(6).textContent).toBe("Not available");
+    expect(cell(7).textContent).toBe("—");
+  });
+
   it("never downloads everything to filter it in the browser", async () => {
     renderPage();
     await screen.findByText("Candidate 1");

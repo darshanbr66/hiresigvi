@@ -5,6 +5,8 @@ import { ApiError } from "../../../lib/apiClient";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { EducationDocumentsCard } from "./EducationDocumentsCard";
 import { EducationReviewCard } from "./EducationReviewCard";
+import { formatAppliedAt } from "./applicationDisplay";
+import { SubmissionLocationCard } from "./SubmissionLocationCard";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { Modal } from "../../../shared/components/Modal";
@@ -302,6 +304,7 @@ export function ApplicationDetailPage() {
   const application = applicationQuery.data;
   const nextStatuses = APPLICATION_TRANSITIONS[application.status];
   const latestScreening = screeningQuery.data?.[0] ?? null;
+  const appliedAt = formatAppliedAt(application.applied_at);
 
   return (
     <div className="stack-lg">
@@ -314,7 +317,10 @@ export function ApplicationDetailPage() {
             <Link to={`/recruiter/candidates/${application.candidate_id}`}>
               {application.candidate_full_name}
             </Link>{" "}
-            · Applied {new Date(application.applied_at).toLocaleDateString()}
+            · Applied{" "}
+            <time dateTime={application.applied_at}>
+              {appliedAt.weekday}, {appliedAt.date}, {appliedAt.time}
+            </time>
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
@@ -425,6 +431,8 @@ export function ApplicationDetailPage() {
           </section>
 
           <EducationDocumentsCard applicationId={applicationId} token={token} />
+
+          <SubmissionLocationCard application={application} />
 
           {application.education_verification_status && (
             <EducationReviewCard

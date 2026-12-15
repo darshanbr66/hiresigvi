@@ -87,6 +87,8 @@ def to_response(application: Application) -> ApplicationResponse:
         resume_id=application.resume.id if application.resume else None,
         resume_filename=application.resume.original_filename if application.resume else None,
         deleted_at=application.deleted_at,
+        submission_location_source=application.submission_location_source,
+        submission_city=application.submission_city,
     )
 
 

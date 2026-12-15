@@ -13,7 +13,8 @@ every rule.
     POST .../apply/draft/education/document Step 4 upload + AI check
     POST .../apply/draft/education/recheck  re-run the check
     POST .../apply/draft/education/manual-review
-    POST .../apply                          Step 6: resume + submit
+    POST .../apply                          Step 6: resume + submit (+ the
+                                            optional submission location)
 
 The verification token travels in the request body (or form), never in a
 URL, so it doesn't end up in access logs.
@@ -35,6 +36,7 @@ from app.api.v1.public.candidate_intake import (
     get_candidate_intake_rate_limiters,
     resolve_organization,
 )
+from app.api.v1.public.submission_location import submission_location_form
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.session import get_db
@@ -50,6 +52,7 @@ from app.schemas.application_draft import (
     SpecializationCategoryView,
     SpecializationView,
 )
+from app.schemas.application_location import SubmissionLocationInput
 from app.schemas.public import PublicApplicationResult
 from app.schemas.public_campus_drive import PublicCampusDriveApplicationResult
 from app.services import (
@@ -287,6 +290,7 @@ def build_router(
         email_verification_token: str = Form(..., min_length=1, max_length=200),
         resume: UploadFile = File(...),
         tenth_marks_card: UploadFile | None = File(default=None),
+        submission_location: SubmissionLocationInput | None = Depends(submission_location_form),
         ctx: ApplyContext = Depends(context),
         db: AsyncSession = Depends(get_db),
         storage: ResumeStorage = Depends(get_resume_storage),
@@ -309,6 +313,7 @@ def build_router(
             resume_filename=resume.filename or "resume.pdf",
             resume_bytes=resume_bytes,
             marks_card=await read_marks_card(tenth_marks_card),
+            submission_location=submission_location,
         )
         return to_result(ctx, result)
 

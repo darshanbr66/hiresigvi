@@ -24,6 +24,7 @@ import {
   useApplicationListState,
 } from "./applicationFilters";
 import { ApplicationListControls, type FilterField } from "./ApplicationListControls";
+import { formatAppliedAt, submissionLocationDisplay } from "./applicationDisplay";
 import { createApplication, deleteApplication, listApplicationsPage } from "./api";
 import { ResumeExportModal, type ResumeExportSource } from "./ResumeExportModal";
 import {
@@ -361,7 +362,7 @@ export function ApplicationsPage() {
         )}
       </div>
 
-      {applicationsQuery.isPending && <SkeletonTable columns={7} />}
+      {applicationsQuery.isPending && <SkeletonTable columns={8} />}
 
       {applicationsQuery.isError && !canManageApplications && (
         <Alert>You do not have permission to view applications.</Alert>
@@ -441,7 +442,7 @@ export function ApplicationsPage() {
               }
               aria-busy={applicationsQuery.isPlaceholderData}
             >
-              <table className="data-table">
+              <table className="data-table applications-table">
                 <thead>
                   <tr>
                     {canExport && (
@@ -461,6 +462,7 @@ export function ApplicationsPage() {
                     <th>Status</th>
                     <th>Source</th>
                     <th>Applied</th>
+                    <th>Submitted from</th>
                     <th>Resume</th>
                     {canManageApplications && (
                       <th className="cell-actions">
@@ -504,7 +506,7 @@ export function ApplicationsPage() {
                       <td>
                         <span className="badge badge-inactive">{application.source}</span>
                       </td>
-                      <td>{new Date(application.applied_at).toLocaleDateString()}</td>
+                      <AppliedCells application={application} />
                       <td>{application.resume_id ? "Yes" : "—"}</td>
                       {canManageApplications && (
                         <td className="cell-actions" onClick={(e) => e.stopPropagation()}>
@@ -681,5 +683,34 @@ export function ApplicationsPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** The applied date with weekday and time (viewer's timezone, zone named)
+ * beneath, and where the candidate applied from: the city, or the outcome
+ * when there is none (applicationDisplay.ts). "—" when nothing was recorded. */
+function AppliedCells({ application }: { application: ApplicationResponse }) {
+  const applied = formatAppliedAt(application.applied_at);
+  const location = submissionLocationDisplay(application);
+  return (
+    <>
+      <td className="cell-applied">
+        <time dateTime={application.applied_at}>
+          {applied.date}
+          <span className="cell-sub">
+            {applied.weekday} · {applied.time}
+          </span>
+        </time>
+      </td>
+      <td className="cell-applied-from" title={location?.explanation ?? "Not recorded"}>
+        {location === null ? (
+          <span className="muted">—</span>
+        ) : location.isCity ? (
+          location.text
+        ) : (
+          <span className="muted">{location.text}</span>
+        )}
+      </td>
+    </>
   );
 }

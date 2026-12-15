@@ -193,9 +193,32 @@ configured; recorded in `docs/ai-screening.md` once a provider is chosen.
 (APPLIED/AI_SCREENED_OUT/UNDER_REVIEW/SCREENING/ASSESSMENT_INVITED/
 ASSESSMENT_STARTED/ASSESSMENT_COMPLETED/SHORTLISTED/INTERVIEW/SELECTED/
 REJECTED/HIRED), source (PORTAL/RECRUITER_ADDED/CAMPUS_IMPORT/REFERRAL/OTHER/
-HR_MATCH), applied_at,
+HR_MATCH), applied_at (timestamptz),
 resume_id NULL (the resume used for this specific application, may differ
-across applications), created_at, updated_at`
+across applications), submission_location_source NULL
+(BROWSER_GPS/PERMISSION_DENIED/UNAVAILABLE/NOT_SHARED/GEOCODING_FAILED),
+submission_city NULL (varchar(120)), created_at, updated_at`
+
+Submission location (migrations `7c1d2e3f4a5b`, `8e2f3a4b5c6d` and
+`9a4b5c6d7e8f`, docs/security.md § 6b) records the city the candidate
+submitted *this* application from, distinct from `candidates.location`.
+
+- `submission_city` is the city the candidate's own browser identified from
+  a position they chose to share. There are **no coordinate columns**: the
+  coordinates never reach the server.
+- NULL source means not recorded (staff-added, imported, candidate portal,
+  or before location capture existed). `BROWSER_GPS` means "city
+  identified"; every other source has no city, and no other place level is
+  ever put in its place.
+- `ck_applications_submission_city_matches_source`: a city exists exactly
+  when the source is `BROWSER_GPS`.
+- No index: nothing filters or sorts by these columns.
+- History: `7c1d2e3f4a5b` added coordinate, accuracy and region columns.
+  `8e2f3a4b5c6d` replaced them with city/taluk/district/state/country, and
+  `9a4b5c6d7e8f` keeps only the city: it drops the other levels and
+  `submission_location_captured_at`, and turns `BROWSER_GPS` rows without a
+  city into `GEOCODING_FAILED`. All three migrations keep every row.
+
 Unique: `(candidate_id, job_id)` — one active application per candidate per
 job; re-applying after `REJECTED` is a product decision deferred to Phase 3
 (likely: allow after a cooldown or on job re-open, tracked via a new row

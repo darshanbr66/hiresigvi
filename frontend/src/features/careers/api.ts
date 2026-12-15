@@ -1,4 +1,9 @@
 import { apiClient } from "../../lib/apiClient";
+import {
+  NOT_SHARED,
+  appendSubmissionLocation,
+  type SubmissionLocationReport,
+} from "./apply/submissionLocation";
 import type {
   ApplicantStatus,
   ApplicantStatusQuery,
@@ -194,8 +199,10 @@ export async function applyToProgram(
   verificationToken: string,
   marksCard: File | null,
   declaration: ProgramDeclaration,
+  location: SubmissionLocationReport = NOT_SHARED,
 ): Promise<PublicApplicationResult> {
   const formData = buildApplicationFormData(values, resume, verificationToken, marksCard);
+  appendSubmissionLocation(formData, location);
   formData.append("education_level", declaration.education_level);
   if (declaration.study_year.trim()) formData.append("study_year", declaration.study_year.trim());
   formData.append("specialization", declaration.specialization.trim());
@@ -282,20 +289,23 @@ export function requestEducationManualReview(base: string, auth: DraftAuth) {
   return apiClient.post<DraftView>(`${base}/apply/draft/education/manual-review`, auth);
 }
 
-/** Step 6: the resume (and optional 10th marks card) — everything else
- * comes from the draft the server holds. */
+/** Step 6: the resume (and optional 10th marks card), plus where the
+ * candidate is applying from — everything else comes from the draft the
+ * server holds. */
 export function submitApplicationDraft(
   base: string,
   auth: DraftAuth,
   resume: File,
   marksCard: File | null,
   onProgress: (fraction: number) => void,
+  location: SubmissionLocationReport = NOT_SHARED,
 ) {
   const formData = new FormData();
   formData.append("email", auth.email);
   formData.append("email_verification_token", auth.email_verification_token);
   formData.append("resume", resume);
   if (marksCard) formData.append("tenth_marks_card", marksCard);
+  appendSubmissionLocation(formData, location);
   return apiClient.postFormWithProgress<PublicApplicationResult | PublicCampusDriveApplicationResult>(
     `${base}/apply`,
     formData,

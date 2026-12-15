@@ -45,11 +45,14 @@ PUT  /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education/document       (multipart: email, email_verification_token, document)
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education/recheck        -- re-run the AI check
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education/manual-review  -- only when allowed
-POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply             (multipart: email, email_verification_token, resume, tenth_marks_card?)
+POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply             (multipart: email, email_verification_token, resume, tenth_marks_card?,
+                                                                              location_source?, location_city? — security.md § 6b; the
+                                                                              browser resolves the city itself: no coordinates are accepted)
 GET  /api/v1/public/organizations/{org_slug}/programs                       -- published recruitment programs
 GET  /api/v1/public/programs/{program_id}                                   -- approved disclosures, eligibility, terms
 POST /api/v1/public/programs/{program_id}/applicant-status | email-verification/request | email-verification/verify
-POST /api/v1/public/programs/{program_id}/apply/precheck | apply             (multipart: careers form + education declaration + terms)
+POST /api/v1/public/programs/{program_id}/apply/precheck | apply             (multipart: careers form + education declaration + terms;
+                                                                              apply also takes the optional location_* fields above)
 ```
 Programs: `docs/programs.md` § 3.
 
@@ -180,7 +183,8 @@ POST /api/v1/assessment/invitations/{token}/submit
 ```
 GET/POST      /api/v1/recruiter/jobs
 GET/PATCH     /api/v1/recruiter/jobs/{job_id}
-GET/POST      /api/v1/recruiter/candidates
+GET/POST      /api/v1/recruiter/candidates                          (GET rows also carry `skills`: the labels extracted from
+                                                                         the candidate's current resume, [] when none)
 GET/PATCH     /api/v1/recruiter/candidates/{candidate_id}
 POST          /api/v1/recruiter/candidates/{candidate_id}/delete       (candidate.delete; {reason} required. PERMANENTLY
                                                                          deletes the candidate, every application and all
@@ -211,7 +215,11 @@ POST          /api/v1/recruiter/candidates/{candidate_id}/grant-reapply (candida
                                                                          cleared_application_count}; 404 unknown/other tenant/
                                                                          deleted; 409 `reapply_not_restricted` if nothing to lift)
 GET           /api/v1/recruiter/applications                  (application.read; searched, filtered, sorted and paged
-                                                                in the database — see "Applications list" below)
+                                                                in the database — see "Applications list" below. Each
+                                                                row has `applied_at` (timestamptz, ISO 8601 with offset)
+                                                                and `submission_location_source` + `submission_city`
+                                                                only — the only location stored; no coordinates exist —
+                                                                security.md § 6b)
 POST          /api/v1/recruiter/applications/resume-export/preview  (application.resume.export; counts for a bulk
                                                                 resume download — see "Bulk resume download" below)
 POST          /api/v1/recruiter/applications/resume-export    (application.resume.export; the bulk download itself:

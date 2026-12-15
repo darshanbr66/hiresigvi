@@ -7,6 +7,7 @@ from app.models.admin_message import AdminConversation, AdminMessage
 from app.models.application import (
     Application,
     ApplicationEducationStatus,
+    ApplicationLocationSource,
     ApplicationSource,
     ApplicationStatus,
     ApplicationStatusHistory,
@@ -129,6 +130,7 @@ __all__ = [
     "Job",
     "JobStatus",
     "Application",
+    "ApplicationLocationSource",
     "ApplicationSource",
     "ApplicationStatus",
     "ApplicationStatusHistory",

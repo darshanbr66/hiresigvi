@@ -3,10 +3,20 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
+from sqlalchemy.sql.elements import conv
 
 from app.db.base import Base
 from app.db.mixins import TenantScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
@@ -67,6 +77,33 @@ class ApplicationEducationStatus(StrEnum):
     MANUAL_REVIEW = "MANUAL_REVIEW"
 
 
+class ApplicationLocationSource(StrEnum):
+    """How `submission_city` on an Application was (or wasn't) obtained —
+    the self-service apply flows record one of these at submission
+    (app/services/application_location_service.py). NULL = not recorded:
+    staff-created/imported applications, the candidate portal, and every
+    application from before location capture existed.
+
+    Location is only ever requested after the candidate chooses to share it
+    (docs/security.md § 6b); declining, failing or skipping never blocks
+    applying. The candidate's browser resolves the city itself, so the
+    server never receives coordinates."""
+
+    #: Shared, and the city was identified.
+    BROWSER_GPS = "BROWSER_GPS"
+    #: The candidate chose to share, then refused the browser's prompt.
+    PERMISSION_DENIED = "PERMISSION_DENIED"
+    #: The candidate chose to share, but no position could be obtained
+    #: (unsupported browser, insecure page, timeout, no fix).
+    UNAVAILABLE = "UNAVAILABLE"
+    #: The candidate submitted without sharing ("Not now", withdrawn, or
+    #: never asked).
+    NOT_SHARED = "NOT_SHARED"
+    #: The browser gave a position, but no city could be identified from
+    #: it (lookup failed, timed out, or knows no city there).
+    GEOCODING_FAILED = "GEOCODING_FAILED"
+
+
 class Application(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
     """The relationship between one Candidate and one Job — carries all
     workflow state (CLAUDE.md § 2: "Candidate != Application"). `resume` is
@@ -89,6 +126,16 @@ class Application(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
             "candidate_id",
             "applied_at",
             postgresql_where="is_self_service",
+        ),
+        # Submission location (migrations 7c1d2e3f4a5b, 8e2f3a4b5c6d,
+        # 9a4b5c6d7e8f): a city exists exactly when the source is
+        # BROWSER_GPS. `conv`: the name is final, not run through the
+        # ck_%(table_name)s_ naming convention.
+        CheckConstraint(
+            "(submission_location_source IS NOT NULL "
+            "AND submission_location_source = 'BROWSER_GPS') = "
+            "(submission_city IS NOT NULL)",
+            name=conv("ck_applications_submission_city_matches_source"),
         ),
     )
 
@@ -161,6 +208,18 @@ class Application(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
     #: matched, and the reasons HR was asked to check eligibility. NULL for
     #: applications created any other way, or before it was recorded.
     education_eligibility: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    #: The city the candidate submitted this application from — per
+    #: application, not on the Candidate profile (whose `location` is where
+    #: they say they live): the same person may apply from elsewhere later.
+    #: Only a city the candidate's browser resolved from a position they
+    #: agreed to share (docs/security.md § 6b); no coordinates are ever
+    #: received or stored. NULL unless the source is BROWSER_GPS.
+    submission_location_source: Mapped[ApplicationLocationSource | None] = mapped_column(
+        Enum(ApplicationLocationSource, name="application_location_source", native_enum=True),
+        nullable=True,
+    )
+    submission_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
     # Soft delete — same rationale/shape as Candidate's (app/models/candidate.py).
     # A hard DELETE here would CASCADE away AssessmentInvitation/

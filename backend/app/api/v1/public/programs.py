@@ -24,11 +24,13 @@ from app.api.v1.public.candidate_intake import (
     resolve_organization,
     verified_response,
 )
+from app.api.v1.public.submission_location import submission_location_form
 from app.db.session import get_db
 from app.integrations.storage import ResumeStorage, get_resume_storage
 from app.models.candidate import EducationLevel
 from app.models.organization import Organization
 from app.models.program import ProgramStatus, RecruitmentProgram
+from app.schemas.application_location import SubmissionLocationInput
 from app.schemas.institution import InstitutionSummary
 from app.schemas.program import (
     ProgramEducationDeclaration,
@@ -251,6 +253,7 @@ async def apply_to_program(
     program_id: uuid.UUID,
     declaration: ProgramEducationDeclaration = Depends(program_declaration),
     submission: ApplicantSubmission = Depends(applicant_submission),
+    submission_location: SubmissionLocationInput | None = Depends(submission_location_form),
     db: AsyncSession = Depends(get_db),
     storage: ResumeStorage = Depends(get_resume_storage),
 ) -> PublicProgramApplicationResult:
@@ -265,6 +268,7 @@ async def apply_to_program(
         resume_filename=submission.resume_filename,
         resume_bytes=submission.resume_bytes,
         marks_card=submission.marks_card,
+        submission_location=submission_location,
     )
     application = result.submission.application
     return PublicProgramApplicationResult(

@@ -1069,6 +1069,96 @@
   overflow-wrap: anywhere;
 }
 
+/* Candidates table: one compact row per candidate. Email/phone and
+   title/company share a cell (second line in .cell-sub); key skills are at
+   most three small badges plus "+N". Below 900px the skills column gives
+   way (the detail page lists them) and the menu column stays pinned. */
+:root[data-surface="dashboard"] .candidates-table td {
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+:root[data-surface="dashboard"] .candidates-table th,
+:root[data-surface="dashboard"] .candidates-table .cell-nowrap {
+  white-space: nowrap;
+}
+
+:root[data-surface="dashboard"] .candidates-table .cell-contact {
+  min-width: 10rem;
+  max-width: 16rem;
+}
+
+:root[data-surface="dashboard"] .candidates-table .cell-role {
+  min-width: 9rem;
+  max-width: 16rem;
+}
+
+:root[data-surface="dashboard"] .candidates-table .cell-location {
+  min-width: 6rem;
+  max-width: 12rem;
+}
+
+:root[data-surface="dashboard"] .candidates-table .col-skills {
+  min-width: 11rem;
+  max-width: 17rem;
+}
+
+:root[data-surface="dashboard"] .skill-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+:root[data-surface="dashboard"] .skill-badges .badge {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 1200px) {
+  :root[data-surface="dashboard"] .candidates-table th,
+  :root[data-surface="dashboard"] .candidates-table td {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+}
+
+@media (max-width: 1024px) {
+  :root[data-surface="dashboard"] .candidates-table .cell-actions {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: inset 1px 0 0 var(--ui-hairline);
+  }
+
+  :root[data-surface="dashboard"] .candidates-table th.cell-actions {
+    background: var(--ui-table-head);
+  }
+
+  :root[data-surface="dashboard"] .candidates-table tbody tr:hover .cell-actions {
+    background: var(--ui-row-hover);
+  }
+}
+
+@media (max-width: 900px) {
+  :root[data-surface="dashboard"] .candidates-table .col-skills {
+    display: none;
+  }
+}
+
+/* Applications table: the applied date, with weekday and time beneath. */
+:root[data-surface="dashboard"] .applications-table .cell-applied {
+  white-space: nowrap;
+}
+
+:root[data-surface="dashboard"] .applications-table .cell-applied-from {
+  min-width: 6rem;
+  max-width: 11rem;
+}
+
 /* The actions menu button (every ActionsMenu): a 36 × 36px target with a
    centred 20px icon — borderless and transparent at rest, a soft grey
    rounded fill on hover or while open, and a brand focus ring for keyboard

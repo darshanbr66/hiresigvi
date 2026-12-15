@@ -104,7 +104,7 @@ describe("AiWorkspacePage", () => {
     vi.restoreAllMocks();
     mockUser = { full_name: "Test User", roles: ["RECRUITER"] };
     vi.spyOn(jobsApi, "listJobs").mockResolvedValue([sampleJob]);
-    vi.spyOn(candidatesApi, "listCandidates").mockResolvedValue([sampleCandidate]);
+    vi.spyOn(candidatesApi, "listCandidates").mockResolvedValue([{ ...sampleCandidate, skills: [] }]);
     vi.spyOn(candidatesApi, "getCandidate").mockResolvedValue(sampleCandidate);
     vi.spyOn(applicationsApi, "listApplicationsForJob").mockResolvedValue([
       {

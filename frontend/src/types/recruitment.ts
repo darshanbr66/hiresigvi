@@ -165,6 +165,12 @@ export interface CandidateResponse {
   updated_at: string;
 }
 
+/** A row of GET /recruiter/candidates: the profile plus the skills
+ * extracted from the candidate's current resume (empty when none). */
+export interface CandidateListItem extends CandidateResponse {
+  skills: string[];
+}
+
 export interface CandidateCreateRequest {
   email: string;
   full_name: string;
@@ -245,7 +251,22 @@ export interface ApplicationResponse {
   education_verification_status?: "VERIFIED" | "MANUAL_REVIEW" | null;
   /** The job's qualification requirements were ambiguous at submission. */
   eligibility_review_required?: boolean;
+  /** How the submission location was (or wasn't) obtained — self-service
+   * applications only; null = not recorded. Not the candidate's profile
+   * location. */
+  submission_location_source?: SubmissionLocationSource | null;
+  /** The city the candidate applied from, or null when it wasn't identified.
+   * The only place the submission location has; no coordinates exist. */
+  submission_city?: string | null;
 }
+
+/** How an application's submission location was (or wasn't) obtained. */
+export type SubmissionLocationSource =
+  | "BROWSER_GPS"
+  | "PERMISSION_DENIED"
+  | "UNAVAILABLE"
+  | "NOT_SHARED"
+  | "GEOCODING_FAILED";
 
 /** GET /recruiter/applications/{id}/education — the uploaded academic
  * document and every AI consistency check of it (advisory only). */

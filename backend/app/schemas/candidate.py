@@ -338,6 +338,14 @@ class CandidateResponse(BaseModel):
     updated_at: datetime
 
 
+class CandidateListItemResponse(CandidateResponse):
+    """A row of the recruiter Candidates list: the profile plus the skills
+    extracted from the candidate's current resume (empty when none has been
+    profiled)."""
+
+    skills: list[str] = Field(default_factory=list)
+
+
 class ReapplySearchResult(BaseModel):
     """One match in HR's reapply-permission lookup, with where the candidate
     stands under the reapply rule so the UI can tell "blocked" (offer the

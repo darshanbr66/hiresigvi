@@ -3,6 +3,7 @@ import type {
   ApplicationResponse,
   CandidateCreateRequest,
   CandidateHistoryResponse,
+  CandidateListItem,
   CandidateResponse,
   DeletionResultResponse,
   HrApplicationWithResumeResponse,
@@ -12,7 +13,7 @@ import type {
 } from "../../../types/recruitment";
 
 export function listCandidates(accessToken: string) {
-  return apiClient.get<CandidateResponse[]>("/api/v1/recruiter/candidates", accessToken);
+  return apiClient.get<CandidateListItem[]>("/api/v1/recruiter/candidates", accessToken);
 }
 
 export function createCandidate(payload: CandidateCreateRequest, accessToken: string) {

@@ -22,6 +22,7 @@ from app.schemas.application import (
 from app.schemas.candidate import (
     CandidateCreateRequest,
     CandidateDeleteRequest,
+    CandidateListItemResponse,
     CandidateResponse,
     CandidateUpdateRequest,
     DeletionResultResponse,
@@ -56,14 +57,19 @@ async def create_candidate(
     return CandidateResponse.model_validate(candidate)
 
 
-@router.get("", response_model=list[CandidateResponse])
+@router.get("", response_model=list[CandidateListItemResponse])
 async def list_candidates(
     current_user: User = Depends(require_permission("candidate.read")),
     db: AsyncSession = Depends(get_db),
-) -> list[CandidateResponse]:
+) -> list[CandidateListItemResponse]:
     assert current_user.organization_id is not None
-    candidates = await candidate_service.list_candidates(db, current_user.organization_id)
-    return [CandidateResponse.model_validate(candidate) for candidate in candidates]
+    rows = await candidate_service.list_candidates_with_skills(db, current_user.organization_id)
+    return [
+        CandidateListItemResponse.model_validate(
+            {**CandidateResponse.model_validate(candidate).model_dump(), "skills": skills}
+        )
+        for candidate, skills in rows
+    ]
 
 
 # Declared before "/{candidate_id}" so the literal path isn't read as an id.

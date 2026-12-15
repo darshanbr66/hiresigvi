@@ -29,6 +29,35 @@ const SELECTABLE_JOB_STATUSES = ["OPEN", "DRAFT", "ON_HOLD"];
 
 const CANDIDATES_QUERY_KEY = ["recruiter", "candidates"];
 
+/** Skills shown inline per row; the rest collapse into a "+N" badge whose
+ * tooltip lists them (the detail page has the full profile). */
+const VISIBLE_SKILLS = 3;
+
+/** The resume-extracted skills as compact badges, or nothing at all when
+ * none were extracted. */
+function SkillBadges({ skills }: { skills: readonly string[] }) {
+  if (skills.length === 0) return <span className="muted">—</span>;
+  const shown = skills.slice(0, VISIBLE_SKILLS);
+  const hidden = skills.slice(VISIBLE_SKILLS);
+  return (
+    <span className="skill-badges" title={skills.join(", ")}>
+      {shown.map((skill) => (
+        <span key={skill} className="badge badge-inactive skill-badge">
+          {skill}
+        </span>
+      ))}
+      {hidden.length > 0 && (
+        <span
+          className="badge badge-inactive skill-badge-more"
+          aria-label={`${hidden.length} more skill${hidden.length === 1 ? "" : "s"}: ${hidden.join(", ")}`}
+        >
+          +{hidden.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
 const SOURCE_BADGE: Record<CandidateSource, string> = {
   PORTAL: "badge-active",
   RECRUITER_ADDED: "badge-inactive",
@@ -225,8 +254,11 @@ export function CandidatesPage() {
       (candidate) =>
         candidate.full_name.toLowerCase().includes(term) ||
         candidate.email.toLowerCase().includes(term) ||
+        (candidate.phone ?? "").toLowerCase().includes(term) ||
         (candidate.current_title ?? "").toLowerCase().includes(term) ||
-        (candidate.location ?? "").toLowerCase().includes(term),
+        (candidate.current_company ?? "").toLowerCase().includes(term) ||
+        (candidate.location ?? "").toLowerCase().includes(term) ||
+        candidate.skills.some((skill) => skill.toLowerCase().includes(term)),
     );
   }, [candidatesQuery.data, search]);
 
@@ -246,7 +278,7 @@ export function CandidatesPage() {
 
       {canGrantReapply(user?.roles) && <ReapplyPermissionPanel />}
 
-      {candidatesQuery.isPending && <SkeletonTable columns={8} />}
+      {candidatesQuery.isPending && <SkeletonTable columns={9} />}
 
       {candidatesQuery.isError && !canManageCandidates && (
         <Alert>You do not have permission to view candidates.</Alert>
@@ -270,21 +302,22 @@ export function CandidatesPage() {
               <div className="toolbar toolbar-split">
                 <input
                   className="search-input"
-                  placeholder="Search by name, email, title, or location…"
+                  placeholder="Search by name, email, phone, title, company, location, or skill…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
               <div className="table-scroll">
-                <table className="data-table">
+                <table className="data-table candidates-table">
                   <thead>
                     <tr>
                       <th>#</th>
                       <th>Name</th>
-                      <th>Email</th>
-                      <th>Current title</th>
+                      <th>Contact</th>
+                      <th>Current role</th>
                       <th>Location</th>
                       <th>Experience</th>
+                      <th className="col-skills">Key skills</th>
                       <th>Source</th>
                       {canManageCandidates && (
                         <th className="cell-actions">
@@ -307,13 +340,34 @@ export function CandidatesPage() {
                             <span>{candidate.full_name}</span>
                           </span>
                         </td>
-                        <td>{candidate.email}</td>
-                        <td>{candidate.current_title ?? "—"}</td>
-                        <td>{candidate.location ?? "—"}</td>
-                        <td>
+                        <td className="cell-contact">
+                          <span className="cell-clamp" title={candidate.email}>
+                            {candidate.email}
+                          </span>
+                          {candidate.phone && <span className="cell-sub">{candidate.phone}</span>}
+                        </td>
+                        <td className="cell-role">
+                          {candidate.current_title || candidate.current_company ? (
+                            <>
+                              <span className="cell-clamp">
+                                {candidate.current_title ?? candidate.current_company}
+                              </span>
+                              {candidate.current_title && candidate.current_company && (
+                                <span className="cell-sub">{candidate.current_company}</span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td className="cell-location">{candidate.location ?? "—"}</td>
+                        <td className="cell-nowrap">
                           {candidate.years_experience !== null
                             ? `${candidate.years_experience} yrs`
                             : "—"}
+                        </td>
+                        <td className="col-skills">
+                          <SkillBadges skills={candidate.skills} />
                         </td>
                         <td>
                           <span className={`badge ${SOURCE_BADGE[candidate.source]}`}>

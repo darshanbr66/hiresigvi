@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../../shared/components/ToastContext";
-import type { CandidateResponse } from "../../../types/recruitment";
+import type { CandidateListItem } from "../../../types/recruitment";
 import * as jobsApi from "../jobs/api";
 import * as candidatesApi from "./api";
 import { CandidatesPage } from "./CandidatesPage";
@@ -24,7 +24,9 @@ const candidate = {
   years_experience: 3,
   source: "PORTAL",
   deleted_at: null,
-} as CandidateResponse;
+  current_company: null,
+  skills: [],
+} as unknown as CandidateListItem;
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -81,5 +83,65 @@ describe("CandidatesPage", () => {
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Duplicate record" } });
     fireEvent.submit(dialog.querySelector("form")!);
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith("cand-1", "Duplicate record", "test-token"));
+  });
+
+  it("shows contact, current role and key skills in one compact row", async () => {
+    vi.spyOn(candidatesApi, "listCandidates").mockResolvedValue([
+      {
+        ...candidate,
+        current_company: "Acme Corp",
+        skills: ["Python", "React", "SQL", "Docker", "AWS"],
+      },
+    ]);
+    renderPage();
+
+    const row = (await screen.findByText("Priya Candidate")).closest("tr")!;
+    const cells = within(row);
+    expect(cells.getByText("priya@example.com")).toBeInTheDocument();
+    expect(cells.getByText("+919876543210")).toBeInTheDocument();
+    expect(cells.getByText("Software Engineer")).toBeInTheDocument();
+    expect(cells.getByText("Acme Corp")).toBeInTheDocument();
+    expect(cells.getByText("3 yrs")).toBeInTheDocument();
+    // Three skills inline; the other two collapse into "+2".
+    for (const skill of ["Python", "React", "SQL"]) expect(cells.getByText(skill)).toBeInTheDocument();
+    expect(cells.queryByText("Docker")).toBeNull();
+    expect(cells.getByLabelText("2 more skills: Docker, AWS")).toHaveTextContent("+2");
+    expect(row.querySelector(".skill-badges")).toHaveAttribute(
+      "title",
+      "Python, React, SQL, Docker, AWS",
+    );
+  });
+
+  it("renders no badges or sub-lines for data that isn't there", async () => {
+    vi.spyOn(candidatesApi, "listCandidates").mockResolvedValue([
+      { ...candidate, phone: null, current_title: null, current_company: null, skills: [] },
+    ]);
+    renderPage();
+
+    const row = (await screen.findByText("Priya Candidate")).closest("tr")!;
+    expect(row.querySelector(".skill-badge")).toBeNull();
+    expect(row.querySelector(".cell-contact .cell-sub")).toBeNull();
+    expect(row.querySelector(".cell-role")).toHaveTextContent("—");
+  });
+
+  it("finds candidates by skill or company", async () => {
+    vi.spyOn(candidatesApi, "listCandidates").mockResolvedValue([
+      { ...candidate, current_company: "Acme Corp", skills: ["Kubernetes"] },
+      { ...candidate, id: "cand-2", full_name: "Ravi Other", email: "ravi@example.com", skills: ["Java"] },
+    ]);
+    renderPage();
+    await screen.findByText("Priya Candidate");
+    const search = screen.getByPlaceholderText(/Search by name/);
+
+    fireEvent.change(search, { target: { value: "kuber" } });
+    expect(screen.getByText("Priya Candidate")).toBeInTheDocument();
+    expect(screen.queryByText("Ravi Other")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "acme" } });
+    expect(screen.queryByText("Ravi Other")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "java" } });
+    expect(screen.getByText("Ravi Other")).toBeInTheDocument();
+    expect(screen.queryByText("Priya Candidate")).toBeNull();
   });
 });

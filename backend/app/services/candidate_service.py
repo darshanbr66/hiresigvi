@@ -8,6 +8,7 @@ from app.core.exceptions import ConflictError
 from app.models.activity import Activity
 from app.models.application import Application
 from app.models.candidate import Candidate
+from app.models.candidate_resume_profile import CandidateResumeProfile
 from app.models.job import Job
 from app.models.screening import ScreeningRun
 from app.models.user import User
@@ -160,6 +161,29 @@ async def list_candidates(db: AsyncSession, organization_id: uuid.UUID) -> list[
         .order_by(Candidate.created_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def list_candidates_with_skills(
+    db: AsyncSession, organization_id: uuid.UUID
+) -> list[tuple[Candidate, list[str]]]:
+    """`list_candidates`, each with the skills deterministically extracted
+    from their current resume (`candidate_resume_profiles.skills`, the same
+    taxonomy labels matching uses) — empty when no resume has been
+    profiled. The skills are resume-derived, never typed in by anyone."""
+    result = await db.execute(
+        select(Candidate, CandidateResumeProfile.skills)
+        .outerjoin(
+            CandidateResumeProfile,
+            (CandidateResumeProfile.candidate_id == Candidate.id)
+            & (CandidateResumeProfile.organization_id == Candidate.organization_id),
+        )
+        .where(Candidate.organization_id == organization_id, Candidate.deleted_at.is_(None))
+        .order_by(Candidate.created_at.desc())
+    )
+    return [
+        (candidate, [skill for skill in (skills or []) if isinstance(skill, str)])
+        for candidate, skills in result.all()
+    ]
 
 
 async def get_candidate(db: AsyncSession, candidate_id: uuid.UUID) -> Candidate | None:

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
 import { ActionsMenu } from "../../../shared/components/ActionsMenu";
@@ -25,6 +25,53 @@ import {
 } from "./applicationFilters";
 import { ApplicationListControls, type FilterField } from "./ApplicationListControls";
 import { createApplication, deleteApplication, listApplicationsPage } from "./api";
+import { ResumeExportModal, type ResumeExportSource } from "./ResumeExportModal";
+import {
+  DATE_PRESET_LABELS,
+  MAX_SELECTED_IDS,
+  NO_SELECTION,
+  browserTimeZone,
+  currentFiltersSelection,
+  dateRangeSelection,
+  isRowSelected,
+  presetRange,
+  rowSelectionToExport,
+  selectedCount,
+  setPageRows,
+  toggleRow,
+  type DatePreset,
+  type RowSelection,
+} from "./resumeExport";
+
+/** Roles that may bulk-download resumes (`application.resume.export`); the
+ * server enforces it, this only hides what would be refused. */
+const EXPORT_ROLES = ["ORG_ADMIN", "RECRUITER"];
+
+/** Header checkbox for "select every row on this page", with the mixed state
+ * when only some are. `indeterminate` is a DOM property, not an attribute. */
+function PageSelectCheckbox({
+  checked,
+  indeterminate,
+  onChange,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label="Select all applications on this page"
+      checked={checked}
+      onChange={onChange}
+    />
+  );
+}
 
 const APPLICATIONS_QUERY_KEY = ["recruiter", "applications"];
 
@@ -47,7 +94,7 @@ const FILTER_FIELDS: FilterField[] = [
 ];
 
 export function ApplicationsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const token = accessToken as string;
@@ -181,6 +228,73 @@ export function ApplicationsPage() {
   const criteriaActive = hasActiveCriteria(listState.filters);
   const lastPage = Math.max(1, Math.ceil(totalMatches / PAGE_SIZE));
 
+  // --- bulk resume download ---------------------------------------------------
+  const canExport =
+    canManageApplications && (user?.roles.some((role) => EXPORT_ROLES.includes(role)) ?? false);
+  const [rowSelection, setRowSelection] = useState<RowSelection>(NO_SELECTION);
+  const [exportSource, setExportSource] = useState<ResumeExportSource | null>(null);
+  const [clearOnDownload, setClearOnDownload] = useState(false);
+  // A selection belongs to the filters it was made under: changing them
+  // (search included) starts over. Paging and sorting keep it.
+  const filtersKey = JSON.stringify(listState.filters);
+  const selectedFor = useRef(filtersKey);
+  useEffect(() => {
+    if (selectedFor.current !== filtersKey) {
+      selectedFor.current = filtersKey;
+      setRowSelection(NO_SELECTION);
+    }
+  }, [filtersKey]);
+
+  const pageIds = applications.map((application) => application.id);
+  const pageAllSelected = pageIds.length > 0 && pageIds.every((id) => isRowSelected(rowSelection, id));
+  const pageSomeSelected = pageIds.some((id) => isRowSelected(rowSelection, id));
+  const selectionCount = selectedCount(rowSelection, totalMatches);
+  const tooManyIds = rowSelection.kind === "ids" && rowSelection.ids.size > MAX_SELECTED_IDS;
+
+  function exportSelected() {
+    const selection = rowSelectionToExport(rowSelection, listState.filters);
+    if (!selection) return;
+    setClearOnDownload(true);
+    setExportSource({
+      kind: "fixed",
+      title: "Download selected resumes",
+      description:
+        rowSelection.kind === "all"
+          ? `All ${selectionCount} applications matching the current filters${
+              rowSelection.excluded.size > 0 ? `, except ${rowSelection.excluded.size} you unticked` : ""
+            }.`
+          : `The ${selectionCount} application${selectionCount === 1 ? "" : "s"} you selected.`,
+      selection,
+    });
+  }
+
+  function exportPreset(preset: DatePreset) {
+    const range = presetRange(preset);
+    const label = DATE_PRESET_LABELS[preset];
+    const days = range.from === range.to ? range.from : `${range.from} to ${range.to}`;
+    setClearOnDownload(false);
+    setExportSource({
+      kind: "fixed",
+      title: `Download resumes — ${label}`,
+      description: `Applications received ${label.toLowerCase()} (${days}, in your timezone, ${browserTimeZone()})${
+        criteriaActive ? ", with the list's other filters" : ""
+      }.`,
+      selection: dateRangeSelection(listState.filters, range),
+    });
+  }
+
+  function exportAllMatching() {
+    setClearOnDownload(false);
+    setExportSource({
+      kind: "fixed",
+      title: "Download resumes — all matching",
+      description: criteriaActive
+        ? `Every application matching the current filters (${totalMatches}).`
+        : `Every application (${totalMatches}).`,
+      selection: currentFiltersSelection(listState.filters),
+    });
+  }
+
   // If the current page no longer exists (rows were deleted, or a stale link),
   // move to the last real page rather than showing an empty one.
   useEffect(() => {
@@ -201,9 +315,49 @@ export function ApplicationsPage() {
           <p className="muted">Every candidate's progress through your hiring pipeline.</p>
         </div>
         {canManageApplications && (
-          <button type="button" className="btn btn-primary" onClick={() => setShowForm(true)}>
-            + Link candidate to job
-          </button>
+          <div className="btn-group">
+            {canExport && applicationsQuery.isSuccess && (totalMatches > 0 || criteriaActive) && (
+              <ActionsMenu
+                label="Download resumes"
+                buttonIcon={null}
+                buttonLabel="Download resumes"
+                buttonClassName="btn btn-ghost"
+                items={[
+                  {
+                    label: tooManyIds
+                      ? `Selected applications (over ${MAX_SELECTED_IDS})`
+                      : `Selected applications (${selectionCount})`,
+                    icon: "check",
+                    disabled: selectionCount === 0 || tooManyIds,
+                    onSelect: exportSelected,
+                  },
+                  ...(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((preset, index) => ({
+                    label: DATE_PRESET_LABELS[preset],
+                    icon: "calendar" as const,
+                    separated: index === 0,
+                    onSelect: () => exportPreset(preset),
+                  })),
+                  {
+                    label: "Custom range…",
+                    icon: "calendar",
+                    onSelect: () => {
+                      setClearOnDownload(false);
+                      setExportSource({ kind: "custom", filters: listState.filters });
+                    },
+                  },
+                  {
+                    label: "All matching current filters",
+                    icon: "download",
+                    separated: true,
+                    onSelect: exportAllMatching,
+                  },
+                ]}
+              />
+            )}
+            <button type="button" className="btn btn-primary" onClick={() => setShowForm(true)}>
+              + Link candidate to job
+            </button>
+          </div>
         )}
       </div>
 
@@ -247,6 +401,40 @@ export function ApplicationsPage() {
               Try a different search, or remove some filters.
             </EmptyState>
           ) : (
+            <>
+            {canExport && (selectionCount > 0 || pageAllSelected) && (
+              <div className="selection-bar" role="status" aria-label="Selection">
+                <span>
+                  {rowSelection.kind === "all"
+                    ? `All ${selectionCount} matching applications are selected.`
+                    : `${selectionCount} selected.`}
+                </span>
+                {rowSelection.kind === "ids" && pageAllSelected && totalMatches > pageIds.length && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setRowSelection({ kind: "all", excluded: new Set() })}
+                  >
+                    Select all {totalMatches} matching applications
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={exportSelected}
+                  disabled={selectionCount === 0 || tooManyIds}
+                >
+                  Download selected resumes
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setRowSelection(NO_SELECTION)}
+                >
+                  Clear selection
+                </button>
+              </div>
+            )}
             <div
               className={
                 applicationsQuery.isPlaceholderData ? "table-scroll is-refreshing" : "table-scroll"
@@ -256,6 +444,17 @@ export function ApplicationsPage() {
               <table className="data-table">
                 <thead>
                   <tr>
+                    {canExport && (
+                      <th className="cell-check">
+                        <PageSelectCheckbox
+                          checked={pageAllSelected}
+                          indeterminate={pageSomeSelected && !pageAllSelected}
+                          onChange={() =>
+                            setRowSelection(setPageRows(rowSelection, pageIds, !pageAllSelected))
+                          }
+                        />
+                      </th>
+                    )}
                     <th>#</th>
                     <th>Candidate</th>
                     <th>Job</th>
@@ -277,6 +476,16 @@ export function ApplicationsPage() {
                       className="clickable-row"
                       onClick={() => navigate(`/recruiter/applications/${application.id}`)}
                     >
+                      {canExport && (
+                        <td className="cell-check" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${application.candidate_full_name}’s application to ${application.job_title}`}
+                            checked={isRowSelected(rowSelection, application.id)}
+                            onChange={() => setRowSelection(toggleRow(rowSelection, application.id))}
+                          />
+                        </td>
+                      )}
                       <td>{(shownPage - 1) * PAGE_SIZE + index + 1}</td>
                       <td>
                         {application.candidate_full_name}
@@ -317,6 +526,7 @@ export function ApplicationsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {totalMatches > 0 && (
@@ -409,6 +619,17 @@ export function ApplicationsPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {exportSource && (
+        <ResumeExportModal
+          source={exportSource}
+          token={token}
+          onClose={() => setExportSource(null)}
+          onDownloaded={() => {
+            if (clearOnDownload) setRowSelection(NO_SELECTION);
+          }}
+        />
       )}
 
       {pendingDelete && (

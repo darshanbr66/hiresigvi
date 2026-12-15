@@ -483,6 +483,21 @@ and `position: fixed` from the button's measured rect — a menu inside
 clickable row around it. Destructive items (`danger`) are red and always
 open a `ConfirmDialog` before anything is sent (`shared/hooks/useConfirmedDelete.tsx`).
 
+A page-level menu passes `buttonClassName` (e.g. `"btn btn-ghost"`) and
+`buttonIcon={null}` to show a labelled button instead — the Applications
+page's **Download resumes** menu.
+
+## Selecting rows (Applications)
+
+A leading `.cell-check` column holds one checkbox per row and a header
+checkbox for the page (mixed state when only some rows are ticked); clicks
+in it never open the row. While anything is selected, a `.selection-bar`
+(info colours, `role="status"`) above the table says how many, offers
+"Select all N matching applications" once the whole page is ticked, and
+holds the selection's actions and "Clear selection". The bulk resume
+download's dialog shows its counts in `.export-summary` (four tiles; two
+per row on phones). All three use theme tokens, so light and dark follow.
+
 ## Route-level code splitting
 
 The landing page and sign-in ship in the main bundle; every other screen is a

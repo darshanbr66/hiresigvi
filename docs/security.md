@@ -201,6 +201,16 @@ properties, all implemented in `app/services/email_verification_service.py`:
   fields or other interviewers' private notes once that distinction is
   built — tracked as a future permission granularity, not implemented in
   Phase 2's initial role set).
+- Bulk resume export (`/api/v1/recruiter/applications/resume-export[/preview]`)
+  needs `application.resume.export`, held by ORG_ADMIN and RECRUITER only
+  (migration `1b63956d7ae1`). A selection is resolved with an explicit
+  organization condition on applications *and* resumes, on top of RLS;
+  another organization's IDs never match. Files are read server-side
+  through the storage abstraction; GridFS IDs, storage paths and storage
+  URLs never reach the browser, and ZIP entry names are sanitized (no
+  separators, `..` or control characters). Limits (100 files / 250 MB by
+  default), one download per user and two per process keep a small server
+  responsive. Every download is written to the activity log.
 - Team management (`/api/v1/recruiter/users`, `/departments`, `/employees`):
   `user.read`/`user.create`/`user.update`, `department.manage` and
   `employee.manage` are held by `ORG_ADMIN` and by HR, which is the

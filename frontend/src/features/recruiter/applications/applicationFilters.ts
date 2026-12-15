@@ -231,6 +231,17 @@ export function toApiQuery(state: ApplicationListState, extra: Record<string, st
   return params.toString();
 }
 
+/** The set filters under their API names, e.g. `{ job_id, status }` — the
+ * filters of a bulk resume download (`resumeExport.ts`). */
+export function toApiFilters(filters: ApplicationFilters): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const key of FILTER_KEYS) {
+    const value = filters[key].trim();
+    if (value) result[API_KEYS[key]] = value;
+  }
+  return result;
+}
+
 /** A message when the filters can't be sent as they are (the server enforces
  * the same rules), else null. */
 export function validateFilters(filters: ApplicationFilters): string | null {

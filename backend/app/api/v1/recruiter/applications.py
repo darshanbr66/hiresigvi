@@ -10,6 +10,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from app.api.deps import require_permission
 from app.core.exceptions import NotFoundError
@@ -42,6 +43,11 @@ from app.schemas.email import (
     EmailSendResponse,
 )
 from app.schemas.public_assessment import MonitoringEventResponse
+from app.schemas.resume_export import (
+    ResumeExportLimits,
+    ResumeExportPreviewResponse,
+    ResumeExportRequest,
+)
 from app.services import (
     application_document_service,
     application_draft_service,
@@ -49,6 +55,7 @@ from app.services import (
     assessment_service,
     candidate_deletion_service,
     email_composer,
+    resume_export_service,
 )
 from app.services.application_document_service import EducationDocumentKind
 from app.services.education import catalog as education_catalog
@@ -192,6 +199,101 @@ async def list_applications(
     )
     response.headers["X-Total-Count"] = str(total)
     return [to_response(application) for application in applications]
+
+
+@router.post("/resume-export/preview", response_model=ResumeExportPreviewResponse)
+async def preview_resume_export(
+    payload: ResumeExportRequest,
+    current_user: User = Depends(require_permission("application.resume.export")),
+    db: AsyncSession = Depends(get_db),
+) -> ResumeExportPreviewResponse:
+    """What a bulk resume download of the selection would contain: the
+    matching applications, how many have a resume and how many don't, the
+    resumes' total size, and whether that is within the export limits.
+    Counted from stored metadata; no file is opened. A selection resolves
+    only to this organization's live applications — other IDs simply don't
+    match. 422 for an unknown timezone or an inverted date range."""
+    assert current_user.organization_id is not None
+    preview = await resume_export_service.preview(
+        db, current_user.organization_id, payload.selection
+    )
+    return ResumeExportPreviewResponse(
+        matching_applications=preview.matching_applications,
+        resumes_available=preview.resumes_available,
+        resumes_missing=preview.resumes_missing,
+        total_size_bytes=preview.total_size_bytes,
+        limits=ResumeExportLimits(
+            max_files=preview.limits.max_files, max_bytes=preview.limits.max_bytes
+        ),
+        exceeds_file_limit=preview.exceeds_file_limit,
+        exceeds_size_limit=preview.exceeds_size_limit,
+        exceeds_limits=preview.exceeds_limits,
+        delivery=preview.delivery,
+    )
+
+
+@router.post("/resume-export")
+async def download_resume_export(
+    payload: ResumeExportRequest,
+    current_user: User = Depends(require_permission("application.resume.export")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Downloads the selection's resumes: one resume in its original format,
+    several as a ZIP built while it is sent, with `_download_report.csv`
+    listing what could not be included. The selection is resolved again
+    here, so a preview that has gone stale can't widen it; the limits apply
+    to it as it stands now (422 `export_too_large`). 404 `no_resumes` when
+    nothing has a resume, 404 `resume_file_unavailable` when the only
+    resume's file can't be read, 429 while the user already has a download
+    running. Every download is recorded in the activity log."""
+    assert current_user.organization_id is not None
+    organization_id = current_user.organization_id
+    export = await resume_export_service.prepare_export(db, organization_id, payload.selection)
+    counts = {
+        "X-Export-File-Count": str(len(export.files)),
+        "X-Export-Missing-Count": str(export.missing_total),
+    }
+    resume_export_service.claim_export_slot(current_user.id)
+    try:
+        single = (
+            await resume_export_service.read_single(export) if export.delivery == "single" else None
+        )
+        await resume_export_service.record_export(
+            db,
+            organization_id=organization_id,
+            actor=current_user,
+            export=export,
+            selection=payload.selection,
+        )
+        # Committed before streaming starts: nothing touches the database
+        # once the response is under way.
+        await db.commit()
+    except BaseException:
+        resume_export_service.release_export_slot(current_user.id)
+        raise
+
+    if single is not None:
+        resume_export_service.release_export_slot(current_user.id)
+        return Response(
+            content=single.content,
+            media_type=single.content_type,
+            headers={
+                "Content-Disposition": resume_export_service.content_disposition(single.filename),
+                **counts,
+            },
+        )
+    return StreamingResponse(
+        resume_export_service.stream_zip(export, current_user.id),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": resume_export_service.content_disposition(
+                resume_export_service.zip_filename(export)
+            ),
+            **counts,
+        },
+        # Also frees the slot if the stream never started.
+        background=BackgroundTask(resume_export_service.release_export_slot, current_user.id),
+    )
 
 
 @router.get("/{application_id}", response_model=ApplicationResponse)

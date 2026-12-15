@@ -81,5 +81,23 @@ describe("ActionsMenu", () => {
     const separator = screen.getByRole("separator");
     expect(separator.nextElementSibling).toBe(del);
   });
+
+  it("can be a labelled toolbar button instead of the row icon button", () => {
+    render(
+      <ActionsMenu
+        label="Download resumes"
+        buttonIcon={null}
+        buttonLabel="Download resumes"
+        buttonClassName="btn btn-ghost"
+        items={[{ label: "Today", onSelect: vi.fn() }]}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Download resumes" });
+    expect(button).toHaveClass("btn", "btn-ghost");
+    expect(button).not.toHaveClass("actions-menu-button");
+    expect(button).toHaveTextContent("Download resumes");
+    fireEvent.click(button);
+    expect(screen.getByRole("menuitem", { name: "Today" })).toBeInTheDocument();
+  });
 });
 

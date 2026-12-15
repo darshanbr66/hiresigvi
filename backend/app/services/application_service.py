@@ -258,6 +258,16 @@ def _filter_conditions(
     return conditions
 
 
+def filter_conditions(
+    organization_id: uuid.UUID, filters: ApplicationFilters
+) -> list[ColumnElement[bool]]:
+    """The Applications list's WHERE clause — organization, not deleted, and
+    `filters` — for other services that must select exactly the same
+    applications (the bulk resume export). The statement must join
+    `Application.candidate` and `Application.job`."""
+    return _filter_conditions(organization_id, filters)
+
+
 _SORT_COLUMNS: dict[ApplicationSortField, SQLColumnExpression[Any]] = {
     ApplicationSortField.CREATED_AT: Application.created_at,
     ApplicationSortField.APPLIED_AT: Application.applied_at,

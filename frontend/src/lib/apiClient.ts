@@ -176,19 +176,42 @@ function requestFormWithProgress<T>(
   });
 }
 
+/** The file name a `Content-Disposition` header gives: the exact UTF-8
+ * `filename*` (RFC 6266) when present, else the plain `filename`. */
+export function dispositionFilename(disposition: string | null): string | null {
+  if (!disposition) return null;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch {
+      // A malformed encoding falls back to the plain name below.
+    }
+  }
+  return /filename="([^"]+)"/.exec(disposition)?.[1] ?? null;
+}
+
+/** A file download. With `body`, a JSON POST (e.g. a bulk download whose
+ * selection is too long for a URL). `headers` lets the caller read what
+ * the server reported about the file. */
 async function requestBlob(
   path: string,
   accessToken: string,
-): Promise<{ blob: Blob; filename: string | null }> {
-  const response = await send(path, { headers: authHeaders(accessToken) });
+  body?: unknown,
+): Promise<{ blob: Blob; filename: string | null; headers?: Headers }> {
+  const headers = authHeaders(accessToken);
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await send(
+    path,
+    body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) },
+  );
 
   if (!response.ok) {
     throw await toApiError(response);
   }
 
-  const disposition = response.headers.get("content-disposition");
-  const match = disposition ? /filename="([^"]+)"/.exec(disposition) : null;
-  return { blob: await response.blob(), filename: match?.[1] ?? null };
+  const filename = dispositionFilename(response.headers.get("content-disposition"));
+  return { blob: await response.blob(), filename, headers: response.headers };
 }
 
 export interface PagedResult<T> {
@@ -246,4 +269,7 @@ export const apiClient = {
   postFormWithProgress: <T>(path: string, formData: FormData, onProgress: (fraction: number) => void) =>
     requestFormWithProgress<T>(path, formData, onProgress),
   getBlob: (path: string, accessToken: string) => requestBlob(path, accessToken),
+  /** `getBlob` as a JSON POST. */
+  postBlob: (path: string, body: unknown, accessToken: string) =>
+    requestBlob(path, accessToken, body),
 };

@@ -28,6 +28,7 @@ export function ActionsMenu({
   items,
   buttonLabel = "⋯",
   buttonIcon = "more-vertical",
+  buttonClassName = "btn btn-ghost btn-sm actions-menu-button",
 }: {
   /** Accessible name of the button, e.g. `Actions for "Merit Scholarship"`. */
   label: string;
@@ -37,6 +38,9 @@ export function ActionsMenu({
   buttonLabel?: string;
   /** The button's icon (a vertical ellipsis by default); null shows `buttonLabel`. */
   buttonIcon?: IconName | null;
+  /** Classes for the button; the default is the compact icon button of a
+   * table row. A toolbar menu passes a regular button's classes. */
+  buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
@@ -123,7 +127,7 @@ export function ActionsMenu({
       <button
         ref={buttonRef}
         type="button"
-        className="btn btn-ghost btn-sm actions-menu-button"
+        className={buttonClassName}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}

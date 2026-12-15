@@ -354,6 +354,8 @@ nothing sensitive is stored in the Blueprint file itself.
 | `FRONTEND_BASE_URL` | Yes | The same Vercel origin — used to build assessment/campus-drive links shared with candidates. |
 | `RESUME_STORAGE_PROVIDER` | Recommended | Set to `mongodb_gridfs` in production. See § 11. |
 | `RESUME_STORAGE_DIR` | No (default `uploads/resumes`) | Only used when `RESUME_STORAGE_PROVIDER=local`. Ephemeral on Render's default filesystem — see § 11. |
+| `RESUME_EXPORT_MAX_FILES` | No (default `100`) | Most resumes one bulk resume download may contain. |
+| `RESUME_EXPORT_MAX_BYTES` | No (default `262144000`, 250 MB) | Most total bytes (stored resume sizes) one bulk resume download may contain. |
 | `MAX_RESUME_SIZE_MB` | No (default `10`) | |
 | `MONGODB_URI` | Yes, if `RESUME_STORAGE_PROVIDER=mongodb_gridfs` | Connection string for the MongoDB deployment storing resume files (e.g. an Atlas cluster). Never commit the real value. |
 | `MONGODB_DATABASE` | No (default `ai_recruitment`) | Database name within the MongoDB deployment; the `resumes` GridFS bucket is created inside it. |

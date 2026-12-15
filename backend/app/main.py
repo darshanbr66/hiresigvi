@@ -85,7 +85,14 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
         # The Applications list reports its filtered total here; a
         # cross-origin browser can only read a response header that is exposed.
-        expose_headers=["X-Total-Count"],
+        # The bulk resume download names its file (Content-Disposition) and
+        # reports how many resumes it holds in the X-Export-* headers.
+        expose_headers=[
+            "X-Total-Count",
+            "Content-Disposition",
+            "X-Export-File-Count",
+            "X-Export-Missing-Count",
+        ],
     )
 
     register_exception_handlers(app)

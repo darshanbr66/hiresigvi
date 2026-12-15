@@ -17,6 +17,7 @@ import type {
   EmailSendResult,
   EmailTemplate,
 } from "../../../types/email";
+import type { ResumeExportPreview, ResumeExportSelection } from "./resumeExport";
 
 /** Every application, unpaged (the Overview's stats). The Applications list
  * uses `listApplicationsPage` instead. */
@@ -148,6 +149,24 @@ export function downloadEducationDocument(
 export function downloadResume(applicationId: string, accessToken: string) {
   return apiClient.getBlob(
     `/api/v1/recruiter/applications/${applicationId}/resume`,
+    accessToken,
+  );
+}
+
+/** What a bulk resume download of `selection` would contain. */
+export function previewResumeExport(selection: ResumeExportSelection, accessToken: string) {
+  return apiClient.post<ResumeExportPreview>(
+    "/api/v1/recruiter/applications/resume-export/preview",
+    { selection },
+    accessToken,
+  );
+}
+
+/** The bulk resume download: one resume as itself, several as a ZIP. */
+export function downloadResumeExport(selection: ResumeExportSelection, accessToken: string) {
+  return apiClient.postBlob(
+    "/api/v1/recruiter/applications/resume-export",
+    { selection },
     accessToken,
   );
 }

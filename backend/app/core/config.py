@@ -40,6 +40,12 @@ class Settings(BaseSettings):
 
     resume_storage_dir: str = "uploads/resumes"
     max_resume_size_mb: int = 10
+    # Bulk resume download (app/services/resume_export_service.py): the most
+    # files and the most bytes, summed from the resumes' stored sizes, one
+    # export may contain. A larger selection is reported by the preview and
+    # refused by the download; HR narrows the filters instead.
+    resume_export_max_files: int = Field(default=100, ge=1)
+    resume_export_max_bytes: int = Field(default=250 * 1024 * 1024, ge=1)
     allowed_resume_extensions: tuple[str, ...] = (".pdf", ".doc", ".docx")
     # The optional 10th marks card on the self-service form (PDF or a
     # PNG/JPEG photo/scan), stored through the same storage abstraction as

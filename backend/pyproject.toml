@@ -29,6 +29,12 @@ dependencies = [
     # so "+91 98765-43210" and "09876543210" must normalize to the same
     # value. Hand-rolled normalization gets country/trunk-prefix rules wrong.
     "phonenumbers>=8.13",
+    # IANA timezone database for `zoneinfo` (bulk resume export counts a
+    # recruiter's "Today" in their browser's zone). Python reads the OS's
+    # database when there is one; Windows and slim images have none, and
+    # then every zone would be unknown. Already installed and pinned in
+    # constraints.txt (psycopg pulls it in on Windows).
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]

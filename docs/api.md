@@ -212,6 +212,10 @@ POST          /api/v1/recruiter/candidates/{candidate_id}/grant-reapply (candida
                                                                          deleted; 409 `reapply_not_restricted` if nothing to lift)
 GET           /api/v1/recruiter/applications                  (application.read; searched, filtered, sorted and paged
                                                                 in the database — see "Applications list" below)
+POST          /api/v1/recruiter/applications/resume-export/preview  (application.resume.export; counts for a bulk
+                                                                resume download — see "Bulk resume download" below)
+POST          /api/v1/recruiter/applications/resume-export    (application.resume.export; the bulk download itself:
+                                                                one resume as itself, several as a streamed ZIP)
 GET/PATCH     /api/v1/recruiter/applications/{application_id}
 POST          /api/v1/recruiter/applications/{application_id}/delete   (application.delete; {reason} required. PERMANENTLY
                                                                          deletes the application; when it was the candidate's
@@ -325,6 +329,78 @@ All filters combine with AND. Deleted applications (and applications of
 candidates archived by the earlier soft-delete) are never returned. Rows
 also carry `candidate_phone`. Results are always scoped to the caller's
 organization (query + RLS).
+
+### Bulk resume download (`POST /api/v1/recruiter/applications/resume-export[/preview]`)
+
+The preview counts what a selection would download; the download sends it.
+Both need **`application.resume.export`** (ORG_ADMIN and RECRUITER only —
+HIRING_MANAGER and INTERVIEWER keep the single-resume download through
+`application.read`, but not bulk export). Both take the same body.
+
+The body names a selection, either specific applications or the Applications
+list's filters (never both; unknown fields are a 422):
+
+```json
+{"selection": {"mode": "ids", "application_ids": ["3f1c…", "9a2e…"]}}
+{"selection": {"mode": "filters", "timezone": "Asia/Kolkata",
+               "filters": {"job_id": "…", "status": "SHORTLISTED",
+                           "applied_from": "2026-12-08", "applied_to": "2026-12-14"}}}
+```
+
+- `ids`: 1–1000 IDs; duplicates count once. IDs that aren't this
+  organization's live applications simply don't match (no 404, nothing
+  revealed).
+- `filters`: the list's filters above, same names and bounds (`q`, `job_id`,
+  `status`, `source`, …), minus `exclude_application_ids` (up to 1000 —
+  rows unticked after "select all matching"). `applied_from` / `applied_to` are whole days in
+  `timezone` — an exact IANA name, default `UTC` — so a browser's "Today"
+  is the recruiter's own day. The list's own date filter stays UTC. An
+  unknown timezone (`invalid_timezone`) or `from > to` is a 422.
+
+Selection uses the list's own conditions (organization, deleted
+applications and archived candidates excluded), with the organization also
+required of the resume rows — the query, not only RLS. Response:
+
+```json
+{"matching_applications": 42, "resumes_available": 39, "resumes_missing": 3,
+ "total_size_bytes": 18734512, "limits": {"max_files": 100, "max_bytes": 262144000},
+ "exceeds_file_limit": false, "exceeds_size_limit": false, "exceeds_limits": false,
+ "delivery": "zip"}
+```
+
+`delivery` is `single` (one resume, its original format), `zip` (several) or
+`none`. Counts come from resume metadata only; no file is opened, so a file
+missing from storage is only found when downloaded. Limits:
+`RESUME_EXPORT_MAX_FILES` (default 100) and `RESUME_EXPORT_MAX_BYTES`
+(default 250 MB).
+
+**The download** resolves the selection again — a preview that went stale
+can't widen it — and applies the limits to it as it stands now:
+
+- One resume → `200` with its own content type and bytes.
+- Several → `200 application/zip`, built while it is sent: one resume read
+  at a time (never past its recorded size; at most one upload held in
+  memory), stored uncompressed, plus `_download_report.csv` listing every
+  application — included, no resume uploaded, file missing from storage,
+  damaged (size differs from the upload) or unreadable. A file that can't
+  be read is left out and reported; the rest still download. Report cells
+  that start with `= + - @` are prefixed with `'` so spreadsheets don't run
+  them.
+- Names: `Candidate_Name_Job_Title_<first 8 of the application id>.<ext>` —
+  no path separators, control/reserved characters or `..`; duplicates get
+  `_2`, `_3`; the extension is the upload's when it is a resume type,
+  else from the content type. The ZIP is `resumes_YYYY-MM-DD_HHMM.zip`.
+  `Content-Disposition` carries an ASCII `filename` and the exact UTF-8
+  `filename*`.
+- Headers `X-Export-File-Count` and `X-Export-Missing-Count` (exposed
+  through CORS with `Content-Disposition`).
+- Errors: 404 `no_resumes`; 404 `resume_file_unavailable` (the only resume's
+  file can't be read); 422 `export_too_large`; 429 `export_in_progress`
+  (the user already has a download running) or `export_busy` (more than 2
+  running on this server process).
+- Each download is recorded in the activity log as `RESUMES_EXPORTED` (who,
+  how many, total size, how they were selected) — never file contents or
+  storage locations. Storage IDs and paths never reach the browser.
 
 Added with campus institutions, the question bank and programs (details
 in the linked docs):

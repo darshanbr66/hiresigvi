@@ -24,18 +24,44 @@ export function formatAmount(amount: string | null, currency: string | null): st
   }
 }
 
+/** Up to two decimals, trailing zeros dropped: 1.5, 1.25, 2. */
+function trimDecimals(value: number): string {
+  return String(Math.round(value * 100) / 100);
+}
+
+/**
+ * The amount as a candidate reads it, for the public scholarship pages.
+ * INR in the Indian system — "₹1.5 lakhs" (₹1,50,000), "₹1 lakh",
+ * "₹2.25 crores"; below a lakh the exact figure ("₹50,000"). Other
+ * currencies keep the exact `formatAmount` figure. Display only: the
+ * stored value is never rounded or changed.
+ */
+export function formatAmountCompact(amount: string | null, currency: string | null): string | null {
+  if (amount === null || currency === null) return null;
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return null;
+  if (currency !== "INR" || Math.abs(value) < 100_000) return formatAmount(amount, currency);
+  const [unit, size] = Math.abs(value) >= 10_000_000 ? ["crore", 10_000_000] : ["lakh", 100_000];
+  const scaled = trimDecimals(value / size);
+  return `₹${scaled} ${unit}${scaled === "1" ? "" : "s"}`;
+}
+
 /** The award period after the amount ("per year"); null when not set. */
 export function awardPeriod(frequency: AwardFrequency | null): string | null {
   return frequency ? AWARD_PERIOD_SUFFIX[frequency] : null;
 }
 
-/** "Up to ₹1,50,000 per year" — the maximum is per award period. */
-export function awardLine(s: {
-  max_amount: string | null;
-  currency: string | null;
-  award_frequency: AwardFrequency | null;
-}): string | null {
-  const amount = formatAmount(s.max_amount, s.currency);
+/** "Up to ₹1,50,000 per year" — the maximum is per award period. With
+ * `compact` (the public pages) the amount reads "₹1.5 lakhs". */
+export function awardLine(
+  s: {
+    max_amount: string | null;
+    currency: string | null;
+    award_frequency: AwardFrequency | null;
+  },
+  { compact = false }: { compact?: boolean } = {},
+): string | null {
+  const amount = (compact ? formatAmountCompact : formatAmount)(s.max_amount, s.currency);
   if (!amount) return null;
   const period = awardPeriod(s.award_frequency);
   return period ? `Up to ${amount} ${period}` : `Up to ${amount}`;

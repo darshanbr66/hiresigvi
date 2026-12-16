@@ -337,6 +337,8 @@ export function ScholarshipApplyPage() {
     return <Navigate replace to={scholarshipApplyPath(scholarship.organization_slug, scholarship.id)} />;
   }
 
+  const award = scholarship ? awardLine(scholarship, { compact: true }) : null;
+
   const back = (
     <Link to={scholarshipPath(slug)} className="job-back">
       <Icon name="arrow-right" size={16} className="back-link-icon" />
@@ -356,7 +358,7 @@ export function ScholarshipApplyPage() {
                 <p className="careers-eyebrow">{scholarship.organization_name} Scholarship Program</p>
                 <h1 className="careers-title job-title">{scholarship.title}</h1>
                 <ul className="job-facts" aria-label="Scholarship summary">
-                  {awardLine(scholarship) && <li className="job-pill job-pill-pay">{awardLine(scholarship)}</li>}
+                  {award && <li className="job-pill job-pill-pay">{award}</li>}
                   {scholarship.closes_at && <li className="job-pill">Apply by {formatDate(scholarship.closes_at)}</li>}
                 </ul>
               </>
@@ -384,10 +386,10 @@ export function ScholarshipApplyPage() {
                     {scholarship.eligible_study_years.length > 0 &&
                       ` · year ${scholarship.eligible_study_years.join(", ")} of study`}
                   </dd>
-                  {awardLine(scholarship) && (
+                  {award && (
                     <>
                       <dt>Award</dt>
-                      <dd>{awardLine(scholarship)}</dd>
+                      <dd>{award}</dd>
                     </>
                   )}
                   <dt>Applications</dt>

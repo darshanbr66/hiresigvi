@@ -1,22 +1,48 @@
+import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/plus-jakarta-sans";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../../lib/apiClient";
 import { Alert } from "../../shared/components/Alert";
 import { EmptyState } from "../../shared/components/EmptyState";
 import { Icon, type IconName } from "../../shared/components/Icon";
+import { Reveal } from "../../shared/components/Reveal";
 import { Skeleton } from "../../shared/components/Skeleton";
-import {
-  AVAILABILITY_LABELS,
-  EDUCATION_LEVEL_LABELS,
-  type PublicScholarshipSummary,
-} from "../../types/scholarship";
+import type { PublicScholarshipSummary } from "../../types/scholarship";
 import { listPublicScholarships } from "../scholarships/api";
-import { awardPeriod, formatAmount, formatDate } from "../scholarships/format";
+import { formatDate } from "../scholarships/format";
 import { PublicHeader } from "../public/PublicHeader";
 import { getPublicOrganization } from "./api";
 import { displayNameFromSlug } from "./orgName";
+import { BackToTop } from "./scholarship/BackToTop";
+import { ScholarshipFeature } from "./scholarship/ScholarshipFeature";
+import { REQUIREMENTS, nextDeadline, nextOpening, programReach } from "./scholarship/scholarshipFacts";
+import { MAX_RESUME_MB } from "./apply/validation";
+import { ScholarshipHeader, type NavSection } from "./scholarship/ScholarshipHeader";
 import { scholarshipApplyPath, scholarshipFindApplicationPath } from "./scholarshipContent";
+
+/** Photographs (Pexels licence; sources in docs/scholarships.md § 9),
+ * served from /public as WebP at the widths listed, each the full 3:2 (or
+ * 2:3) frame so CSS can crop it with object-fit for each layout. */
+const IMAGES = {
+  hero: { base: "/images/scholarship/students-collaborating", widths: [900, 1600, 2400], ratio: [1000, 766] },
+  story: { base: "/images/scholarship/students-together", widths: [900, 1600, 2400], ratio: [3, 2] },
+  process: { base: "/images/scholarship/student-notes", widths: [700, 1200], ratio: [2, 3] },
+} as const;
+
+type ImageSpec = (typeof IMAGES)[keyof typeof IMAGES];
+
+/** src, srcSet and intrinsic size for one photograph. */
+function photo(image: ImageSpec) {
+  const largest = image.widths[image.widths.length - 1];
+  return {
+    src: `${image.base}-${image.widths[1] ?? largest}.webp`,
+    srcSet: image.widths.map((w) => `${image.base}-${w}.webp ${w}w`).join(", "),
+    width: largest,
+    height: Math.round((largest * image.ratio[1]) / image.ratio[0]),
+  };
+}
 
 /** The application process every scholarship shares (docs/scholarships.md
  * § 4) — the steps the apply page takes the candidate through. */
@@ -41,191 +67,297 @@ const JOURNEY: { id: string; icon: IconName; title: string; text: string }[] = [
   },
 ];
 
-function eligibility(s: PublicScholarshipSummary): string {
-  const levels = s.eligible_education_levels.map((l) => EDUCATION_LEVEL_LABELS[l]).join(", ");
-  const years = s.eligible_study_years.length
-    ? `year ${s.eligible_study_years.join(", ")}`
-    : null;
-  if (levels && years) return `${levels} students, ${years}`;
-  if (levels) return `${levels} students`;
-  return years ? `Students in ${years}` : "See the scholarship terms";
+/** The facts laid over the hero photograph — counts and dates only; each
+ * grant is stated once, on its own scholarship. */
+function heroFacts(scholarships: PublicScholarshipSummary[]): { label: string; value: string }[] {
+  const open = scholarships.filter((s) => s.accepting_applications).length;
+  const deadline = nextDeadline(scholarships);
+  const opening = nextOpening(scholarships);
+  const facts = [
+    { label: scholarships.length === 1 ? "Scholarship" : "Scholarships", value: String(scholarships.length) },
+    {
+      label: "Applications",
+      value:
+        open > 0
+          ? open === scholarships.length
+            ? "Open now"
+            : `${open} open now`
+          : opening
+            ? `Open ${formatDate(opening)}`
+            : "Closed",
+    },
+  ];
+  if (deadline) facts.push({ label: "Next deadline", value: formatDate(deadline) });
+  facts.push({ label: "To apply", value: `${JOURNEY.length} online steps` });
+  return facts;
 }
 
-/** When the candidate can apply, as of the server's verdict. */
-function windowText(s: PublicScholarshipSummary): string {
-  if (s.availability === "OPENING_SOON") return s.opens_at ? `Opens ${formatDate(s.opens_at)}` : "Opening soon";
-  if (s.availability === "CLOSED") return "Applications closed";
-  return s.closes_at ? `Apply by ${formatDate(s.closes_at)}` : "Applications open";
-}
 
-function TrackCard({ slug, scholarship: s }: { slug: string; scholarship: PublicScholarshipSummary }) {
-  const headingId = `track-${s.id}`;
-  const amount = formatAmount(s.max_amount, s.currency);
-  const period = awardPeriod(s.award_frequency);
+/**
+ * "About the program": a full-bleed photograph with an ivory plate notched
+ * into its lower edge. Every word is either the page's existing copy or
+ * derived from what HR published — who the scholarships are open to, and
+ * how applying works — never a mission, history or outcome we can't verify.
+ */
+function StorySection({ orgName, scholarships }: { orgName: string; scholarships: PublicScholarshipSummary[] }) {
+  const { levels, years } = programReach(scholarships);
+  const count = scholarships.length;
+  const image = photo(IMAGES.story);
+
   return (
-    <article className="sch-track" aria-labelledby={headingId}>
-      <div className="sch-track-head">
-        <span className="sch-track-icon" aria-hidden="true">
-          <Icon name="award" size={22} />
-        </span>
-        <span className="sch-track-kicker">{AVAILABILITY_LABELS[s.availability]}</span>
+    <section id="about" className="sx-story sx-anchor" aria-labelledby="sx-story-title">
+      <Reveal className="sx-figure sx-story-figure" direction="none">
+        <img
+          {...image}
+          sizes="100vw"
+          loading="lazy"
+          decoding="async"
+          alt="A group of college students sitting together on a campus bench"
+        />
+      </Reveal>
+      <div className="sx-wrap">
+        <Reveal className="sx-story-plate">
+          <div className="sx-story-head">
+            <p className="sx-label">About the program</p>
+            <h2 id="sx-story-title" className="sx-h2">
+              Support for the next step in your studies
+            </h2>
+          </div>
+          <div className="sx-story-body">
+            <p className="sx-story-text">
+              {`The ${orgName} Scholarship Program offers financial support to students who want to build their career with ${orgName}. `}
+              {count === 1
+                ? "Its scholarship sets out its own grant, eligibility and application window, all published on this page."
+                : `Each of its ${count} scholarships sets out its own grant, eligibility and application window, all published on this page.`}
+            </p>
+            <dl className="sx-story-facts">
+              {levels.length > 0 && (
+                <div>
+                  <dt>Open to students of</dt>
+                  <dd>{levels.join(" · ")}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Year of study</dt>
+                <dd>{years}</dd>
+              </div>
+              <div>
+                <dt>How to apply</dt>
+                <dd>Online, no account needed</dd>
+              </div>
+            </dl>
+          </div>
+        </Reveal>
       </div>
-      <h3 id={headingId} className="sch-track-title">
-        {s.title}
-      </h3>
-      {amount && (
-        <div className="sch-track-grant">
-          <span className="sch-track-grant-label">Scholarship grant</span>
-          <span className="sch-track-grant-value">
-            <span className="sch-track-grant-upto">Up to</span> {amount}
-          </span>
-          {period && <span className="sch-track-grant-short">({period})</span>}
-        </div>
-      )}
-      <dl className="sch-track-facts">
-        <div>
-          <dt>About</dt>
-          <dd style={{ whiteSpace: "pre-line" }}>{s.description}</dd>
-        </div>
-        <div>
-          <dt>Eligibility</dt>
-          <dd>{eligibility(s)}</dd>
-        </div>
-        <div>
-          <dt>Applications</dt>
-          <dd>{windowText(s)}</dd>
-        </div>
-      </dl>
-      {s.accepting_applications ? (
-        <Link to={scholarshipApplyPath(slug, s.id)} className="sch-track-cta">
-          Apply for {s.title}
-          <Icon name="arrow-right" size={16} />
-        </Link>
-      ) : (
-        <span className="sch-track-cta" aria-disabled="true">
-          {windowText(s)}
-        </span>
-      )}
-    </article>
-  );
-}
-
-function ScholarshipLink({ slug, scholarship: s }: { slug: string; scholarship: PublicScholarshipSummary }) {
-  return (
-    <Link to={scholarshipApplyPath(slug, s.id)} className="opening-card">
-      <span className="opening-card-kicker">Scholarship</span>
-      <span className="opening-card-title">{s.title}</span>
-      {s.closes_at && (
-        <span className="opening-card-meta">
-          <span className="opening-pill">Apply by {formatDate(s.closes_at)}</span>
-        </span>
-      )}
-      <span className="opening-card-cta">
-        Start application <Icon name="arrow-right" size={16} />
-      </span>
-    </Link>
+    </section>
   );
 }
 
 /**
- * The apply section: one card per scholarship accepting applications now,
- * each opening its application form. With none open, it says when the next
- * one opens instead of offering a form that goes nowhere.
+ * Questions applicants ask, each answered from how the application process
+ * actually works (docs/scholarships.md § 2): no account, one application per
+ * scholarship, the PDF resume, the private status link and replacing it,
+ * and how the outcome is communicated. Native <details>, so every answer is
+ * reachable by keyboard and without script.
+ */
+function FaqSection({ orgName }: { orgName: string }) {
+  const faqs: { q: string; a: string }[] = [
+    {
+      q: "Do I need an account to apply?",
+      a: "No. You confirm your email address with a one-time code sent to it, then complete the application form.",
+    },
+    {
+      q: "Can I apply for more than one scholarship?",
+      a: "Yes, for each scholarship you're eligible for, once per scholarship. Each has its own eligibility; the form offers only the education levels and years of study that scholarship accepts.",
+    },
+    {
+      q: "What should my resume be?",
+      a: `A PDF file of up to ${MAX_RESUME_MB} MB. Other formats are not accepted.`,
+    },
+    {
+      q: "How do I check my application status?",
+      a: "After you apply, a confirmation email gives you a private link that shows your application's status at any time.",
+    },
+    {
+      q: "I've lost my status link. What can I do?",
+      a: "Use \u201cCheck application status\u201d and enter the email you applied with. After you confirm it with a one-time code, you get a new link; the old one stops working.",
+    },
+    {
+      q: "How will I hear about the outcome?",
+      a: `${orgName} will contact you directly about the outcome of your application.`,
+    },
+  ];
+
+  return (
+    <section id="faq" className="sx-faq sx-anchor" aria-labelledby="sx-faq-title">
+      <div className="sx-wrap sx-faq-grid">
+        <Reveal className="sx-faq-head">
+          <p className="sx-label">Questions</p>
+          <h2 id="sx-faq-title" className="sx-h2">
+            Before you apply
+          </h2>
+        </Reveal>
+        <Reveal className="sx-faq-list" delay={90}>
+          {faqs.map((item) => (
+            <details key={item.q} className="sx-faq-item">
+              <summary>
+                <span>{item.q}</span>
+                <span className="sx-disclose-icon" aria-hidden="true" />
+              </summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The apply section: the open scholarships as links to their forms, the
+ * status lookup and the contact address. With none open, it says when the
+ * next one opens instead of offering a form that goes nowhere.
  */
 function ApplySection({
   slug,
+  orgName,
   scholarships,
   contactEmail,
 }: {
   slug: string;
+  orgName: string;
   scholarships: PublicScholarshipSummary[];
   contactEmail: string | null;
 }) {
   const open = scholarships.filter((s) => s.accepting_applications);
-  const upcoming = scholarships.filter((s) => s.availability === "OPENING_SOON");
+  const opening = nextOpening(scholarships);
 
   return (
-    <section id="apply" className="sch-apply" aria-labelledby="sch-apply-title">
-      <div className="sch-apply-intro">
-        <p className="sch-section-eyebrow">Apply</p>
-        <h2 id="sch-apply-title" className="sch-section-title">
-          Ready to apply?
-        </h2>
-        <p className="sch-section-text">
-          Choose an open scholarship below to start your application.{" "}
-          <Link to={scholarshipFindApplicationPath(slug)}>Already applied? Check your application status.</Link>
-        </p>
-      </div>
+    <section id="apply" className="sx-apply sx-anchor" aria-labelledby="sx-apply-title">
+      <div className="sx-wrap sx-apply-grid">
+        <Reveal className="sx-apply-head">
+          <p className="sx-label">Apply</p>
+          <h2 id="sx-apply-title" className="sx-h2 sx-apply-title">
+            Ready to apply?
+          </h2>
+          <p className="sx-apply-lead">
+            {open.length > 0
+              ? "Choose a scholarship to start your application. Keep your resume ready as a PDF; you'll verify your email first."
+              : "There is no scholarship accepting applications right now."}
+          </p>
+        </Reveal>
 
-      {open.length > 0 ? (
-        <ul className="opening-grid" aria-label="Open scholarships">
-          {open.map((s) => (
-            <li key={s.id}>
-              <ScholarshipLink slug={slug} scholarship={s} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState
-          icon="award"
-          title="Applications opening soon"
-          action={
-            <Link to={`/org/${slug}`} className="btn btn-primary">
-              Explore open roles
-              <Icon name="arrow-right" size={16} />
+        <Reveal className="sx-apply-body" delay={90}>
+          {open.length > 0 ? (
+            <ul className="sx-apply-list" aria-label="Open scholarships">
+              {open.map((s, index) => (
+                <li key={s.id}>
+                  <Link to={scholarshipApplyPath(slug, s.id)} className="sx-apply-link">
+                    <span className="sx-apply-link-index" aria-hidden="true">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span className="sx-apply-link-text">
+                      <span className="sx-apply-link-title">{s.title}</span>
+                      <span className="sx-apply-link-meta">
+                        {s.closes_at ? `Apply by ${formatDate(s.closes_at)}` : "Applications open"}
+                      </span>
+                    </span>
+                    <span className="sx-apply-link-arrow" aria-hidden="true">
+                      <Icon name="arrow-right" size={20} />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              icon="award"
+              title="Applications opening soon"
+              action={
+                <Link to={`/org/${slug}`} className="sx-btn sx-btn-primary">
+                  Explore open roles
+                  <Icon name="arrow-right" size={16} />
+                </Link>
+              }
+            >
+              {opening
+                ? `Scholarship applications open on ${formatDate(opening)}. Please check back on this page then`
+                : "Scholarship applications are not open at the moment. Please check back on this page soon"}
+              {contactEmail ? (
+                <>
+                  {" "}
+                  or write to <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+                </>
+              ) : null}
+              .
+            </EmptyState>
+          )}
+        </Reveal>
+
+        <div className="sx-apply-aside">
+          <div className="sx-apply-aside-item">
+            <p className="sx-apply-aside-title">Already applied?</p>
+            <p className="sx-apply-aside-text">
+              Open the private link in your confirmation email, or request a new one with the email you applied with.
+            </p>
+            <Link to={scholarshipFindApplicationPath(slug)} className="sx-textlink">
+              Check application status
+              <Icon name="arrow-right" size={14} />
             </Link>
-          }
-        >
-          {upcoming.length > 0 && upcoming[0].opens_at
-            ? `Scholarship applications open on ${formatDate(upcoming[0].opens_at)}. Please check back on this page then`
-            : "Scholarship applications are not open at the moment. Please check back on this page soon"}
-          {contactEmail ? (
-            <>
-              {" "}
-              or write to <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
-            </>
-          ) : null}
-          .
-        </EmptyState>
-      )}
+          </div>
+          {contactEmail && (
+            <div className="sx-apply-aside-item">
+              <p className="sx-apply-aside-title">Questions?</p>
+              <p className="sx-apply-aside-text">Write to the {orgName} careers team.</p>
+              <a href={`mailto:${contactEmail}`} className="sx-textlink">
+                {contactEmail}
+              </a>
+            </div>
+          )}
+          <div className="sx-apply-aside-item">
+            <p className="sx-apply-aside-title">The outcome</p>
+            <p className="sx-apply-aside-text">
+              {`${orgName} will contact you directly about the outcome of your application.`}
+            </p>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
 
 function PageSkeleton() {
   return (
-    <div className="careers-container sch-body">
-      <div className="opening-grid" role="status" aria-label="Loading scholarships">
-        {[0, 1].map((i) => (
-          <div key={i} className="opening-card opening-card-skeleton" aria-hidden="true">
-            <Skeleton height="0.7rem" width="30%" />
-            <Skeleton height="1.15rem" width="65%" />
-            <Skeleton height="0.85rem" width="40%" />
-          </div>
-        ))}
-      </div>
+    <div className="sx-wrap sx-skeleton" role="status" aria-label="Loading scholarships">
+      {[0, 1].map((i) => (
+        <div key={i} className="sx-skeleton-row" aria-hidden="true">
+          <Skeleton height="0.75rem" width="18%" />
+          <Skeleton height="1.6rem" width="55%" />
+          <Skeleton height="0.9rem" width="80%" />
+          <Skeleton height="0.9rem" width="65%" />
+        </div>
+      ))}
     </div>
   );
 }
 
-/** The highest award across the listed scholarships, for the hero's lead
- * — only when they share a currency, so amounts are never compared across
- * currencies. */
-function highestAward(scholarships: PublicScholarshipSummary[]): PublicScholarshipSummary | null {
-  const priced = scholarships.filter((s) => s.max_amount !== null && s.currency !== null);
-  if (priced.length === 0 || new Set(priced.map((s) => s.currency)).size > 1) return null;
-  return priced.reduce((best, s) => (Number(s.max_amount) > Number(best.max_amount) ? s : best));
-}
-
 /**
  * An organization's scholarship landing page (`/org/<slug>/scholarship`).
- * Public and anonymous, like the careers page: a navy hero with each
- * scholarship's grant, the scholarship cards, how applying works, then the
- * apply section. Everything shown is what the organization's HR published
- * (docs/scholarships.md) — open, opening soon or closed — so a change in
- * the recruiter portal appears here on the next load. An organization with
- * no listed scholarship (or an unknown slug) gets the "no scholarship
- * program here" page.
+ * Public and anonymous, like the careers page. A wide editorial page on
+ * ivory, composed differently section by section: a split hero whose
+ * photograph runs to the viewport edge, over a full-width "at a glance"
+ * band; each scholarship as a numbered row with its grant (the one place an
+ * amount is stated) and its eligibility, dates and terms one click away; a
+ * full-bleed photograph introducing the program; how applying works as a
+ * timeline beside an edge-to-edge photograph; then the apply section with
+ * the questions applicants ask and the apply section with the status
+ * lookup, and a circular back-to-top button whose ring shows how far down
+ * the page the visitor is. The page's own sticky header carries the section links (folded
+ * into a menu on narrow screens). Everything shown is what the organization's HR published
+ * (docs/scholarships.md) — open, opening soon or closed — so a change in the
+ * recruiter portal appears here on the next load. An organization with no
+ * listed scholarship (or an unknown slug) gets the "no scholarship program
+ * here" page.
  */
 export function ScholarshipPage() {
   const { slug = "" } = useParams<{ slug: string }>();
@@ -271,65 +403,95 @@ export function ScholarshipPage() {
     );
   }
 
-  const top = highestAward(scholarships);
   const anyOpen = scholarships.some((s) => s.accepting_applications);
+  const loaded = scholarshipsQuery.isSuccess;
+  const navSections: NavSection[] = [
+    { id: "scholarships", label: "Scholarships" },
+    { id: "about", label: "The program" },
+    { id: "how-it-works", label: "How it works" },
+    ...(anyOpen ? [] : [{ id: "apply", label: "Apply" }]),
+  ];
+  const hero = photo(IMAGES.hero);
+  const processImage = photo(IMAGES.process);
 
   return (
-    <div className="public-page careers-page scholarship-page">
-      <PublicHeader title={orgName} />
+    <div className="public-page careers-page scholarship-page sx">
+      <ScholarshipHeader
+        orgName={orgName}
+        heroId="top"
+        sections={loaded ? navSections : []}
+        applyHref={anyOpen ? "#apply" : null}
+      />
       <main className="careers">
-        <section className="careers-hero sch-hero" aria-labelledby="sch-title">
-          <div className="careers-container sch-hero-grid">
-            <div className="sch-hero-copy">
-              <p className="careers-eyebrow">{orgName} Scholarship Program</p>
-              <h1 id="sch-title" className="sch-hero-title">
-                Fund your studies. <span className="sch-hero-accent">Grow your career with {orgName}.</span>
+        <section id="top" className="sx-hero" aria-labelledby="sx-title">
+          <div className="sx-hero-split">
+            <div className="sx-hero-copy">
+              <p className="sx-label sx-rise" style={{ "--rise": 0 } as CSSProperties}>
+                {orgName} Scholarship Program
+              </p>
+              <h1 id="sx-title" className="sx-h1 sx-rise" style={{ "--rise": 1 } as CSSProperties}>
+                Fund your studies. <span className="sx-h1-accent">Grow your career with {orgName}.</span>
               </h1>
-              {top && (
-                <p className="sch-hero-lead">
-                  Scholarships of up to {formatAmount(top.max_amount, top.currency)}
-                  {awardPeriod(top.award_frequency) ? ` ${awardPeriod(top.award_frequency)}` : ""} for students who
-                  want to build their career with {orgName}.
-                </p>
-              )}
-              <div className="sch-hero-actions">
-                <a href={anyOpen ? "#apply" : "#scholarships"} className="btn btn-primary btn-lg sch-hero-cta">
-                  {anyOpen ? "Apply now" : "View scholarships"}
-                  <Icon name="arrow-right" size={16} />
-                </a>
+              <p className="sx-hero-lead sx-rise" style={{ "--rise": 2 } as CSSProperties}>
+                Financial support for students who want to build their career with {orgName}. Read each
+                scholarship's eligibility, dates and terms, then apply online.
+              </p>
+              <div className="sx-hero-actions sx-rise" style={{ "--rise": 3 } as CSSProperties}>
                 {anyOpen && (
-                  <a href="#scholarships" className="sch-hero-secondary">
-                    View scholarships
+                  <a href="#apply" className="sx-btn sx-btn-primary sx-btn-lg">
+                    Apply now
+                    <Icon name="arrow-right" size={16} />
                   </a>
                 )}
+                <a
+                  href="#scholarships"
+                  className={anyOpen ? "sx-textlink sx-textlink-lg" : "sx-btn sx-btn-primary sx-btn-lg"}
+                >
+                  Explore scholarships
+                  <Icon name="arrow-right" size={16} />
+                </a>
               </div>
+              <Link
+                to={scholarshipFindApplicationPath(slug)}
+                className="sx-hero-track sx-rise"
+                style={{ "--rise": 4 } as CSSProperties}
+              >
+                Track an application you've submitted
+              </Link>
             </div>
 
-            {scholarships.some((s) => s.max_amount !== null) && (
-              <ul className="sch-hero-grants" aria-label="Scholarship grants">
-                {scholarships
-                  .filter((s) => s.max_amount !== null)
-                  .map((s) => (
-                    <li key={s.id} className="sch-hero-grant">
-                      <span className="sch-hero-grant-name">{s.title}</span>
-                      <span className="sch-hero-grant-value">
-                        <span className="sch-hero-grant-upto">Up to</span> {formatAmount(s.max_amount, s.currency)}
-                      </span>
-                      <span className="sch-hero-grant-per">
-                        {[awardPeriod(s.award_frequency), AVAILABILITY_LABELS[s.availability]]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </li>
-                  ))}
-              </ul>
-            )}
+            <figure className="sx-hero-figure">
+              <img
+                {...hero}
+                sizes="(min-width: 1024px) 55vw, 100vw"
+                fetchPriority="high"
+                decoding="async"
+                alt="Three university students studying together at a table with a laptop and their notes"
+              />
+            </figure>
           </div>
+
+          {loaded && (
+            <div className="sx-glance">
+              <dl className="sx-wrap sx-glance-list" aria-label="At a glance">
+                {heroFacts(scholarships).map((fact, index) => (
+                  <div
+                    key={fact.label}
+                    className="sx-glance-item sx-rise"
+                    style={{ "--rise": 3 + index } as CSSProperties}
+                  >
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
         </section>
 
         {scholarshipsQuery.isPending && <PageSkeleton />}
         {scholarshipsQuery.isError && !notFound && (
-          <div className="careers-container sch-body">
+          <div className="sx-wrap sx-error">
             <Alert>
               {scholarshipsQuery.error instanceof ApiError
                 ? scholarshipsQuery.error.message
@@ -338,58 +500,110 @@ export function ScholarshipPage() {
           </div>
         )}
 
-        {scholarshipsQuery.isSuccess && (
-          <div className="careers-container sch-body">
-            <section id="scholarships" className="sch-section" aria-labelledby="sch-tracks-title">
-              <p className="sch-section-eyebrow">Scholarships</p>
-              <h2 id="sch-tracks-title" className="sch-section-title">
-                {scholarships.length === 1 ? "Our scholarship" : `${scholarships.length} scholarships`}
-              </h2>
-              <p className="sch-section-text">
-                Read each scholarship's eligibility and dates. Its full terms and commitments are shown before you
-                apply.
-              </p>
-              <div className="sch-track-grid">
-                {scholarships.map((s) => (
-                  <TrackCard key={s.id} slug={slug} scholarship={s} />
-                ))}
+        {loaded && (
+          <>
+            <section id="scholarships" className="sx-section sx-anchor" aria-labelledby="sx-list-title">
+              <div className="sx-wrap">
+                <Reveal className="sx-intro">
+                  <div>
+                    <p className="sx-label">Scholarships</p>
+                    <h2 id="sx-list-title" className="sx-h2">
+                      {scholarships.length === 1 ? "Our scholarship" : `${scholarships.length} scholarships`}
+                    </h2>
+                  </div>
+                  <p className="sx-intro-text">
+                    {scholarships.length === 1
+                      ? "Its grant, who can apply and when. Read its eligibility, dates and terms before you apply."
+                      : "Each with its own grant, eligibility and dates. Read a scholarship's eligibility, dates and terms before you apply."}
+                  </p>
+                </Reveal>
+                <div className="sx-features">
+                  {scholarships.map((s, index) => (
+                    <Reveal key={s.id} delay={Math.min(index, 3) * 140}>
+                      <ScholarshipFeature
+                        slug={slug}
+                        scholarship={s}
+                        index={index}
+                        defaultOpen={scholarships.length === 1}
+                      />
+                    </Reveal>
+                  ))}
+                </div>
               </div>
             </section>
 
-            <section className="sch-section" aria-labelledby="sch-journey-title">
-              <p className="sch-section-eyebrow">How it works</p>
-              <h2 id="sch-journey-title" className="sch-section-title">
-                How applying works
-              </h2>
-              <ol className="sch-journey">
-                {JOURNEY.map((step, index) => (
-                  <li key={step.id} className="sch-journey-step">
-                    <span className="sch-journey-marker" aria-hidden="true">
-                      <Icon name={step.icon} size={20} />
-                    </span>
-                    <span className="sch-journey-index">Step {index + 1}</span>
-                    <h3 className="sch-journey-title">{step.title}</h3>
-                    <p className="sch-journey-text">{step.text}</p>
-                  </li>
-                ))}
-              </ol>
-              <p className="sch-note">
-                <Icon name="shield" size={16} />
-                <span>
-                  {`Each scholarship's terms and commitments are set by ${orgName} and shown in full before you apply. `}
-                  {`${orgName} will contact you directly about the outcome of your application.`}
-                </span>
-              </p>
+            <StorySection orgName={orgName} scholarships={scholarships} />
+
+            <section id="how-it-works" className="sx-process sx-anchor" aria-labelledby="sx-process-title">
+              <div className="sx-process-grid">
+                <div className="sx-process-body">
+                  <Reveal className="sx-process-head">
+                    <p className="sx-label">How it works</p>
+                    <h2 id="sx-process-title" className="sx-h2">
+                      How applying works
+                    </h2>
+                    <p className="sx-process-lead">
+                      Three steps, all on this website. Choose a scholarship, verify your email, then complete the
+                      form.
+                    </p>
+                  </Reveal>
+                  <Reveal className="sx-steps-wrap">
+                    <ol className="sx-steps">
+                      {JOURNEY.map((step, index) => (
+                        <li key={step.id} className="sx-step" style={{ "--step": index } as CSSProperties}>
+                          <span className="sx-step-marker" aria-hidden="true">
+                            <Icon name={step.icon} size={18} />
+                          </span>
+                          <div className="sx-step-body">
+                            <p className="sx-step-index">Step {index + 1}</p>
+                            <h3 className="sx-step-title">{step.title}</h3>
+                            <p className="sx-step-text">{step.text}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </Reveal>
+
+                  <Reveal className="sx-needs">
+                    <h3 className="sx-needs-title">What you'll need</h3>
+                    <ol className="sx-needs-list">
+                      {REQUIREMENTS.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ol>
+                    <p className="sx-needs-note">
+                      <Icon name="shield" size={16} />
+                      <span>
+                        {`Each scholarship's terms and commitments are set by ${orgName} and shown in full before you apply.`}
+                      </span>
+                    </p>
+                  </Reveal>
+                </div>
+
+                <Reveal className="sx-figure sx-process-figure" direction="none">
+                  <img
+                    {...processImage}
+                    sizes="(min-width: 1024px) 42vw, 100vw"
+                    loading="lazy"
+                    decoding="async"
+                    alt="A student smiling at her desk with a laptop and an open notebook"
+                  />
+                </Reveal>
+              </div>
             </section>
+
+            <FaqSection orgName={orgName} />
 
             <ApplySection
               slug={slug}
+              orgName={orgName}
               scholarships={scholarships}
               contactEmail={organizationQuery.data?.careers_contact_email ?? null}
             />
-          </div>
+          </>
         )}
       </main>
+      <BackToTop focusTargetId="sx-title" />
     </div>
   );
 }

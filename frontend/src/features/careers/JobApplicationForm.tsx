@@ -42,8 +42,7 @@ import {
 import { fieldAria } from "./apply/fieldAria";
 import { FormField } from "./apply/formFields";
 import { PhoneInput } from "./apply/PhoneInput";
-import { SubmissionLocationConsent } from "./apply/SubmissionLocationConsent";
-import { NOT_SHARED, type SubmissionLocationReport } from "./apply/submissionLocation";
+import { collectSystemInfo } from "./apply/systemInfo";
 import {
   emailError,
   formatFileSize,
@@ -263,10 +262,6 @@ export function JobApplicationForm(
   const [resume, setResume] = useState<File | null>(null);
   const [resumeProblem, setResumeProblem] = useState<string | null>(null);
   const [marksCard, setMarksCard] = useState<File | null>(null);
-  // Where the candidate is applying from: NOT_SHARED until they choose to
-  // share (careers-site, campus-drive and program applications).
-  const [submissionLocation, setSubmissionLocation] = useState<SubmissionLocationReport>(NOT_SHARED);
-  const [locationPending, setLocationPending] = useState(false);
   const [marksCardProblem, setMarksCardProblem] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -553,9 +548,12 @@ export function JobApplicationForm(
   const submitMutation = useMutation({
     mutationFn: async (): Promise<ApplicationOutcomeResult> => {
       if (!resume || !verification) throw new Error("The application is incomplete.");
+      // Browser and device details (docs/security.md § 6b): read without
+      // any prompt, never failing, in at most a few hundred milliseconds.
+      const systemInfo = await collectSystemInfo();
       if (base && auth) {
         setSubmitProgress(0);
-        return submitApplicationDraft(base, auth, resume, marksCard, setSubmitProgress, submissionLocation);
+        return submitApplicationDraft(base, auth, resume, marksCard, setSubmitProgress, systemInfo);
       }
       if (!props.program || values.candidate_type === "") {
         throw new Error("The application is incomplete.");
@@ -568,7 +566,7 @@ export function JobApplicationForm(
         verification.token,
         marksCard,
         props.program.declaration,
-        submissionLocation,
+        systemInfo,
       );
     },
     onSuccess: (data) => setResult(data),
@@ -1204,14 +1202,6 @@ export function JobApplicationForm(
           onEdit={goTo}
           hasEducationStep={Boolean(base)}
         >
-          {(base || props.program) && (
-            <SubmissionLocationConsent
-              value={submissionLocation}
-              onChange={setSubmissionLocation}
-              onPendingChange={setLocationPending}
-              disabled={busy}
-            />
-          )}
           {submitMutation.isPending && (
             <div className="apply-processing" role="status" aria-live="polite">
               <span className="spinner" aria-hidden="true" />
@@ -1234,15 +1224,12 @@ export function JobApplicationForm(
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                if (busy || locationPending) return;
+                if (busy) return;
                 setFormError(null);
                 submitMutation.mutate();
               }}
               disabled={
                 busy ||
-                // Only while the browser answers (at most ~15 s); every
-                // outcome, a refusal included, then allows submitting.
-                locationPending ||
                 !emailIsVerified ||
                 !resume ||
                 (base !== null && !draft?.education_check.can_continue) ||

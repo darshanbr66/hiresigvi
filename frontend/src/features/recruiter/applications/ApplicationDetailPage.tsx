@@ -6,7 +6,7 @@ import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { EducationDocumentsCard } from "./EducationDocumentsCard";
 import { EducationReviewCard } from "./EducationReviewCard";
 import { formatAppliedAt } from "./applicationDisplay";
-import { SubmissionLocationCard } from "./SubmissionLocationCard";
+import { SubmissionDetailsCard } from "./SubmissionDetailsCard";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { Modal } from "../../../shared/components/Modal";
@@ -432,7 +432,7 @@ export function ApplicationDetailPage() {
 
           <EducationDocumentsCard applicationId={applicationId} token={token} />
 
-          <SubmissionLocationCard application={application} />
+          <SubmissionDetailsCard application={application} />
 
           {application.education_verification_status && (
             <EducationReviewCard

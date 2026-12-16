@@ -1,6 +1,8 @@
+import re
 import uuid
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, SQLColumnExpression, exists, func, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -163,27 +165,105 @@ async def list_candidates(db: AsyncSession, organization_id: uuid.UUID) -> list[
     return list(result.scalars().all())
 
 
+# A search box is typed by a person: cap how many words are honored so a
+# pasted paragraph can't build an enormous query (as the Applications list).
+_MAX_SEARCH_TERMS = 5
+
+
+def _escape_like(term: str) -> str:
+    """`%`, `_` and the escape character are literal characters in what a
+    person types, not wildcards."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _contains(column: SQLColumnExpression[Any], term: str) -> ColumnElement[bool]:
+    return column.ilike(f"%{_escape_like(term)}%", escape="\\")
+
+
+def _search_word_clause(word: str) -> ColumnElement[bool]:
+    """One search word matches a candidate when it is part of their name,
+    email, phone, current title, company, location, or one of their
+    resume-extracted skills."""
+    skill = func.jsonb_array_elements_text(CandidateResumeProfile.skills).table_valued("value")
+    clauses = [
+        _contains(Candidate.full_name, word),
+        _contains(Candidate.email, word),
+        _contains(Candidate.phone, word),
+        _contains(Candidate.current_title, word),
+        _contains(Candidate.current_company, word),
+        _contains(Candidate.location, word),
+        # Correlated to the row's own (outer-joined) resume profile.
+        exists(select(literal(1)).select_from(skill).where(_contains(skill.c.value, word))),
+    ]
+    # Phones are stored as typed ("+91 98765-43210") but searched by digits,
+    # so spacing and punctuation on either side don't matter.
+    digits = re.sub(r"\D", "", word)
+    if len(digits) >= 3:
+        clauses.append(func.regexp_replace(Candidate.phone, "[^0-9]", "", "g").like(f"%{digits}%"))
+    return or_(*clauses)
+
+
+def _list_conditions(organization_id: uuid.UUID, search: str | None) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [
+        Candidate.organization_id == organization_id,
+        Candidate.deleted_at.is_(None),
+    ]
+    words = (search or "").split()[:_MAX_SEARCH_TERMS]
+    conditions.extend(_search_word_clause(word) for word in words)
+    return conditions
+
+
+def _with_profile(query: Any) -> Any:
+    return query.outerjoin(
+        CandidateResumeProfile,
+        (CandidateResumeProfile.candidate_id == Candidate.id)
+        & (CandidateResumeProfile.organization_id == Candidate.organization_id),
+    )
+
+
 async def list_candidates_with_skills(
-    db: AsyncSession, organization_id: uuid.UUID
+    db: AsyncSession,
+    organization_id: uuid.UUID,
+    *,
+    search: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[tuple[Candidate, list[str]]]:
     """`list_candidates`, each with the skills deterministically extracted
     from their current resume (`candidate_resume_profiles.skills`, the same
     taxonomy labels matching uses) — empty when no resume has been
-    profiled. The skills are resume-derived, never typed in by anyone."""
-    result = await db.execute(
-        select(Candidate, CandidateResumeProfile.skills)
-        .outerjoin(
-            CandidateResumeProfile,
-            (CandidateResumeProfile.candidate_id == Candidate.id)
-            & (CandidateResumeProfile.organization_id == Candidate.organization_id),
-        )
-        .where(Candidate.organization_id == organization_id, Candidate.deleted_at.is_(None))
-        .order_by(Candidate.created_at.desc())
+    profiled. The skills are resume-derived, never typed in by anyone.
+
+    Searching and paging happen in the database (paging after the search),
+    so a page loads only its own rows and skills. Every search word must
+    match (`_search_word_clause`). With `limit` unset every match is
+    returned, which the candidate pickers elsewhere rely on."""
+    query = (
+        _with_profile(select(Candidate, CandidateResumeProfile.skills))
+        .where(*_list_conditions(organization_id, search))
+        # `id` makes the order total, so pages never repeat or skip rows
+        # when candidates share a creation time.
+        .order_by(Candidate.created_at.desc(), Candidate.id.asc())
     )
+    if limit is not None:
+        query = query.limit(limit).offset(offset)
+    result = await db.execute(query)
     return [
         (candidate, [skill for skill in (skills or []) if isinstance(skill, str)])
         for candidate, skills in result.all()
     ]
+
+
+async def count_candidates(
+    db: AsyncSession, organization_id: uuid.UUID, *, search: str | None = None
+) -> int:
+    """How many candidates match `search`, ignoring paging: the total the
+    pager is built from. (A candidate has at most one resume profile, so
+    the join never counts anyone twice.)"""
+    query = _with_profile(select(func.count(Candidate.id)).select_from(Candidate)).where(
+        *_list_conditions(organization_id, search)
+    )
+    return int(await db.scalar(query) or 0)
 
 
 async def get_candidate(db: AsyncSession, candidate_id: uuid.UUID) -> Candidate | None:

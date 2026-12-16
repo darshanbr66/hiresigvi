@@ -35,6 +35,12 @@ dependencies = [
     # then every zone would be unknown. Already installed and pinned in
     # constraints.txt (psycopg pulls it in on Windows).
     "tzdata>=2024.1",
+    # Reader for the DB-IP "IP to City Lite" database (MMDB format), which
+    # turns the client IP of an application submission into an approximate
+    # city/state/country locally — no third-party request at submission
+    # (app/integrations/geo/, docs/security.md § 6b). Pure Python reader;
+    # Apache-2.0.
+    "maxminddb>=3.0",
 ]
 
 [project.optional-dependencies]

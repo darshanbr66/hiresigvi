@@ -6,6 +6,7 @@ docs/recruitment-workflow.md."""
 
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import StreamingResponse
@@ -48,6 +49,7 @@ from app.schemas.resume_export import (
     ResumeExportPreviewResponse,
     ResumeExportRequest,
 )
+from app.schemas.submission_context import SubmissionSystemInfo
 from app.services import (
     application_document_service,
     application_draft_service,
@@ -62,6 +64,10 @@ from app.services.education import catalog as education_catalog
 from app.services.education import specializations
 
 router = APIRouter(prefix="/applications", tags=["recruiter-applications"])
+
+
+def _float(value: Decimal | None) -> float | None:
+    return float(value) if value is not None else None
 
 
 def to_response(application: Application) -> ApplicationResponse:
@@ -87,8 +93,17 @@ def to_response(application: Application) -> ApplicationResponse:
         resume_id=application.resume.id if application.resume else None,
         resume_filename=application.resume.original_filename if application.resume else None,
         deleted_at=application.deleted_at,
-        submission_location_source=application.submission_location_source,
+        submission_location_status=application.submission_location_status,
         submission_city=application.submission_city,
+        submission_state=application.submission_state,
+        submission_country=application.submission_country,
+        submission_latitude=_float(application.submission_latitude),
+        submission_longitude=_float(application.submission_longitude),
+        submission_system_info=(
+            SubmissionSystemInfo.model_validate(application.submission_system_info)
+            if application.submission_system_info
+            else None
+        ),
     )
 
 

@@ -46,13 +46,13 @@ POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education/recheck        -- re-run the AI check
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education/manual-review  -- only when allowed
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply             (multipart: email, email_verification_token, resume, tenth_marks_card?,
-                                                                              location_source?, location_city? — security.md § 6b; the
-                                                                              browser resolves the city itself: no coordinates are accepted)
+                                                                              client_info? — JSON of browser/device details, security.md § 6b;
+                                                                              the approximate location comes from the client IP, server-side)
 GET  /api/v1/public/organizations/{org_slug}/programs                       -- published recruitment programs
 GET  /api/v1/public/programs/{program_id}                                   -- approved disclosures, eligibility, terms
 POST /api/v1/public/programs/{program_id}/applicant-status | email-verification/request | email-verification/verify
 POST /api/v1/public/programs/{program_id}/apply/precheck | apply             (multipart: careers form + education declaration + terms;
-                                                                              apply also takes the optional location_* fields above)
+                                                                              apply also takes the optional client_info field above)
 ```
 Programs: `docs/programs.md` § 3.
 
@@ -184,7 +184,8 @@ POST /api/v1/assessment/invitations/{token}/submit
 GET/POST      /api/v1/recruiter/jobs
 GET/PATCH     /api/v1/recruiter/jobs/{job_id}
 GET/POST      /api/v1/recruiter/candidates                          (GET rows also carry `skills`: the labels extracted from
-                                                                         the candidate's current resume, [] when none)
+                                                                         the candidate's current resume, [] when none.
+                                                                         GET ?q=&page=&page_size= — see "Candidates list" below)
 GET/PATCH     /api/v1/recruiter/candidates/{candidate_id}
 POST          /api/v1/recruiter/candidates/{candidate_id}/delete       (candidate.delete; {reason} required. PERMANENTLY
                                                                          deletes the candidate, every application and all
@@ -217,8 +218,10 @@ POST          /api/v1/recruiter/candidates/{candidate_id}/grant-reapply (candida
 GET           /api/v1/recruiter/applications                  (application.read; searched, filtered, sorted and paged
                                                                 in the database — see "Applications list" below. Each
                                                                 row has `applied_at` (timestamptz, ISO 8601 with offset)
-                                                                and `submission_location_source` + `submission_city`
-                                                                only — the only location stored; no coordinates exist —
+                                                                and the submission details: `submission_location_status`,
+                                                                `submission_city/state/country`, approximate
+                                                                `submission_latitude/longitude` (IP-derived) and
+                                                                `submission_system_info` — never an IP address —
                                                                 security.md § 6b)
 POST          /api/v1/recruiter/applications/resume-export/preview  (application.resume.export; counts for a bulk
                                                                 resume download — see "Bulk resume download" below)
@@ -337,6 +340,25 @@ All filters combine with AND. Deleted applications (and applications of
 candidates archived by the earlier soft-delete) are never returned. Rows
 also carry `candidate_phone`. Results are always scoped to the caller's
 organization (query + RLS).
+
+### Candidates list (`GET /api/v1/recruiter/candidates`)
+
+`GET /api/v1/recruiter/candidates` (candidate.read) searches and pages in the
+database, newest first (`created_at` desc, then `id`, so pages never repeat
+or skip anyone). Deleted candidates and other organizations' candidates are
+never listed or counted.
+
+- `q` (≤ 100 chars): words matched case-insensitively against name, email,
+  phone (also by digits, ignoring spacing/punctuation), current title,
+  company, location and resume skills; **every** word must match (the first
+  5 words are used). `%` and `_` are literal.
+- `page` (≥ 1) and/or `page_size` (1–100, default 10): the response is one
+  page, `{items, total, page, page_size}`, where `total` counts every
+  candidate matching `q`. A page past the end has no items (same `total`).
+  Only that page's rows and skills are loaded.
+- Without `page` and `page_size` the body is the plain array of every match,
+  unchanged for the candidate pickers (Applications, Notes, Calendar, AI
+  workspace) that need the full list.
 
 ### Bulk resume download (`POST /api/v1/recruiter/applications/resume-export[/preview]`)
 
@@ -461,6 +483,7 @@ organization in the path and run under that tenant's RLS context.
 The Org Admin's initial password is the existing `admin_password` field of
 `POST /api/v1/admin/organizations`; team members' initial passwords are the
 existing `password` field of `POST /api/v1/recruiter/users`.
+
 
 ## 3. Conventions
 

@@ -189,89 +189,86 @@ properties, all implemented in `app/services/email_verification_service.py`:
   markup characters. Date of birth must be in the past and give an age from 16 to 100.
   Languages must be real names (1–15 of them), and URLs are validated.
 
-### 6b. Application submission location
+### 6b. Application submission details (location and system information)
 
-The careers-site, campus-drive and recruitment-program application forms can
-record the **city** a candidate submitted an application from
-(`frontend/src/features/careers/apply/submissionLocation.ts`,
-`app/services/application_location_service.py`). Scholarship applications,
-the logged-in candidate portal, and staff-created or imported applications
-don't collect it. Their location stays NULL ("not recorded").
+Careers-site, campus-drive and recruitment-program applications record,
+automatically, where and from what kind of device they were submitted
+(`app/services/submission_context_service.py`,
+`frontend/src/features/careers/apply/systemInfo.ts`). There is no prompt,
+consent step or extra screen, and nothing about it can delay or fail a
+submission. Scholarship applications, the logged-in candidate portal and
+staff-created or imported applications don't record it (NULL = "not
+recorded").
 
-**What is collected.** The city name and the outcome (`submission_location_source`).
-No other place level (district, state, country), street, postcode, IP
-address or coordinate is stored.
+**Approximate location, from the client IP.**
+- At submission the server takes the client IP from `request.client.host`.
+  Uvicorn sets that from `X-Forwarded-For` only when the direct peer is a
+  trusted proxy (`--proxy-headers --forwarded-allow-ips 127.0.0.1`; nginx
+  overwrites the header with `$remote_addr`). The service never reads the
+  header itself, so a caller can't choose the address looked up. Private,
+  loopback, link-local, shared and reserved addresses are not looked up
+  (`NO_CLIENT_IP`).
+- The address is looked up in **DB-IP "IP to City Lite"**, a free database
+  file (CC BY 4.0) on our own server (`IP_GEOLOCATION_DB_PATH`). There is
+  no third-party request, so the candidate's IP and details are never sent
+  anywhere. No API key or account.
+- Recorded: city, state, country and coordinates rounded to 4 decimals.
+  These are **approximate**: where the IP is registered or routed, often a
+  regional point or only a country. Mobile networks, VPNs, proxies and
+  corporate networks can place a candidate hundreds of kilometres away or
+  in another country. It is **not a verified physical location** and must
+  not be used as one (for example to judge eligibility or residence).
+- **The IP address is not stored, logged, audited or returned.** No
+  browser geolocation or GPS is used.
+- No IP, no database configured, a lookup error or no record are recorded
+  as `NO_CLIENT_IP`, `UNAVAILABLE` or `NOT_FOUND` with no place; the
+  submission always succeeds. Each is logged with its reason (the address
+  category, e.g. `loopback`, or the error type), never the address
+  (docs/deployment.md § 13a).
 
-**Consent.**
-- Before anything is requested, the review step explains the purpose: "Allow
-  us to identify your approximate city to help us understand application
-  locations. Your precise location will not be displayed to recruiters."
-- The browser's geolocation prompt appears only after the candidate presses
-  "Share my location". Nothing is requested on page load.
-- "Not now", withdrawing ("Don't share"), refusing the prompt, an
-  unsupported browser, an insecure page, a timeout or a failed city lookup
-  all leave the submit button enabled. Each is recorded as its own outcome:
-  `NOT_SHARED`, `PERMISSION_DENIED`, `UNAVAILABLE` or `GEOCODING_FAILED`.
-  `BROWSER_GPS` means the city was identified.
-
-**City resolution happens in the candidate's browser.**
-- The browser asks for coarse accuracy (`enableHighAccuracy: false`) and
-  immediately calls BigDataCloud's free client-side reverse geocoding
-  (`https://api.bigdatacloud.net/data/reverse-geocode-client`). It needs no
-  API key, account or contact address. Its fair-use policy requires the
-  call to come from the device that obtained the position with the user's
-  permission, and forbids sending coordinates to a server first. Calling it
-  from our backend is refused (HTTP 402), so the backend has no
-  reverse-geocoding code or configuration.
-- Only `latitude`, `longitude` and `localityLanguage=en` are sent, without
-  cookies or a referrer. BigDataCloud also sees the candidate's IP address,
-  as with any request. It states that it uses the coordinate/IP pairing
-  anonymously to improve its IP geolocation and doesn't link it to
-  individuals. Its pages don't state a retention period.
-- Only the response's `city` is read. An empty city (common in rural
-  areas) is never replaced by the locality, district or state. It becomes
-  `GEOCODING_FAILED`, as do a failed, refused or timed-out (8 s) lookup and
-  a name that isn't a valid city name.
-- The lookup is never made without coordinates, because BigDataCloud would
-  then fall back to IP geolocation. There is no IP-based location anywhere.
-
-**Coordinates never leave the candidate's device except to that lookup.**
-- They exist only inside `requestSubmissionLocation` and are discarded
-  once the city is known. They are not kept in React state, localStorage or
-  sessionStorage.
-- The submit request carries only `location_source` and, for `BROWSER_GPS`,
-  `location_city`. The backend has no coordinate fields: any it receives
-  are ignored, never read. There are no coordinate columns, and coordinates
-  are not logged, audited or returned by any API.
-- The server re-validates the city (letters with their combining marks,
-  digits, spaces and `.,'’()-`, at most 120 characters) and requires it
-  exactly with `BROWSER_GPS`. Validation errors don't echo submitted
-  values.
+**System information, as the browser reports it.**
+- Sent as one optional `client_info` JSON field: screen width/height,
+  language, IANA time zone, CPU core count (`hardwareConcurrency`), device
+  memory (`deviceMemory`, Chromium only, rounded by the browser and capped
+  at 8 GB), touch points, and the user-agent client hints (platform,
+  platform version, mobile flag, brand versions). Only those two
+  high-entropy hints are requested: no device model, architecture or
+  bitness, and no serial numbers, canvas/audio fingerprints, files or
+  other identifiers.
+- The server derives the operating system, browser and version and device
+  type (desktop/mobile/tablet) from the User-Agent header and those hints.
+  A browser can't tell a laptop from a desktop PC, so `desktop` is shown as
+  "Computer", claiming neither.
+- Every value is bounded and validated (`app/schemas/submission_context.py`);
+  an invalid field is dropped, and invalid metadata never blocks a
+  submission. All of it is client-controlled and unverified.
+- Stored as `applications.submission_system_info` (JSONB). The submission
+  time is `applied_at`.
 
 **Who sees what.**
-- The location is stored per application (`applications.submission_*`),
-  never on `candidates`. The candidate's profile `location`, where they say
-  they live, is never changed by it.
-- Recruiters with `application.read` see one value in both the Applications
-  table's "Submitted from" column and the detail page's "Submitted from"
-  card: the city; "Not shared" (`NOT_SHARED`, `PERMISSION_DENIED`);
-  "Unavailable" (`UNAVAILABLE`); or "Not available" (`GEOCODING_FAILED`).
-  The table shows `—` when nothing was recorded, and the card is then not
-  shown.
-- The API exposes `submission_location_source` and `submission_city` only.
+- Stored per application, never on `candidates`; the candidate's profile
+  `location` (where they say they live) is unchanged.
+- Recruiters with `application.read` see, in the Applications table, the
+  approximate "City, State" with "OS · browser · device" beneath, and on the
+  detail page a "Submission details" card with Location (city, state,
+  country, approximate coordinates, how it was obtained) and System groups.
+  Only known values are shown: without a place there is no location text
+  or placeholder, and nothing at all when neither is known. Pages showing DB-IP results link to DB-IP.com, as its licence requires.
+- The API exposes the status, place, coordinates and system information,
+  never an IP address.
 - The earlier `application.location.read` permission and coordinate endpoint
   were removed (migration `8e2f3a4b5c6d`).
+
+**Privacy notice.** Candidates are not told at the point of submission.
+Collecting the approximate location and device details should be described
+in the organisation's candidate privacy notice. That is a policy/legal
+step outside this code.
 
 **Tenant isolation and retention.** The columns live on `applications`, so
 the existing `organization_id` scoping and RLS policy cover them. They have no
 separate retention period: they are kept and deleted with the application
 (candidate/application deletion and reapply clearing remove them with the
 row).
-
-**Content Security Policy.** None is set yet
-(`deploy/vps/nginx/snippets/zphirex-security-headers.conf`). Adding one later
-must allow `connect-src https://api.bigdatacloud.net`, or every lookup will
-fail as `GEOCODING_FAILED`, without blocking submissions.
 
 ## 7. Data exposure boundaries
 

@@ -24,7 +24,8 @@ import {
   useApplicationListState,
 } from "./applicationFilters";
 import { ApplicationListControls, type FilterField } from "./ApplicationListControls";
-import { formatAppliedAt, submissionLocationDisplay } from "./applicationDisplay";
+import { formatAppliedAt, submissionLocationDisplay, systemSummary } from "./applicationDisplay";
+import { IpGeolocationAttribution } from "./IpGeolocationAttribution";
 import { createApplication, deleteApplication, listApplicationsPage } from "./api";
 import { ResumeExportModal, type ResumeExportSource } from "./ResumeExportModal";
 import {
@@ -541,6 +542,7 @@ export function ApplicationsPage() {
               onPageChange={(page) => setListState({ ...listState, page })}
             />
           )}
+          {applications.some((a) => a.submission_location_status === "RESOLVED") && <IpGeolocationAttribution />}
         </section>
       )}
 
@@ -686,12 +688,14 @@ export function ApplicationsPage() {
   );
 }
 
-/** The applied date with weekday and time (viewer's timezone, zone named)
- * beneath, and where the candidate applied from: the city, or the outcome
- * when there is none (applicationDisplay.ts). "—" when nothing was recorded. */
+/** The applied date with weekday and time (viewer's timezone) beneath, and
+ * where and from what device it was submitted: the approximate place, with
+ * "OS · browser · device" beneath (applicationDisplay.ts). Each line only
+ * when known; the cell is empty when neither is. */
 function AppliedCells({ application }: { application: ApplicationResponse }) {
   const applied = formatAppliedAt(application.applied_at);
   const location = submissionLocationDisplay(application);
+  const system = systemSummary(application.submission_system_info);
   return (
     <>
       <td className="cell-applied">
@@ -702,14 +706,9 @@ function AppliedCells({ application }: { application: ApplicationResponse }) {
           </span>
         </time>
       </td>
-      <td className="cell-applied-from" title={location?.explanation ?? "Not recorded"}>
-        {location === null ? (
-          <span className="muted">—</span>
-        ) : location.isCity ? (
-          location.text
-        ) : (
-          <span className="muted">{location.text}</span>
-        )}
+      <td className="cell-applied-from" title={location?.explanation}>
+        {location?.text}
+        {system && <span className="cell-sub">{system}</span>}
       </td>
     </>
   );

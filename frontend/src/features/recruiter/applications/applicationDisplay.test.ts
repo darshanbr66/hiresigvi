@@ -1,56 +1,75 @@
 import { describe, expect, it } from "vitest";
-import { formatAppliedAt, submissionCity, submissionLocationDisplay } from "./applicationDisplay";
+import {
+  browserLabel,
+  formatAppliedAt,
+  submissionLocationDisplay,
+  systemSummary,
+} from "./applicationDisplay";
 
 describe("formatAppliedAt", () => {
-  it("shows the stored instant's date, weekday and time in the given timezone, zone named", () => {
+  it("shows the stored instant's date, weekday and time in the given timezone, without the offset", () => {
     // 20:45 UTC on Monday is 02:15 on Tuesday in India.
     const iso = "2026-12-14T20:45:00+00:00";
     expect(formatAppliedAt(iso, { locale: "en-GB", timeZone: "Asia/Kolkata" })).toEqual({
       date: "15 Dec 2026",
       weekday: "Tue",
-      time: expect.stringMatching(/^0?2:15 GMT\+5:30$/),
+      time: expect.stringMatching(/^0?2:15$/),
     });
     expect(formatAppliedAt(iso, { locale: "en-GB", timeZone: "UTC" })).toMatchObject({
       date: "14 Dec 2026",
       weekday: "Mon",
-      time: expect.stringMatching(/^20:45 UTC$/),
+      time: expect.stringMatching(/^20:45$/),
     });
-  });
-});
-
-describe("submissionCity", () => {
-  it("is the city only, and null when it wasn't resolved", () => {
-    expect(submissionCity({ submission_city: "Mysuru" })).toBe("Mysuru");
-    expect(submissionCity({ submission_city: null })).toBeNull();
-    expect(submissionCity({ submission_city: "  " })).toBeNull();
-    expect(submissionCity({})).toBeNull();
   });
 });
 
 describe("submissionLocationDisplay", () => {
-  const text = (source: Parameters<typeof submissionLocationDisplay>[0]["submission_location_source"], city?: string | null) =>
-    submissionLocationDisplay({ submission_location_source: source, submission_city: city })?.text ?? null;
-
-  it("maps every outcome to the city or one of three labels", () => {
-    expect(text("BROWSER_GPS", "Mysuru")).toBe("Mysuru");
-    expect(text("NOT_SHARED")).toBe("Not shared");
-    expect(text("PERMISSION_DENIED")).toBe("Not shared");
-    expect(text("UNAVAILABLE")).toBe("Unavailable");
-    expect(text("GEOCODING_FAILED")).toBe("Not available");
-    // Shared but no city: never another place in its place.
-    expect(text("BROWSER_GPS", null)).toBe("Not available");
-    expect(text(null)).toBeNull();
+  it("shows the most specific place known, in one compact line", () => {
+    const resolved = { submission_location_status: "RESOLVED" as const };
+    expect(
+      submissionLocationDisplay({
+        ...resolved,
+        submission_city: "Mysuru",
+        submission_state: "Karnataka",
+        submission_country: "India",
+      }),
+    ).toEqual({ text: "Mysuru, Karnataka", explanation: expect.stringMatching(/IP address/) });
+    expect(submissionLocationDisplay({ ...resolved, submission_state: "Karnataka", submission_country: "India" })?.text).toBe(
+      "Karnataka, India",
+    );
+    expect(submissionLocationDisplay({ ...resolved, submission_country: "India" })?.text).toBe("India");
+    expect(
+      submissionLocationDisplay({ submission_location_status: "LEGACY_BROWSER_GPS", submission_city: "Pune" })?.text,
+    ).toBe("Pune");
   });
 
-  it("marks only a real city as a city, and explains each outcome", () => {
-    expect(submissionLocationDisplay({ submission_location_source: "BROWSER_GPS", submission_city: "Mysuru" })).toEqual({
-      text: "Mysuru",
-      isCity: true,
-      explanation: "Shared by the candidate",
-    });
-    const denied = submissionLocationDisplay({ submission_location_source: "PERMISSION_DENIED" })!;
-    expect(denied.isCity).toBe(false);
-    expect(denied.explanation).toMatch(/declined/);
-    expect(submissionLocationDisplay({ submission_location_source: "UNAVAILABLE" })!.explanation).toMatch(/timed out/);
+  it("is null, so nothing is shown, whenever there is no place", () => {
+    for (const status of ["NOT_FOUND", "NO_CLIENT_IP", "UNAVAILABLE"] as const) {
+      expect(submissionLocationDisplay({ submission_location_status: status })).toBeNull();
+    }
+    // A place on a status that can't have one, or blank names, show nothing too.
+    expect(submissionLocationDisplay({ submission_location_status: "NO_CLIENT_IP", submission_city: "Pune" })).toBeNull();
+    expect(
+      submissionLocationDisplay({ submission_location_status: "RESOLVED", submission_city: "  ", submission_country: "" }),
+    ).toBeNull();
+    expect(submissionLocationDisplay({ submission_location_status: null })).toBeNull();
+    expect(submissionLocationDisplay({})).toBeNull();
+  });
+});
+
+describe("systemSummary", () => {
+  it("is OS · browser major version · device type, leaving out what is unknown", () => {
+    expect(
+      systemSummary({
+        operating_system: "Windows 11",
+        browser_name: "Chrome",
+        browser_version: "131.0.6778.86",
+        device_type: "desktop",
+      }),
+    ).toBe("Windows 11 · Chrome 131 · Computer");
+    expect(systemSummary({ browser_name: "Safari", device_type: "mobile" })).toBe("Safari · Mobile");
+    expect(systemSummary({ device_type: "toaster" })).toBeNull();
+    expect(systemSummary(null)).toBeNull();
+    expect(browserLabel({ browser_name: "Firefox" })).toBe("Firefox");
   });
 });

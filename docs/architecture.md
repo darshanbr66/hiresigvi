@@ -249,6 +249,9 @@ Key properties:
   (`integrations/ai/`, Gemini adapter) and a swappable `KnowledgeRetriever`
   (`app/knowledge/`, keyword matching today; embeddings + pgvector are its
   intended replacement). See `docs/sigvi.md`.
+- `integrations/geo/` defines `IpGeolocator` for the approximate location of
+  application submissions; the DB-IP City Lite adapter reads a local MMDB
+  file, selected by `IP_GEOLOCATION_DB_PATH` (docs/security.md § 6b).
 - No orchestration framework (LangChain/LangGraph) is assumed. If added
   later, it lives entirely inside `integrations/ai/`; `services/screening/`
   continues to depend only on the interfaces above.

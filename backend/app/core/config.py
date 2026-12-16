@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     resume_export_max_files: int = Field(default=100, ge=1)
     resume_export_max_bytes: int = Field(default=250 * 1024 * 1024, ge=1)
     allowed_resume_extensions: tuple[str, ...] = (".pdf", ".doc", ".docx")
+    # Path to the DB-IP "IP to City Lite" MMDB file used to record the
+    # approximate city/state/country an application was submitted from, by
+    # the submitting client's IP address (app/integrations/geo/,
+    # docs/security.md § 6b). Unset (the default): no lookup, location
+    # recorded as UNAVAILABLE, submissions unaffected.
+    ip_geolocation_db_path: str | None = None
     # The optional 10th marks card on the self-service form (PDF or a
     # PNG/JPEG photo/scan), stored through the same storage abstraction as
     # resumes (app/services/candidate_document_service.py).

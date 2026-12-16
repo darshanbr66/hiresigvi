@@ -36,7 +36,7 @@ from app.api.v1.public.candidate_intake import (
     get_candidate_intake_rate_limiters,
     resolve_organization,
 )
-from app.api.v1.public.submission_location import submission_location_form
+from app.api.v1.public.submission_context import submission_context
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.session import get_db
@@ -52,7 +52,6 @@ from app.schemas.application_draft import (
     SpecializationCategoryView,
     SpecializationView,
 )
-from app.schemas.application_location import SubmissionLocationInput
 from app.schemas.public import PublicApplicationResult
 from app.schemas.public_campus_drive import PublicCampusDriveApplicationResult
 from app.services import (
@@ -63,6 +62,7 @@ from app.services import (
 from app.services.application_draft_service import ApplyContext, SubmittedDraft
 from app.services.education import job_qualification_service, specializations
 from app.services.education.job_qualification_service import QualificationRequirements
+from app.services.submission_context_service import SubmissionContext
 
 ACCEPTED_DOCUMENT_TYPES = ["PDF", "PNG", "JPG"]
 
@@ -290,7 +290,7 @@ def build_router(
         email_verification_token: str = Form(..., min_length=1, max_length=200),
         resume: UploadFile = File(...),
         tenth_marks_card: UploadFile | None = File(default=None),
-        submission_location: SubmissionLocationInput | None = Depends(submission_location_form),
+        context: SubmissionContext = Depends(submission_context),
         ctx: ApplyContext = Depends(context),
         db: AsyncSession = Depends(get_db),
         storage: ResumeStorage = Depends(get_resume_storage),
@@ -313,7 +313,7 @@ def build_router(
             resume_filename=resume.filename or "resume.pdf",
             resume_bytes=resume_bytes,
             marks_card=await read_marks_card(tenth_marks_card),
-            submission_location=submission_location,
+            submission_context=context,
         )
         return to_result(ctx, result)
 

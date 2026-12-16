@@ -357,6 +357,7 @@ nothing sensitive is stored in the Blueprint file itself.
 | `RESUME_EXPORT_MAX_FILES` | No (default `100`) | Most resumes one bulk resume download may contain. |
 | `RESUME_EXPORT_MAX_BYTES` | No (default `262144000`, 250 MB) | Most total bytes (stored resume sizes) one bulk resume download may contain. |
 | `MAX_RESUME_SIZE_MB` | No (default `10`) | |
+| `IP_GEOLOCATION_DB_PATH` | **To record submission locations** (default unset) | Path to the DB-IP "IP to City Lite" MMDB file (docs/security.md § 6b; download below, § 13a). Unset or missing: every submission records the location as `UNAVAILABLE`; nothing else changes. |
 | `MONGODB_URI` | Yes, if `RESUME_STORAGE_PROVIDER=mongodb_gridfs` | Connection string for the MongoDB deployment storing resume files (e.g. an Atlas cluster). Never commit the real value. |
 | `MONGODB_DATABASE` | No (default `ai_recruitment`) | Database name within the MongoDB deployment; the `resumes` GridFS bucket is created inside it. |
 | `RESEND_API_KEY` | **For email** (local and production) | **Secret** — a Resend API key (`re_…`); set only in the host's environment (Render dashboard, `sync: false`) and your own local `.env`. Resend is tried first. Never commit it. |
@@ -932,6 +933,52 @@ unavailable" and the site works as before. After deploying, ask Sigvi a
 question on the home page to confirm; a `403`/"API key" upstream message in the
 logs means the key is wrong, a `429` means the free-tier quota. See
 `docs/sigvi.md`.
+
+## 13a. IP geolocation database (submission locations)
+
+Applications record an approximate city/state/country from the submitting
+client's IP, looked up in DB-IP's free "IP to City Lite" database (CC BY 4.0,
+~120 MB, new file every month). It is a file on the server, never committed.
+
+**VPS.** Install it, and refresh it monthly:
+
+```bash
+sudo bash /opt/zphirex/app/deploy/vps/scripts/update-ip-geolocation-db.sh
+# then, once, in /opt/zphirex/app/backend/.env:
+#   IP_GEOLOCATION_DB_PATH=/opt/zphirex/data/dbip-city-lite.mmdb
+# and add the monthly cron line from the script's header.
+```
+
+The script verifies the new file before swapping it in and restarts the API.
+On failure it keeps the current file.
+
+**Client IP.** The lookup uses the address uvicorn resolved
+(`request.client.host`). On the VPS that is the real client because nginx
+overwrites `X-Forwarded-For` and uvicorn trusts it only from 127.0.0.1
+(`deploy/vps/systemd/zphirex-api.service`). On Render, `render.yaml`'s
+start command does not pass `--forwarded-allow-ips`, so the app sees Render's
+proxy (a private address) and records `NO_CLIENT_IP`. Locations on Render
+therefore need Render's proxy range trusted explicitly. Don't use `'*'`: with
+every hop trusted, the client-controlled left end of the header would be used.
+
+**Local development.** Download the current month's file to
+`backend/data/dbip-city-lite.mmdb` (gitignored) and set
+`IP_GEOLOCATION_DB_PATH=data/dbip-city-lite.mmdb` (relative to `backend/`,
+where uvicorn runs). A browser and API on the same machine talk over
+127.0.0.1, so local submissions record `NO_CLIENT_IP` ("Not available"):
+that is expected, not a failure. A local lookup only succeeds when a trusted
+proxy (127.0.0.1) passes the real client address in `X-Forwarded-For`, as
+nginx does on the VPS.
+
+**Diagnostics.** Every submission without a location logs why, never the
+IP address:
+
+| Log message | Status | Meaning |
+|---|---|---|
+| `Submission location not looked up: no public client IP` (`address_kind`: `loopback`, `private`, …) | `NO_CLIENT_IP` | local development, or the proxy isn't trusted (above) |
+| `Submission location not looked up: IP_GEOLOCATION_DB_PATH is not set` | `UNAVAILABLE` | set it |
+| `IP geolocation unavailable; …` (reason names the configured file and the error, e.g. `FileNotFoundError`) | `UNAVAILABLE` | the file is missing, unreadable or corrupt |
+| `Submission location not found: no record for the client IP` | `NOT_FOUND` | the database has no place for that address |
 
 ## 14. Security posture at deployment time
 

@@ -4,6 +4,7 @@ import type {
   CandidateCreateRequest,
   CandidateHistoryResponse,
   CandidateListItem,
+  CandidateListPage,
   CandidateResponse,
   DeletionResultResponse,
   HrApplicationWithResumeResponse,
@@ -12,8 +13,21 @@ import type {
   ReapplyStatusResponse,
 } from "../../../types/recruitment";
 
+/** Every candidate: for pickers that need the full list. The Candidates
+ * page uses `listCandidatesPage`. */
 export function listCandidates(accessToken: string) {
   return apiClient.get<CandidateListItem[]>("/api/v1/recruiter/candidates", accessToken);
+}
+
+/** One page of candidates, searched and paged by the server (`q` matches
+ * name, email, phone, title, company, location and resume skills). */
+export function listCandidatesPage(
+  { page, pageSize, q }: { page: number; pageSize: number; q: string },
+  accessToken: string,
+) {
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (q) params.set("q", q);
+  return apiClient.get<CandidateListPage>(`/api/v1/recruiter/candidates?${params}`, accessToken);
 }
 
 export function createCandidate(payload: CandidateCreateRequest, accessToken: string) {

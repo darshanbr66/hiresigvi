@@ -1,15 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
 import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { Avatar } from "../../../shared/components/Avatar";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { Pagination } from "../../../shared/components/Pagination";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import type { CandidateResponse, CandidateSource } from "../../../types/recruitment";
 import { useAuth } from "../../auth/AuthContext";
 import { listJobs } from "../jobs/api";
@@ -18,7 +20,7 @@ import {
   createCandidate,
   deleteCandidate,
   getCandidate,
-  listCandidates,
+  listCandidatesPage,
 } from "./api";
 import { ReapplyPermissionPanel } from "./ReapplyPermissionPanel";
 import { canGrantReapply } from "./reapplyPermission";
@@ -28,6 +30,30 @@ import { canGrantReapply } from "./reapplyPermission";
 const SELECTABLE_JOB_STATUSES = ["OPEN", "DRAFT", "ON_HOLD"];
 
 const CANDIDATES_QUERY_KEY = ["recruiter", "candidates"];
+
+const PAGE_SIZE = 10;
+/** One request when typing pauses, as on the Applications list. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** The page and search, kept in the URL (`?q=…&page=…`) so a reload, a
+ * shared link or the back button returns to the same view. */
+function useCandidateListState() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const q = (searchParams.get("q") ?? "").trim();
+  const parsedPage = Number.parseInt(searchParams.get("page") ?? "", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const state = useMemo(() => ({ q, page }), [q, page]);
+  const setState = useCallback(
+    (next: { q: string; page: number }) => {
+      const params = new URLSearchParams();
+      if (next.q) params.set("q", next.q);
+      if (next.page > 1) params.set("page", String(next.page));
+      setSearchParams(params);
+    },
+    [setSearchParams],
+  );
+  return [state, setState] as const;
+}
 
 /** Skills shown inline per row; the rest collapse into a "+N" badge whose
  * tooltip lists them (the detail page has the full profile). */
@@ -73,13 +99,43 @@ export function CandidatesPage() {
   const { showToast } = useToast();
   const [showForm, setShowForm] = useState(false);
 
+  // Search and page live in the URL and are applied by the server, over
+  // every candidate, not just the rows on screen.
+  const [listState, setListState] = useCandidateListState();
   const candidatesQuery = useQuery({
-    queryKey: CANDIDATES_QUERY_KEY,
-    queryFn: () => listCandidates(accessToken as string),
+    queryKey: [...CANDIDATES_QUERY_KEY, "page", listState],
+    queryFn: () =>
+      listCandidatesPage({ page: listState.page, pageSize: PAGE_SIZE, q: listState.q }, accessToken as string),
     enabled: accessToken !== null,
+    // Keep showing the previous page (dimmed) while the next one loads.
+    placeholderData: keepPreviousData,
   });
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(listState.q);
+  const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
+  // The search this page last pushed to (or read from) the URL: tells "the
+  // user typed" apart from "the URL changed" (back button, a link).
+  const sentSearch = useRef(listState.q);
+  const latestListState = useRef(listState);
+  useEffect(() => {
+    latestListState.current = listState;
+  });
+
+  // Typing settled -> search from page 1.
+  useEffect(() => {
+    const term = debouncedSearch.trim();
+    if (term === sentSearch.current) return;
+    sentSearch.current = term;
+    setListState({ ...latestListState.current, q: term, page: 1 });
+  }, [debouncedSearch, setListState]);
+
+  // Search changed in the URL -> show it in the box.
+  useEffect(() => {
+    if (listState.q !== sentSearch.current) {
+      sentSearch.current = listState.q;
+      setSearch(listState.q);
+    }
+  }, [listState.q]);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -246,21 +302,19 @@ export function CandidatesPage() {
     candidatesQuery.error instanceof ApiError && candidatesQuery.error.status === 403
   );
 
-  const filteredCandidates = useMemo(() => {
-    if (!candidatesQuery.data) return [];
-    const term = search.trim().toLowerCase();
-    if (!term) return candidatesQuery.data;
-    return candidatesQuery.data.filter(
-      (candidate) =>
-        candidate.full_name.toLowerCase().includes(term) ||
-        candidate.email.toLowerCase().includes(term) ||
-        (candidate.phone ?? "").toLowerCase().includes(term) ||
-        (candidate.current_title ?? "").toLowerCase().includes(term) ||
-        (candidate.current_company ?? "").toLowerCase().includes(term) ||
-        (candidate.location ?? "").toLowerCase().includes(term) ||
-        candidate.skills.some((skill) => skill.toLowerCase().includes(term)),
-    );
-  }, [candidatesQuery.data, search]);
+  const rows = candidatesQuery.data?.items ?? [];
+  const total = candidatesQuery.data?.total ?? 0;
+  const shownPage = candidatesQuery.data?.page ?? listState.page;
+  const pageSize = candidatesQuery.data?.page_size ?? PAGE_SIZE;
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
+
+  // If the current page no longer exists (candidates were deleted, or a
+  // stale link), move to the last real page rather than showing an empty one.
+  useEffect(() => {
+    if (candidatesQuery.isSuccess && !candidatesQuery.isPlaceholderData && listState.page > lastPage) {
+      setListState({ ...listState, page: lastPage });
+    }
+  }, [candidatesQuery.isSuccess, candidatesQuery.isPlaceholderData, listState, lastPage, setListState]);
 
   return (
     <div className="stack-lg">
@@ -293,7 +347,7 @@ export function CandidatesPage() {
 
       {candidatesQuery.isSuccess && (
         <section className="stack-lg" style={{ gap: "1rem" }}>
-          {candidatesQuery.data.length === 0 ? (
+          {total === 0 && !listState.q ? (
             <EmptyState icon="candidates" title="No candidates yet">
               They'll show up here automatically once your career site starts receiving applications.
             </EmptyState>
@@ -302,11 +356,15 @@ export function CandidatesPage() {
               <div className="toolbar toolbar-split">
                 <input
                   className="search-input"
+                  aria-label="Search candidates"
                   placeholder="Search by name, email, phone, title, company, location, or skill…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
+              {total === 0 ? (
+                <p className="muted">No candidates match “{listState.q}”.</p>
+              ) : (
               <div className="table-scroll">
                 <table className="data-table candidates-table">
                   <thead>
@@ -327,13 +385,13 @@ export function CandidatesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredCandidates.map((candidate, index) => (
+                    {rows.map((candidate, index) => (
                       <tr
                         key={candidate.id}
                         className="clickable-row"
                         onClick={() => navigate(`/recruiter/candidates/${candidate.id}`)}
                       >
-                        <td>{index + 1}</td>
+                        <td>{(shownPage - 1) * pageSize + index + 1}</td>
                         <td>
                           <span className="person-cell">
                             <Avatar name={candidate.full_name} />
@@ -394,6 +452,17 @@ export function CandidatesPage() {
                   </tbody>
                 </table>
               </div>
+              )}
+              {total > 0 && (
+                <Pagination
+                  page={shownPage}
+                  pageSize={pageSize}
+                  total={total}
+                  noun={total === 1 ? "candidate" : "candidates"}
+                  disabled={candidatesQuery.isPlaceholderData}
+                  onPageChange={(page) => setListState({ ...listState, page })}
+                />
+              )}
             </>
           )}
         </section>

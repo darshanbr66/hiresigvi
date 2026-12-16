@@ -28,16 +28,16 @@ from app.models.application import Application
 from app.models.candidate import Candidate
 from app.models.organization import Organization
 from app.models.program import ProgramStatus, RecruitmentProgram
-from app.schemas.application_location import SubmissionLocationInput
 from app.schemas.candidate import PublicApplicantProfile
 from app.schemas.program import ProgramEducationDeclaration
 from app.services import (
-    application_location_service,
     program_service,
     public_application_service,
+    submission_context_service,
 )
 from app.services.candidate_document_service import MarksCardUpload
 from app.services.email_verification_service import CodeSent
+from app.services.submission_context_service import SubmissionContext
 
 _INVALID_MESSAGE = "This program could not be found."
 _VISIBLE = (ProgramStatus.PUBLISHED, ProgramStatus.PAUSED, ProgramStatus.CLOSED)
@@ -150,11 +150,11 @@ async def apply_to_program(
     resume_filename: str,
     resume_bytes: bytes,
     marks_card: MarksCardUpload | None = None,
-    submission_location: SubmissionLocationInput | None = None,
+    submission_context: SubmissionContext | None = None,
 ) -> ProgramSubmissionResult:
-    """`submission_location` is where the candidate applied from, as the
-    form reported it; recorded on the new application only
-    (app/services/application_location_service.py)."""
+    """`submission_context` is the approximate location and system
+    information of the submission; recorded on the new application only
+    (app/services/submission_context_service.py)."""
     program = await get_program(db, program_id)
     # Eligibility, terms version and the application window are checked
     # first, so an ineligible submission never spends the verified token.
@@ -162,7 +162,7 @@ async def apply_to_program(
     organization = await get_organization(db, program)
 
     async def enroll(session: AsyncSession, application: Application, candidate: Candidate) -> None:
-        application_location_service.record(application, submission_location)
+        submission_context_service.record(application, submission_context)
         await program_service.record_enrollment(
             session,
             program=program,

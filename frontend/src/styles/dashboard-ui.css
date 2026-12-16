@@ -1155,8 +1155,27 @@
 }
 
 :root[data-surface="dashboard"] .applications-table .cell-applied-from {
-  min-width: 6rem;
-  max-width: 11rem;
+  min-width: 7rem;
+  max-width: 13rem;
+}
+
+/* Submission details card: Location and System side by side on wide
+   screens, stacked on narrow ones. */
+:root[data-surface="dashboard"] .submission-details-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.5rem 2rem;
+}
+
+:root[data-surface="dashboard"] .submission-details-groups h3 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+:root[data-surface="dashboard"] .submission-details-note,
+:root[data-surface="dashboard"] .ip-geo-attribution {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
 }
 
 /* The actions menu button (every ActionsMenu): a 36 × 36px target with a

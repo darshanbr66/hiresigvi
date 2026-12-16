@@ -1,4 +1,8 @@
-import type { ApplicationResponse, SubmissionLocationSource } from "../../../types/recruitment";
+import type {
+  ApplicationResponse,
+  SubmissionLocationStatus,
+  SubmissionSystemInfo,
+} from "../../../types/recruitment";
 
 export interface AppliedAtParts {
   /** e.g. "15 Dec 2026" */
@@ -12,7 +16,7 @@ export interface AppliedAtParts {
 /**
  * `applied_at` is a timezone-aware instant (`timestamptz`, sent as ISO 8601
  * with an offset). It is shown in the viewer's own timezone (or `timeZone`,
- * for tests), with the zone named, so a recruiter never has to guess.
+ * for tests); the zone name/offset is not shown.
  */
 export function formatAppliedAt(
   iso: string,
@@ -31,72 +35,68 @@ export function formatAppliedAt(
     time: instant.toLocaleTimeString(locale, {
       hour: "numeric",
       minute: "2-digit",
-      timeZoneName: "short",
       timeZone,
     }),
   };
 }
 
-/** The city an application was submitted from, or null when it wasn't
- * identified. Only the city: never a district, state or country in its
- * place, and never the candidate's profile location. */
-export function submissionCity(
-  application: Pick<ApplicationResponse, "submission_city">,
-): string | null {
-  const city = application.submission_city?.trim();
-  return city ? city : null;
-}
+type LocationFields = Pick<
+  ApplicationResponse,
+  "submission_location_status" | "submission_city" | "submission_state" | "submission_country"
+>;
 
-/** What recruiters see for each outcome when there is no city. */
-export const SUBMISSION_LOCATION_STATUS_LABEL: Record<
-  Exclude<SubmissionLocationSource, "BROWSER_GPS">,
-  string
-> = {
-  NOT_SHARED: "Not shared",
-  PERMISSION_DENIED: "Not shared",
-  UNAVAILABLE: "Unavailable",
-  GEOCODING_FAILED: "Not available",
-};
-
-/** How each outcome came about, for a tooltip. */
-export const SUBMISSION_LOCATION_EXPLANATION: Record<SubmissionLocationSource, string> = {
-  BROWSER_GPS: "Shared by the candidate",
-  PERMISSION_DENIED: "The candidate declined the browser's location prompt",
-  UNAVAILABLE: "The candidate's browser couldn't provide a location, or timed out",
-  NOT_SHARED: "The candidate chose not to share their location",
-  GEOCODING_FAILED: "Shared by the candidate, but the city couldn't be identified",
+/** How a place was obtained, for the statuses that can have one. */
+const PLACE_SOURCE: Partial<Record<SubmissionLocationStatus, string>> = {
+  RESOLVED: "Approximate location from the candidate's IP address",
+  LEGACY_BROWSER_GPS: "City shared by the candidate's browser (earlier opt-in flow)",
 };
 
 export interface SubmissionLocationDisplay {
-  /** The city, or the outcome label. */
+  /** The most specific place known ("Mysuru, Karnataka", "Karnataka,
+   * India", "India"). */
   text: string;
-  isCity: boolean;
-  /** One line on how it came about. */
+  /** One line on how it was obtained. */
   explanation: string;
 }
 
 /**
- * The one mapping used by both the Applications table and the detail page:
- *
- * - city identified (BROWSER_GPS): the city name;
- * - NOT_SHARED / PERMISSION_DENIED: "Not shared";
- * - UNAVAILABLE: "Unavailable";
- * - GEOCODING_FAILED (or BROWSER_GPS without a city): "Not available".
- *
- * Returns null when no location was recorded at all (staff-added, imported,
- * or submitted before location capture existed); the caller shows "—".
+ * The one mapping used by the Applications table and the detail page.
+ * Returns null unless a place was recorded: no location, a failed or
+ * unavailable lookup, or no public IP all show nothing (no placeholder).
  */
-export function submissionLocationDisplay(
-  application: Pick<ApplicationResponse, "submission_location_source" | "submission_city">,
-): SubmissionLocationDisplay | null {
-  const source = application.submission_location_source;
-  if (!source) return null;
-  const explanation = SUBMISSION_LOCATION_EXPLANATION[source];
-  if (source === "BROWSER_GPS") {
-    const city = submissionCity(application);
-    return city
-      ? { text: city, isCity: true, explanation }
-      : { text: "Not available", isCity: false, explanation: "Shared by the candidate; city not identified" };
-  }
-  return { text: SUBMISSION_LOCATION_STATUS_LABEL[source], isCity: false, explanation };
+export function submissionLocationDisplay(application: LocationFields): SubmissionLocationDisplay | null {
+  const status = application.submission_location_status;
+  const explanation = status ? PLACE_SOURCE[status] : undefined;
+  if (!explanation) return null;
+  const parts = [application.submission_city, application.submission_state, application.submission_country]
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part));
+  if (parts.length === 0) return null;
+  // City + state when there is a city; otherwise state + country, or the
+  // country alone. The table stays one compact line.
+  return { text: parts.slice(0, 2).join(", "), explanation };
+}
+
+// "desktop" is any desktop-class browser: a laptop and a desktop PC look
+// the same to the browser, so the label claims neither.
+const DEVICE_LABEL: Record<string, string> = { desktop: "Computer", mobile: "Mobile", tablet: "Tablet" };
+
+export function deviceTypeLabel(deviceType: string | null | undefined): string | null {
+  return deviceType ? (DEVICE_LABEL[deviceType] ?? null) : null;
+}
+
+/** The browser and its major version ("Chrome 131"). */
+export function browserLabel(info: SubmissionSystemInfo | null | undefined): string | null {
+  if (!info?.browser_name) return null;
+  const major = info.browser_version?.split(".")[0];
+  return major ? `${info.browser_name} ${major}` : info.browser_name;
+}
+
+/** One compact line for the table: "Windows 11 · Chrome 131 · Computer". */
+export function systemSummary(info: SubmissionSystemInfo | null | undefined): string | null {
+  if (!info) return null;
+  const parts = [info.operating_system, browserLabel(info), deviceTypeLabel(info.device_type)].filter(
+    (part): part is string => Boolean(part),
+  );
+  return parts.length ? parts.join(" · ") : null;
 }

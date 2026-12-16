@@ -171,6 +171,15 @@ export interface CandidateListItem extends CandidateResponse {
   skills: string[];
 }
 
+/** One page of GET /recruiter/candidates?page=…; `total` counts every
+ * candidate matching the search. */
+export interface CandidateListPage {
+  items: CandidateListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
 export interface CandidateCreateRequest {
   email: string;
   full_name: string;
@@ -251,22 +260,41 @@ export interface ApplicationResponse {
   education_verification_status?: "VERIFIED" | "MANUAL_REVIEW" | null;
   /** The job's qualification requirements were ambiguous at submission. */
   eligibility_review_required?: boolean;
-  /** How the submission location was (or wasn't) obtained — self-service
-   * applications only; null = not recorded. Not the candidate's profile
-   * location. */
-  submission_location_source?: SubmissionLocationSource | null;
-  /** The city the candidate applied from, or null when it wasn't identified.
-   * The only place the submission location has; no coordinates exist. */
+  /** How the submission location was (or wasn't) obtained; null = not
+   * recorded (staff-added, imported, or before capture existed). Not the
+   * candidate's profile location. */
+  submission_location_status?: SubmissionLocationStatus | null;
+  /** Approximate, from the client's IP address (never exposed): where the
+   * IP is registered, not where the candidate is. */
   submission_city?: string | null;
+  submission_state?: string | null;
+  submission_country?: string | null;
+  submission_latitude?: number | null;
+  submission_longitude?: number | null;
+  /** As the candidate's browser reported it; unverified. */
+  submission_system_info?: SubmissionSystemInfo | null;
 }
 
 /** How an application's submission location was (or wasn't) obtained. */
-export type SubmissionLocationSource =
-  | "BROWSER_GPS"
-  | "PERMISSION_DENIED"
+export type SubmissionLocationStatus =
+  | "RESOLVED"
+  | "NOT_FOUND"
+  | "NO_CLIENT_IP"
   | "UNAVAILABLE"
-  | "NOT_SHARED"
-  | "GEOCODING_FAILED";
+  | "LEGACY_BROWSER_GPS";
+
+/** Browser/device details of a submission; every field optional. */
+export interface SubmissionSystemInfo {
+  operating_system?: string | null;
+  browser_name?: string | null;
+  browser_version?: string | null;
+  device_type?: "desktop" | "mobile" | "tablet" | string | null;
+  screen_resolution?: string | null;
+  browser_language?: string | null;
+  timezone?: string | null;
+  cpu_cores?: number | null;
+  device_memory_gb?: number | null;
+}
 
 /** GET /recruiter/applications/{id}/education — the uploaded academic
  * document and every AI consistency check of it (advisory only). */

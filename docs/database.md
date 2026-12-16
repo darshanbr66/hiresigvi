@@ -195,29 +195,43 @@ ASSESSMENT_STARTED/ASSESSMENT_COMPLETED/SHORTLISTED/INTERVIEW/SELECTED/
 REJECTED/HIRED), source (PORTAL/RECRUITER_ADDED/CAMPUS_IMPORT/REFERRAL/OTHER/
 HR_MATCH), applied_at (timestamptz),
 resume_id NULL (the resume used for this specific application, may differ
-across applications), submission_location_source NULL
-(BROWSER_GPS/PERMISSION_DENIED/UNAVAILABLE/NOT_SHARED/GEOCODING_FAILED),
-submission_city NULL (varchar(120)), created_at, updated_at`
+across applications), submission_location_status NULL
+(RESOLVED/NOT_FOUND/NO_CLIENT_IP/UNAVAILABLE/LEGACY_BROWSER_GPS),
+submission_city NULL, submission_state NULL, submission_country NULL (each
+varchar(120)), submission_latitude NULL (numeric(7,4)), submission_longitude
+NULL (numeric(8,4)), submission_system_info NULL (jsonb), created_at,
+updated_at`
 
-Submission location (migrations `7c1d2e3f4a5b`, `8e2f3a4b5c6d` and
-`9a4b5c6d7e8f`, docs/security.md § 6b) records the city the candidate
-submitted *this* application from, distinct from `candidates.location`.
+Submission details (migration `b5c6d7e8f9a0`, docs/security.md § 6b) record
+where and from what device *this* application was submitted, distinct from
+`candidates.location`.
 
-- `submission_city` is the city the candidate's own browser identified from
-  a position they chose to share. There are **no coordinate columns**: the
-  coordinates never reach the server.
-- NULL source means not recorded (staff-added, imported, candidate portal,
-  or before location capture existed). `BROWSER_GPS` means "city
-  identified"; every other source has no city, and no other place level is
-  ever put in its place.
-- `ck_applications_submission_city_matches_source`: a city exists exactly
-  when the source is `BROWSER_GPS`.
+- City, state, country and coordinates are **approximate**, from the
+  submitting client's IP address (DB-IP City Lite, looked up on the
+  server). They describe where the IP is registered or routed, not the
+  candidate's position. The IP address itself is **not stored**.
+- `submission_location_status`: NULL = not recorded (staff-added, imported,
+  candidate portal, or before capture existed). `RESOLVED` = a record was
+  found (any of the place fields may still be NULL); `NOT_FOUND`,
+  `NO_CLIENT_IP`, `UNAVAILABLE` = no place. `LEGACY_BROWSER_GPS` = a city
+  shared through the earlier opt-in browser flow.
+- `submission_system_info` (jsonb): `operating_system`, `browser_name`,
+  `browser_version`, `device_type` (desktop/mobile/tablet; desktop is shown as "Computer"), `screen_resolution`,
+  `browser_language`, `timezone`, `cpu_cores`, `device_memory_gb`; absent
+  keys were not reported. Browser-reported and unverified. The submission
+  time is `applied_at`, not duplicated here.
+- Constraints: `ck_applications_submission_place_requires_status` (a place
+  only with `RESOLVED`/`LEGACY_BROWSER_GPS`),
+  `ck_applications_submission_coordinates_paired` and
+  `ck_applications_submission_coordinates_valid` (coordinates paired, in
+  range, `RESOLVED` only).
 - No index: nothing filters or sorts by these columns.
-- History: `7c1d2e3f4a5b` added coordinate, accuracy and region columns.
-  `8e2f3a4b5c6d` replaced them with city/taluk/district/state/country, and
-  `9a4b5c6d7e8f` keeps only the city: it drops the other levels and
-  `submission_location_captured_at`, and turns `BROWSER_GPS` rows without a
-  city into `GEOCODING_FAILED`. All three migrations keep every row.
+- History: `7c1d2e3f4a5b`, `8e2f3a4b5c6d` and `9a4b5c6d7e8f` built and then
+  narrowed an opt-in browser-location flow. `b5c6d7e8f9a0` replaces it: it
+  renames the status column, keeps browser-shared cities as
+  `LEGACY_BROWSER_GPS`, clears the other old outcomes, and adds the state,
+  country, coordinate and system-information columns. Every migration keeps
+  every row.
 
 Unique: `(candidate_id, job_id)` — one active application per candidate per
 job; re-applying after `REJECTED` is a product decision deferred to Phase 3

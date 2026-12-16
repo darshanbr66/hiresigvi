@@ -1,9 +1,8 @@
 import { apiClient } from "../../lib/apiClient";
 import {
-  NOT_SHARED,
-  appendSubmissionLocation,
-  type SubmissionLocationReport,
-} from "./apply/submissionLocation";
+  appendSystemInfo,
+  type ClientSystemInfo,
+} from "./apply/systemInfo";
 import type {
   ApplicantStatus,
   ApplicantStatusQuery,
@@ -199,10 +198,10 @@ export async function applyToProgram(
   verificationToken: string,
   marksCard: File | null,
   declaration: ProgramDeclaration,
-  location: SubmissionLocationReport = NOT_SHARED,
+  systemInfo: ClientSystemInfo | null = null,
 ): Promise<PublicApplicationResult> {
   const formData = buildApplicationFormData(values, resume, verificationToken, marksCard);
-  appendSubmissionLocation(formData, location);
+  appendSystemInfo(formData, systemInfo);
   formData.append("education_level", declaration.education_level);
   if (declaration.study_year.trim()) formData.append("study_year", declaration.study_year.trim());
   formData.append("specialization", declaration.specialization.trim());
@@ -298,14 +297,14 @@ export function submitApplicationDraft(
   resume: File,
   marksCard: File | null,
   onProgress: (fraction: number) => void,
-  location: SubmissionLocationReport = NOT_SHARED,
+  systemInfo: ClientSystemInfo | null = null,
 ) {
   const formData = new FormData();
   formData.append("email", auth.email);
   formData.append("email_verification_token", auth.email_verification_token);
   formData.append("resume", resume);
   if (marksCard) formData.append("tenth_marks_card", marksCard);
-  appendSubmissionLocation(formData, location);
+  appendSystemInfo(formData, systemInfo);
   return apiClient.postFormWithProgress<PublicApplicationResult | PublicCampusDriveApplicationResult>(
     `${base}/apply`,
     formData,

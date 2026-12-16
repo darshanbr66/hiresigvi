@@ -6,13 +6,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.application import (
     ApplicationEducationStatus,
-    ApplicationLocationSource,
+    ApplicationLocationStatus,
     ApplicationSource,
     ApplicationStatus,
 )
 from app.models.application_draft import EducationVerificationOutcome
 from app.models.job import EmploymentType
 from app.schemas.screening import ScreeningRunResponse
+from app.schemas.submission_context import SubmissionSystemInfo
 
 
 class ApplicationSortField(StrEnum):
@@ -94,13 +95,17 @@ class ApplicationResponse(BaseModel):
     resume_id: uuid.UUID | None = None
     resume_filename: str | None = None
     deleted_at: datetime | None = None
-    #: Where the candidate submitted it from (docs/security.md § 6b): how
-    #: the location was obtained, and the city only. None source = not
-    #: recorded; None city = not resolved, never another area in its place.
-    #: The other administrative areas are stored but not exposed, and no
-    #: coordinates exist anywhere to expose.
-    submission_location_source: ApplicationLocationSource | None = None
+    #: Where and from what device it was submitted (docs/security.md § 6b).
+    #: The place and coordinates are approximate, derived from the client's
+    #: IP address (which is never stored or exposed). None status = not
+    #: recorded. System information is as the browser reported it.
+    submission_location_status: ApplicationLocationStatus | None = None
     submission_city: str | None = None
+    submission_state: str | None = None
+    submission_country: str | None = None
+    submission_latitude: float | None = None
+    submission_longitude: float | None = None
+    submission_system_info: SubmissionSystemInfo | None = None
 
 
 class EducationDocumentEntry(BaseModel):

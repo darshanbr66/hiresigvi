@@ -40,3 +40,8 @@ backend/local_data_only_*.sql
 
 
 docs/ui-reference/
+
+# IP geolocation database (DB-IP "IP to City Lite", ~120 MB, refreshed
+# monthly on each server — docs/deployment.md). Never committed.
+backend/data/*.mmdb
+backend/data/*.mmdb.gz

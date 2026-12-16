@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -10,6 +11,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Numeric,
     String,
     Text,
 )
@@ -77,31 +79,30 @@ class ApplicationEducationStatus(StrEnum):
     MANUAL_REVIEW = "MANUAL_REVIEW"
 
 
-class ApplicationLocationSource(StrEnum):
-    """How `submission_city` on an Application was (or wasn't) obtained —
-    the self-service apply flows record one of these at submission
-    (app/services/application_location_service.py). NULL = not recorded:
-    staff-created/imported applications, the candidate portal, and every
-    application from before location capture existed.
+class ApplicationLocationStatus(StrEnum):
+    """How the submission location on an Application was (or wasn't)
+    obtained. The self-service apply flows record one of these at every
+    submission (app/services/submission_context_service.py). NULL = not
+    recorded: staff-created/imported applications, the candidate portal,
+    and applications from before capture existed.
 
-    Location is only ever requested after the candidate chooses to share it
-    (docs/security.md § 6b); declining, failing or skipping never blocks
-    applying. The candidate's browser resolves the city itself, so the
-    server never receives coordinates."""
+    The location is approximate: the submitting client's IP address looked
+    up in DB-IP's City Lite database (docs/security.md § 6b). A lookup
+    problem never blocks applying."""
 
-    #: Shared, and the city was identified.
-    BROWSER_GPS = "BROWSER_GPS"
-    #: The candidate chose to share, then refused the browser's prompt.
-    PERMISSION_DENIED = "PERMISSION_DENIED"
-    #: The candidate chose to share, but no position could be obtained
-    #: (unsupported browser, insecure page, timeout, no fix).
+    #: The IP address had a record; some of city/state/country (and usually
+    #: approximate coordinates) are set.
+    RESOLVED = "RESOLVED"
+    #: Looked up, but the database has no record for the address.
+    NOT_FOUND = "NOT_FOUND"
+    #: No public client IP: none reached the server, or it was private,
+    #: loopback or reserved (an untrusted proxy, or local development).
+    NO_CLIENT_IP = "NO_CLIENT_IP"
+    #: The lookup couldn't be made: no database configured, or it failed.
     UNAVAILABLE = "UNAVAILABLE"
-    #: The candidate submitted without sharing ("Not now", withdrawn, or
-    #: never asked).
-    NOT_SHARED = "NOT_SHARED"
-    #: The browser gave a position, but no city could be identified from
-    #: it (lookup failed, timed out, or knows no city there).
-    GEOCODING_FAILED = "GEOCODING_FAILED"
+    #: Recorded by the earlier opt-in browser-location flow (migrations
+    #: 7c1d2e3f4a5b to 9a4b5c6d7e8f): a city only, resolved in the browser.
+    LEGACY_BROWSER_GPS = "LEGACY_BROWSER_GPS"
 
 
 class Application(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
@@ -127,15 +128,26 @@ class Application(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
             "applied_at",
             postgresql_where="is_self_service",
         ),
-        # Submission location (migrations 7c1d2e3f4a5b, 8e2f3a4b5c6d,
-        # 9a4b5c6d7e8f): a city exists exactly when the source is
-        # BROWSER_GPS. `conv`: the name is final, not run through the
-        # ck_%(table_name)s_ naming convention.
+        # Submission location (migration b5c6d7e8f9a0). `conv`: the names
+        # are final, not run through the ck_%(table_name)s_ convention.
+        # A place exists only for RESOLVED (city/state/country/coordinates)
+        # or LEGACY_BROWSER_GPS (a city only) …
         CheckConstraint(
-            "(submission_location_source IS NOT NULL "
-            "AND submission_location_source = 'BROWSER_GPS') = "
-            "(submission_city IS NOT NULL)",
-            name=conv("ck_applications_submission_city_matches_source"),
+            "(submission_city IS NULL AND submission_state IS NULL "
+            "AND submission_country IS NULL AND submission_latitude IS NULL) "
+            "OR submission_location_status IN ('RESOLVED', 'LEGACY_BROWSER_GPS')",
+            name=conv("ck_applications_submission_place_requires_status"),
+        ),
+        # … coordinates come in pairs, in range, and never for legacy rows.
+        CheckConstraint(
+            "(submission_latitude IS NULL) = (submission_longitude IS NULL)",
+            name=conv("ck_applications_submission_coordinates_paired"),
+        ),
+        CheckConstraint(
+            "submission_latitude IS NULL OR (submission_latitude BETWEEN -90 AND 90 "
+            "AND submission_longitude BETWEEN -180 AND 180 "
+            "AND submission_location_status = 'RESOLVED')",
+            name=conv("ck_applications_submission_coordinates_valid"),
         ),
     )
 
@@ -209,17 +221,26 @@ class Application(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):
     #: applications created any other way, or before it was recorded.
     education_eligibility: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
-    #: The city the candidate submitted this application from — per
-    #: application, not on the Candidate profile (whose `location` is where
-    #: they say they live): the same person may apply from elsewhere later.
-    #: Only a city the candidate's browser resolved from a position they
-    #: agreed to share (docs/security.md § 6b); no coordinates are ever
-    #: received or stored. NULL unless the source is BROWSER_GPS.
-    submission_location_source: Mapped[ApplicationLocationSource | None] = mapped_column(
-        Enum(ApplicationLocationSource, name="application_location_source", native_enum=True),
+    #: Where and from what device this application was submitted
+    #: (docs/security.md § 6b) — per application, not on the Candidate
+    #: profile (whose `location` is where they say they live).
+    #: The place is approximate, from the client's IP address; the IP is
+    #: never stored. Coordinates are the database's point for the area
+    #: (often a city centre), not the candidate's position.
+    submission_location_status: Mapped[ApplicationLocationStatus | None] = mapped_column(
+        Enum(ApplicationLocationStatus, name="application_location_status", native_enum=True),
         nullable=True,
     )
     submission_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    submission_state: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    submission_country: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    submission_latitude: Mapped[Decimal | None] = mapped_column(Numeric(7, 4), nullable=True)
+    submission_longitude: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    #: Operating system, browser and version, device type, screen
+    #: resolution, language, time zone, CPU cores and device memory, as the
+    #: browser reported them (app/schemas/submission_context.py
+    #: `SubmissionSystemInfo`; absent keys = not reported). Unverified.
+    submission_system_info: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     # Soft delete — same rationale/shape as Candidate's (app/models/candidate.py).
     # A hard DELETE here would CASCADE away AssessmentInvitation/

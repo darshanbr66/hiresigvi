@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/apiClient";
 import type {
   DraftView,
@@ -916,46 +916,13 @@ describe("JobApplicationForm — progressive apply flow", () => {
       fireEvent.click(submit);
       fireEvent.click(submit);
       await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
-      // Nothing was shared, so the submission says so — and nothing asked
-      // the browser for a position.
-      expect(api.submit).toHaveBeenCalledWith(JOB_BASE, AUTH, file, null, expect.any(Function), {
-        source: "NOT_SHARED",
-      });
+      // The browser's details go with it (collectSystemInfo); nothing else.
+      expect(api.submit).toHaveBeenCalledWith(JOB_BASE, AUTH, file, null, expect.any(Function), expect.any(Object));
       await act(async () => finish(result()));
       expect(await screen.findByRole("heading", { name: "Application Submitted" })).toBeInTheDocument();
     });
 
-    describe("submission location", () => {
-      afterEach(() => vi.unstubAllGlobals());
-
-      function mockGeolocation(
-        respond: (success: PositionCallback, failure: PositionErrorCallback) => void,
-      ) {
-        const getCurrentPosition = vi.fn(
-          (success: PositionCallback, failure?: PositionErrorCallback | null, _options?: PositionOptions) =>
-            respond(success, failure as PositionErrorCallback),
-        );
-        Object.defineProperty(navigator, "geolocation", {
-          configurable: true,
-          value: { getCurrentPosition },
-        });
-        Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
-        return getCurrentPosition;
-      }
-
-      const atMysuru = (success: PositionCallback) =>
-        success({
-          coords: { latitude: 12.29581, longitude: 76.639381, accuracy: 42.6 },
-          timestamp: Date.now(),
-        } as GeolocationPosition);
-
-      /** BigDataCloud's client-side lookup, as the browser would call it. */
-      function mockCityLookup(respond: () => Promise<{ ok: boolean; json: () => Promise<unknown> }>) {
-        const lookup = vi.fn(respond);
-        vi.stubGlobal("fetch", lookup);
-        return lookup;
-      }
-
+    describe("submission system information", () => {
       async function reachReview(api: ReturnType<typeof mockApi>) {
         await reachResume(api);
         attachResume();
@@ -963,115 +930,22 @@ describe("JobApplicationForm — progressive apply flow", () => {
         await screen.findByRole("button", { name: "Submit application" });
       }
 
-      it("explains the purpose first, asks only after Share, and submits only the city", async () => {
+      it("asks nothing about location and sends the browser's details with the submission", async () => {
         const api = mockApi();
-        const getCurrentPosition = mockGeolocation(atMysuru);
-        const lookup = mockCityLookup(async () => ({ ok: true, json: async () => ({ city: "Mysuru", principalSubdivision: "Karnataka" }) }));
+        const geolocation = vi.fn(() => undefined);
+        Object.defineProperty(navigator, "geolocation", { configurable: true, get: geolocation });
         await reachReview(api);
-        const panel = screen.getByRole("region", { name: /Share where you're applying from/ });
-        expect(panel).toHaveTextContent(
-          "Allow us to identify your approximate city to help us understand application locations. Your precise location will not be displayed to recruiters.",
-        );
-        expect(within(panel).getByRole("button", { name: "Share my location" })).toBeInTheDocument();
-        expect(within(panel).getByRole("button", { name: "Not now" })).toBeInTheDocument();
-        expect(getCurrentPosition).not.toHaveBeenCalled();
-        expect(lookup).not.toHaveBeenCalled();
-
-        click("Share my location");
-        expect(await within(panel).findByText("Mysuru")).toBeInTheDocument();
-        expect(panel).toHaveTextContent("Location shared: Mysuru.");
-        expect(panel).not.toHaveTextContent(/Karnataka/);
-        expect(getCurrentPosition).toHaveBeenCalledTimes(1);
-        expect(getCurrentPosition.mock.calls[0][2]).toMatchObject({ enableHighAccuracy: false });
-        expect(lookup).toHaveBeenCalledTimes(1);
+        // No consent panel, location prompt or extra step.
+        expect(screen.queryByRole("region", { name: /applying from/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Share my location|Not now/ })).toBeNull();
 
         click("Submit application");
         await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
-        // Only the outcome and the city go to our server: no coordinates.
-        expect(api.submit.mock.calls[0][5]).toEqual({ source: "BROWSER_GPS", city: "Mysuru" });
-        expect(JSON.stringify({ ...localStorage })).not.toMatch(/12\.29|76\.63|Mysuru/);
-        expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/12\.29|76\.63|Mysuru/);
-      });
-
-      it("submits without location when the candidate chooses Not now", async () => {
-        const api = mockApi();
-        const getCurrentPosition = mockGeolocation(() => undefined);
-        await reachReview(api);
-        click("Not now");
-        expect(screen.getByText(/won't be shared with this application/)).toBeInTheDocument();
-        click("Submit application");
-        await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
-        expect(api.submit.mock.calls[0][5]).toEqual({ source: "NOT_SHARED" });
-        expect(getCurrentPosition).not.toHaveBeenCalled();
-      });
-
-      it("still submits when the candidate declines the browser's prompt", async () => {
-        const api = mockApi();
-        mockGeolocation((_success, failure) =>
-          failure({ code: 1, message: "User denied Geolocation" } as GeolocationPositionError),
-        );
-        await reachReview(api);
-        click("Share my location");
-        expect(await screen.findByText(/Location permission was declined/)).toBeInTheDocument();
-
-        const submit = screen.getByRole("button", { name: "Submit application" });
-        expect(submit).toBeEnabled();
-        fireEvent.click(submit);
-        await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
-        expect(api.submit.mock.calls[0][5]).toEqual({ source: "PERMISSION_DENIED" });
-      });
-
-      it("still submits when no position can be obtained (timeout)", async () => {
-        const api = mockApi();
-        mockGeolocation((_success, failure) =>
-          failure({ code: 3, message: "Timeout expired" } as GeolocationPositionError),
-        );
-        await reachReview(api);
-        click("Share my location");
-        expect(await screen.findByText(/couldn't be determined on this device/)).toBeInTheDocument();
-        click("Submit application");
-        await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
-        expect(api.submit.mock.calls[0][5]).toEqual({ source: "UNAVAILABLE" });
-      });
-
-      it("still submits on a browser without geolocation", async () => {
-        const api = mockApi();
-        Object.defineProperty(navigator, "geolocation", { configurable: true, value: undefined });
-        await reachReview(api);
-        click("Share my location");
-        expect(await screen.findByText(/couldn't be determined on this device/)).toBeInTheDocument();
-        click("Submit application");
-        await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
-        expect(api.submit.mock.calls[0][5]).toEqual({ source: "UNAVAILABLE" });
-      });
-
-      it("lets the candidate withdraw a shared location before submitting", async () => {
-        const api = mockApi();
-        mockGeolocation(atMysuru);
-        mockCityLookup(async () => ({ ok: true, json: async () => ({ city: "Mysuru" }) }));
-        await reachReview(api);
-        click("Share my location");
-        await screen.findByText(/Location shared/);
-        click("Don't share");
-        click("Submit application");
-        await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
-        expect(api.submit.mock.calls[0][5]).toEqual({ source: "NOT_SHARED" });
-      });
-
-      it.each([
-        ["the lookup fails", async () => Promise.reject(new TypeError("Failed to fetch"))],
-        ["no city is known there", async () => ({ ok: true, json: async () => ({ city: "", locality: "Hosahalli" }) })],
-      ])("still submits, recording that the city wasn't identified, when %s", async (_label, respond) => {
-        const api = mockApi();
-        mockGeolocation(atMysuru);
-        mockCityLookup(respond as () => Promise<{ ok: boolean; json: () => Promise<unknown> }>);
-        await reachReview(api);
-        click("Share my location");
-        expect(await screen.findByText(/couldn't identify your city/)).toBeInTheDocument();
-        expect(screen.queryByText(/Hosahalli/)).toBeNull();
-        click("Submit application");
+        const info = api.submit.mock.calls[0][5];
+        expect(info).toMatchObject({ language: navigator.language, timezone: expect.any(String) });
+        expect(JSON.stringify(info)).not.toMatch(/latitude|longitude/);
+        expect(geolocation).not.toHaveBeenCalled();
         expect(await screen.findByRole("heading", { name: "Application Submitted" })).toBeInTheDocument();
-        expect(api.submit.mock.calls[0][5]).toEqual({ source: "GEOCODING_FAILED" });
       });
     });
 

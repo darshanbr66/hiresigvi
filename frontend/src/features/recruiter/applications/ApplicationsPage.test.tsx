@@ -99,47 +99,58 @@ describe("ApplicationsPage — server-side search and filters", () => {
     expect(screen.getByText("Showing 1–2 of 2 applications")).toBeInTheDocument();
   });
 
-  it("shows the applied date with weekday and time, and the city or the location status", async () => {
+  it("shows the applied date with weekday and time, and the approximate place and system beneath", async () => {
     const appliedAt = "2026-09-01T09:05:00+00:00";
     list.mockResolvedValue(
       pageOf([
         makeApplication(1, {
           applied_at: appliedAt,
-          submission_location_source: "BROWSER_GPS",
+          submission_location_status: "RESOLVED",
           submission_city: "Mysuru",
+          submission_state: "Karnataka",
+          submission_country: "India",
+          submission_latitude: 12.2958,
+          submission_longitude: 76.6394,
+          submission_system_info: {
+            operating_system: "Windows 11",
+            browser_name: "Chrome",
+            browser_version: "131.0.6778.86",
+            device_type: "desktop",
+          },
         }),
-        makeApplication(2, { submission_location_source: "PERMISSION_DENIED" }),
-        makeApplication(3, { submission_location_source: "NOT_SHARED" }),
-        makeApplication(4, { submission_location_source: "UNAVAILABLE" }),
-        makeApplication(5, { submission_location_source: "GEOCODING_FAILED" }),
-        // Shared, but without a city: no other area stands in for it.
-        makeApplication(6, { submission_location_source: "BROWSER_GPS", submission_city: null }),
-        // Nothing recorded (staff-added, or before location capture).
-        makeApplication(7),
+        makeApplication(2, { submission_location_status: "RESOLVED", submission_country: "India" }),
+        makeApplication(3, { submission_location_status: "UNAVAILABLE" }),
+        makeApplication(4, { submission_location_status: "NO_CLIENT_IP", submission_system_info: { browser_name: "Firefox" } }),
+        // Nothing recorded (staff-added, or before capture existed).
+        makeApplication(5),
       ]),
     );
     renderPage();
 
     const first = (await screen.findByText("Candidate 1")).closest("tr")!;
     expect(screen.getByRole("columnheader", { name: "Submitted from" })).toBeInTheDocument();
-    // Same instant, formatted in the viewer's timezone — never date-only.
+    // Same instant, in the viewer's timezone, without the GMT offset.
     const instant = new Date(appliedAt);
     const time = first.querySelector("td.cell-applied time")!;
     expect(time).toHaveAttribute("dateTime", appliedAt);
     expect(time).toHaveTextContent(instant.toLocaleDateString(undefined, { weekday: "short" }));
-    expect(time).toHaveTextContent(
-      instant.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" }),
-    );
-    expect(first.querySelector("td.cell-applied-from")?.textContent).toBe("Mysuru");
+    expect(time).toHaveTextContent(instant.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+    expect(time).not.toHaveTextContent(/GMT|UTC|[+-]\d{1,2}:\d{2}$/);
 
     const cell = (n: number) => screen.getByText(`Candidate ${n}`).closest("tr")!.querySelector("td.cell-applied-from")!;
-    expect(cell(2).textContent).toBe("Not shared");
-    expect(cell(2)).toHaveAttribute("title", expect.stringMatching(/declined/));
-    expect(cell(3).textContent).toBe("Not shared");
-    expect(cell(4).textContent).toBe("Unavailable");
-    expect(cell(5).textContent).toBe("Not available");
-    expect(cell(6).textContent).toBe("Not available");
-    expect(cell(7).textContent).toBe("—");
+    expect(cell(1).textContent).toBe("Mysuru, KarnatakaWindows 11 · Chrome 131 · Computer");
+    expect(cell(1)).toHaveAttribute("title", expect.stringMatching(/IP address/));
+    // Coordinates are for the detail page only.
+    expect(cell(1)).not.toHaveTextContent(/12\.29|76\.63/);
+    expect(cell(2).textContent).toBe("India");
+    // No place: no placeholder, only the system line when there is one.
+    expect(cell(3).textContent).toBe("");
+    expect(cell(4).textContent).toBe("Firefox");
+    expect(cell(4)).not.toHaveAttribute("title");
+    // Nothing recorded at all: an empty cell.
+    expect(cell(5).textContent).toBe("");
+    // DB-IP's licence: a link back on every page that shows its results.
+    expect(screen.getByRole("link", { name: "IP Geolocation by DB-IP" })).toHaveAttribute("href", "https://db-ip.com");
   });
 
   it("never downloads everything to filter it in the browser", async () => {

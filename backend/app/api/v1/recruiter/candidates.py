@@ -23,6 +23,7 @@ from app.schemas.candidate import (
     CandidateCreateRequest,
     CandidateDeleteRequest,
     CandidateListItemResponse,
+    CandidateListPage,
     CandidateResponse,
     CandidateUpdateRequest,
     DeletionResultResponse,
@@ -57,19 +58,54 @@ async def create_candidate(
     return CandidateResponse.model_validate(candidate)
 
 
-@router.get("", response_model=list[CandidateListItemResponse])
+DEFAULT_PAGE_SIZE = 10
+MAX_PAGE_SIZE = 100
+
+
+@router.get("", response_model=CandidateListPage | list[CandidateListItemResponse])
 async def list_candidates(
+    q: str | None = Query(
+        default=None,
+        max_length=100,
+        description=(
+            "Words matched against name, email, phone, current title, company, "
+            "location and resume skills; every word must match."
+        ),
+    ),
+    page: int | None = Query(default=None, ge=1, le=100_000),
+    page_size: int | None = Query(default=None, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(require_permission("candidate.read")),
     db: AsyncSession = Depends(get_db),
-) -> list[CandidateListItemResponse]:
+) -> CandidateListPage | list[CandidateListItemResponse]:
+    """The organization's candidates, newest first, searched in the database.
+
+    With `page` and/or `page_size` the response is one page
+    (`{items, total, page, page_size}`; page size defaults to 10) and only
+    that page's rows are loaded. Without either, the body stays the plain
+    list of every match that existing callers (candidate pickers) rely on."""
     assert current_user.organization_id is not None
-    rows = await candidate_service.list_candidates_with_skills(db, current_user.organization_id)
-    return [
+    organization_id = current_user.organization_id
+    search = q.strip() if q else None
+    paged = page is not None or page_size is not None
+    size = page_size or DEFAULT_PAGE_SIZE
+    number = page or 1
+    rows = await candidate_service.list_candidates_with_skills(
+        db,
+        organization_id,
+        search=search,
+        limit=size if paged else None,
+        offset=(number - 1) * size if paged else 0,
+    )
+    items = [
         CandidateListItemResponse.model_validate(
             {**CandidateResponse.model_validate(candidate).model_dump(), "skills": skills}
         )
         for candidate, skills in rows
     ]
+    if not paged:
+        return items
+    total = await candidate_service.count_candidates(db, organization_id, search=search)
+    return CandidateListPage(items=items, total=total, page=number, page_size=size)
 
 
 # Declared before "/{candidate_id}" so the literal path isn't read as an id.

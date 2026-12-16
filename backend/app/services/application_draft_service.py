@@ -81,15 +81,14 @@ from app.schemas.application_draft import (
     EducationCheckView,
     EducationDetails,
 )
-from app.schemas.application_location import SubmissionLocationInput
 from app.schemas.candidate import ApplicantBackground, PublicApplicantProfile
 from app.services import (
     activity_service,
-    application_location_service,
     candidate_document_service,
     email_verification_service,
     public_application_service,
     public_campus_drive_service,
+    submission_context_service,
 )
 from app.services.candidate_document_service import MarksCardUpload
 from app.services.education import (
@@ -103,6 +102,7 @@ from app.services.education.job_qualification_service import (
     BRANCH_REQUIRED_FAMILIES,
     QualificationRequirements,
 )
+from app.services.submission_context_service import SubmissionContext
 
 logger = get_logger(__name__)
 
@@ -807,16 +807,16 @@ async def submit(
     resume_filename: str,
     resume_bytes: bytes,
     marks_card: MarksCardUpload | None,
-    submission_location: SubmissionLocationInput | None = None,
+    submission_context: SubmissionContext | None = None,
 ) -> "SubmittedDraft":
     """Builds the application from the draft — every step's data as the
     server validated it — and submits it through the standard path. The
     draft row is locked for the duration, so a double submit waits and then
     finds it SUBMITTED (409), never creating a second application.
 
-    `submission_location` is where the candidate applied from, as the form
-    reported it (app/services/application_location_service.py); recorded on
-    the new application, never on the candidate profile."""
+    `submission_context` is the approximate location and system information
+    of the submission (app/services/submission_context_service.py); recorded
+    on the new application, never on the candidate profile."""
     draft = await _require_draft(db, ctx, email=email, token=token)
     if draft.background is None:
         raise UnprocessableError(
@@ -876,7 +876,7 @@ async def submit(
         application.education_specialization = details.specialization
         application.eligibility_review_required = bool(review.reasons)
         application.education_eligibility = review.as_json()
-        application_location_service.record(application, submission_location)
+        submission_context_service.record(application, submission_context)
         for reason in review.reasons:
             await activity_service.record_activity(
                 session,

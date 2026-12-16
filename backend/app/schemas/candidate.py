@@ -346,6 +346,16 @@ class CandidateListItemResponse(CandidateResponse):
     skills: list[str] = Field(default_factory=list)
 
 
+class CandidateListPage(BaseModel):
+    """One page of the recruiter Candidates list. `total` counts every
+    candidate matching the search, not just this page."""
+
+    items: list[CandidateListItemResponse]
+    total: int
+    page: int
+    page_size: int
+
+
 class ReapplySearchResult(BaseModel):
     """One match in HR's reapply-permission lookup, with where the candidate
     stands under the reapply rule so the UI can tell "blocked" (offer the

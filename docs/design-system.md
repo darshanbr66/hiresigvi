@@ -246,76 +246,173 @@ snap, so a partial version would look inconsistent.
 ## The public home page
 
 `features/public/PublicHomePage.tsx` + `styles/home.css` (classes scoped
-under `.zx-home`). The homepage is a **single-screen opportunity picker for
-Zodiac Patent candidates** — many arrive from a newspaper advertisement and
-only need to choose a path. It is branded ZPHIREX (the platform) with Zodiac
-Patent's official logo, browser tab "Careers at Zodiac Patent | ZPHIREX", and
-never shows a former brand name (enforced by `PublicHomePage.test`).
+under `.zx-home`), copy in `features/public/homeContent.ts`, graphics in
+`HomeGraphics.tsx`. Zodiac Patent's front door for candidates, students,
+colleges and visitors: branded ZPHIREX (the platform) with Zodiac Patent's
+official logo, browser tab "Careers at Zodiac Patent | ZPHIREX", and never a
+former brand name (enforced by `PublicHomePage.test`).
 
-Contents, and nothing else: a slim ivory header (ZPHIREX wordmark · divider ·
-the Zodiac Patent logo linking to zodiacpatent.com in a new tab; on the right a
-quiet "Staff sign in" text link to `/recruiter/login`, hidden below 400px, and
-the theme switch) over a full-width hairline; a compact hero (the ochre label
-"Explore opportunities", the headline "Find your place at Zodiac Patent." with
-its second half in Zodiac blue, one supporting line) beside a fine-line
-patent-style drawing; and five equal cards. No sections, footer or marketing
-copy.
+**Idea.** The page borrows the visual grammar of a patent document: figure
+numbers, reference numerals on leader lines, numbered paragraphs and fine
+rules, set in the scholarship page's palette and paired with real
+photography. It is literally what Zodiac Patent does, so it reads as the
+company's own rather than a template.
 
-| Card | State | Opens |
+**Structure.**
+
+1. **Header** (sticky, ivory, full-width hairline): ZPHIREX wordmark ·
+   divider · the Zodiac Patent logo linking to zodiacpatent.com in a new tab;
+   from 1024px, links to the page's sections (Opportunities, Scholarships,
+   About us); on the right a quiet "Staff sign in" text link to
+   `/recruiter/login` (hidden below 400px) and the theme switch. A "Skip to
+   content" link appears on keyboard focus.
+2. **Hero**, two columns of the same height. Left: the ochre label
+   "Careers at Zodiac Patent" and the compact headline "Precision behind
+   every invention." (second half in Zodiac blue), with no intro paragraph
+   or buttons, over a six-cell grid, two columns by three rows of equal
+   height: the **five opportunity cards** (Open Roles | Internships, Campus
+   Hiring | Training Programs, Scholarships) and, in the sixth cell, the
+   **3D gear pair**. Each card: a line icon in a hairline circle, the
+   title, its one-line description, and the action or status; the number
+   (01–05) is ochre metadata at the top right. On desktop the cards are
+   narrow, so the icon shares the top row with the title and the
+   description and action run the full card width; on tablets the text sits
+   beside the icon. Every card shares the lighter ivory surface, fine
+   border, 1rem radius and soft shadow, so the Coming Soon cards never look
+   disabled: their icon and a small "Coming Soon" status with a dot are
+   ochre. The open cards have a blue icon and a blue action with an arrow;
+   on hover or keyboard focus they lift 3px, the shadow deepens, the border
+   firms towards blue, the icon fills blue and the arrow nudges (the lift
+   and nudge are off under reduced motion).
+   The sixth cell holds a **small 3D gear pair** (`GearAssembly3D`, plain
+   WebGL, no library; geometry in `gearMesh.ts`): a steel 24-tooth gear
+   driving a Zodiac-blue 14-tooth gear on ochre axles, turning slowly
+   (one turn of the driver in 20s, the driven gear meshing at the tooth
+   ratio) in a three-quarter view that sways gently, lit by a warm key, a
+   cool fill and a sky/ground ambient with specular highlights, over a soft
+   contact shadow. It is centred in the cell and framed to about 86% of the
+   cell's shorter side (its bounding sphere; the gears themselves a little
+   less), large enough to read clearly while the wide cell leaves generous
+   empty space either side: no card, border, background, text or
+   controls. It is decorative (`aria-hidden`), sits outside the
+   "Opportunity categories" list (the list is a CSS subgrid spanning all six
+   cells, so the list stays exactly five), and fills its cell without
+   sizing it, so the cards set the row heights. The WebGL context is
+   created only when the cell first comes on screen; frames are drawn only
+   while it is on screen and the tab is visible (0 frames off screen);
+   under reduced motion it draws one still frame; without WebGL, or if the
+   context is lost, nothing is drawn and the cell stays empty. Phones have
+   no sixth cell (one card per row), so it is hidden there and WebGL never
+   starts.
+   Right: **FIG. 1**, a photograph of a 3D-printed gear-train prototype with
+   patent-style reference lines (`FigureOneCallouts`): curved leader lines
+   from the numerals 10–16 to the housing rings, gear train, drive gear and
+   frame, and a "FIG. 1" caption in the empty top-right corner, in a plate
+   with one large curved corner (top left). The photograph is a square crop
+   (the full height of the original) and the SVG uses its pixel grid as
+   viewBox. As the scholarship page's hero photograph fills its column, FIG. 1
+   *is* the hero's right-hand column on desktop: the full hero height, out
+   to the viewport's right edge, with no padding or margin around it; the
+   column is about half the viewport, clamped so the frame stays between
+   0.8:1 and 1.2:1. When the hero stacks (< 1200px) it follows the cards,
+   from their left edge out to the viewport's right edge: 1:1 on phones,
+   5:4 on tablets. The image (`object-fit: cover`) and the SVG
+   (`xMidYMid slice`) crop identically, so the lines stay on their parts at
+   any frame shape; the numerals and caption lie inside x 16–86%, y 11–90%
+   of the square, so no frame from 0.8:1 to 1.25:1 cuts one. The
+   photograph is never stretched.
+3. **Ways to join** (`#opportunities`): Open Roles as an editorial panel (a
+   photograph of colleagues reviewing a technical drawing, a short line,
+   "View Open Roles") beside "On the way", a ruled list of Internships,
+   Campus Hiring and Training Programs with their one-line descriptions and
+   a Coming Soon tag. The list is text only, not a second set of focus stops.
+4. **Scholarship spotlight** (`#scholarships`): a full-bleed photograph
+   (`students-together`, shared with the scholarship page) with an ivory
+   plate notched into its lower-left corner, the same composition as the
+   scholarship page's "About the program", and its headline ("Fund your
+   studies. Grow your career with Zodiac Patent."), a short description and
+   "View Scholarships". No amounts or deadlines: those live on the
+   scholarship page, from live data.
+5. **About Zodiac Patent** (`#about`): a charcoal band. The company's own
+   tagline as the heading ("The people who solve critical issues with U.S.
+   patents."), "a U.S. patent quality control partner … since 2004", and its
+   three services numbered as a specification's paragraphs `[0001]`–`[0003]`
+   (application drafting, quality control, litigation support), each in the
+   official site's words, beside a photograph of a hand drafting a technical
+   drawing captioned "FIG. 2"; "Visit zodiacpatent.com" opens in a new tab.
+   Company copy is limited to what zodiacpatent.com states; the site's USPTO
+   error statistics are not used, and there are no invented figures, clients
+   or awards (`PublicHomePage.test` checks for percentages and counts).
+6. **Footer**: the brand (decorative), Open Roles, Scholarships,
+   zodiacpatent.com, Staff sign in, and "© <year> Zodiac Patent".
+
+| Opportunity | State | Opens |
 |---|---|---|
-| Open Roles | open | `/org/<slug>?view=all`: the careers page's All tab, every published role and program |
+| Open Roles | open | `/org/<slug>?view=all`: the careers page's All tab, every published role and program (hero card, "View Open Roles", footer) |
 | Internships | Coming Soon | nothing |
 | Campus Hiring | Coming Soon | nothing |
 | Training Programs | Coming Soon | nothing |
-| Scholarships | open | `/org/<slug>/scholarship`: the public scholarship page (`features/careers/ScholarshipPage.tsx`) |
+| Scholarships | open | `/org/<slug>/scholarship`: the public scholarship page (hero card, "View Scholarships", footer) |
 
-Coming Soon cards are the same card (`role="link"`, `aria-disabled="true"`,
-focusable) with no destination, so click, Enter/Space and taps do nothing; a
-small ochre dot and "Coming Soon" stand where the action would be. The
-careers page's own tabs are only All and Open Roles (`view=jobs`). The slug
-comes from `VITE_CAREERS_ORG_SLUG` (default `zodiac-patent`,
-`features/public/careersOrg.ts`). Card copy lives in
-`features/public/homeContent.ts`.
+Coming Soon cards are `role="link"`, `aria-disabled="true"` and
+focusable, with no destination, so click, Enter/Space and taps do nothing; a
+small ochre dot and "Coming Soon" stand where the link would be. The careers
+page's own tabs are only All and Open Roles (`view=jobs`). The slug comes
+from `VITE_CAREERS_ORG_SLUG` (default `zodiac-patent`,
+`features/public/careersOrg.ts`).
 
-**Design.** The scholarship page's visual language (`styles/scholarship.css`),
-so the two public front doors read as one site: warm ivory `#FAF7F1`, cards a
-shade lighter (`#FDFBF7`) on a hairline `#E2DACB` border with a soft charcoal
-shadow; charcoal `#1B2228` headings and `#4D5761` body; Zodiac blue
-(`#0074A8` text-safe, `#0092D4` the logo blue) for actions; muted ochre
-(`#8A5410` text, `#C7882C` rules) for the label, the card numerals and the
-drawing's reference numerals. Type: Bricolage Grotesque (headline, card
-titles, numerals) over Plus Jakarta Sans, the scholarship page's self-hosted
-`@fontsource-variable` fonts, imported by the page module. No gradients,
-glows or images besides the logo. The hero drawing (`PatentFigure` in
-`HomeGraphics.tsx`, inline SVG, `aria-hidden`, shown from 900px) is a flanged
-disc in plan view with dash-dot centre lines, leader lines, reference
-numerals 10–16 and a "FIG. 1" caption, a nod to Zodiac Patent's work. Each
-card has a line icon in a hairline circle (left column: briefcase, compass,
-university building, open book, award), an ochre index numeral 01–05 top
-right (`aria-hidden`, outside the card's accessible name), a display-font
-title, one line of copy and a blue "View …" link with an arrow, or the
-Coming Soon tag. Dark mode keeps the structure on `#11161A` / `#161C21` with
-`#5CC0EE` actions and `#E3A857` ochre. On the light theme the header shows
-`zodiac-patent-logo-on-light.png` (the same artwork with the white wordmark
-recoloured charcoal, the badge untouched; see `docs/scholarships.md` § 9);
-on dark, the original.
+**Design.** The scholarship page's palette (`styles/scholarship.css`), so
+the two public front doors read as one site: warm ivory `#FAF7F1`, panels a
+shade lighter (`#FDFBF7`), hairlines `#E2DACB`; charcoal `#1B2228` headings
+and `#4D5761` body; Zodiac blue (`#0074A8` text, `#0077B6` button fill,
+`#0092D4` the logo blue) for actions; muted ochre (`#8A5410` text, `#C7882C`
+rules) for labels, numerals and figure captions. The About band is charcoal
+`#1B2228` with ivory text. Type: Bricolage Grotesque (display) over Plus
+Jakarta Sans, self-hosted `@fontsource-variable` fonts imported by the page
+module. Photographs sit in plates with one large curved top-left corner, as
+on the scholarship page. No gradients or glows. Dark mode keeps the
+structure on `#11161A` / `#161C21` with `#5CC0EE` actions and `#E3A857`
+ochre; the About band becomes a raised `#182027` between hairlines. On the
+light theme the header shows `zodiac-patent-logo-on-light.png` (the same
+artwork with the white wordmark recoloured charcoal, the badge untouched;
+see `docs/scholarships.md` § 9); on dark, the original.
 
-**Motion.** On load the hero rises in (label, headline, copy and figure,
-90ms apart), then the cards, staggered 70ms. Hover and keyboard focus lift a
-card 4px with a deeper shadow and firmer border; on an open card the icon
-circle fills blue and the arrow nudges right. All movement is off under
-reduced motion.
+**Photographs** (`frontend/public/images/home/`, WebP, served by
+`srcset`/`sizes`; the hero loads eagerly at high priority, the rest lazily),
+from Pexels under the [Pexels licence](https://www.pexels.com/license/)
+(free use, no attribution required), resized from the 3000px originals:
+`fig1-gear-train` (a 3D-printed gear-train prototype, pexels.com/photo/9242925,
+Mikhail Nilov; cropped square at 800/1400/2000px), `drawing-review`
+(colleagues reviewing a technical drawing, pexels.com/photo/5922202;
+900/1600px, 3:2) and `drafting` (a hand drafting a technical drawing,
+pexels.com/photo/1109541; 900/1600px, 3:2). The spotlight reuses the
+scholarship page's `students-together` (see `docs/scholarships.md`).
 
-**Fit.** Header, hero and both card rows fit the viewport without scrolling
-from 1024×768 up (checked at 1024×768, 1280×720, 1366×768, 1440×900,
-1536×864 and 1920×1080, light and dark; cards about 385 × 160–190px). Sizes
-that drive height (headline, card padding, gaps, icon) scale with viewport
-height as well as width, with a tighter rhythm at ≤ 720px tall. Desktop
-(≥ 1024px) is 3 + 2: six tracks, each card two wide, equal row heights, the
-second row centred, which leaves the bottom-right corner free for the Zodi
-launcher. Tablet (640–1023px) is 2 + 2 + 1 with equal rows and the last card
-centred at the same width (fits at 834×1112). Phones are one column and
-scroll naturally, with bottom padding reserved for the launcher.
+**Motion.** On load the hero rises in, staggered (label, headline, then
+the cards and the gear pair), and FIG. 1's leader lines draw themselves,
+then the numerals fade in. Later sections rise as they
+scroll in where the browser supports scroll-driven animation
+(`animation-timeline: view()`); elsewhere they are simply there. Hovering or focusing an open card lifts it, deepens its shadow, firms its border, fills its icon and nudges its arrow; the
+Open Roles photograph eases closer on hover. In-page links scroll smoothly
+and land below the sticky header. All movement is off under reduced motion.
+
+**Fit.** Desktop (≥ 1200px): the left column (headline and card grid) and
+FIG. 1 share their top and bottom edges, and the whole hero is in the first
+viewport at 1280×720, 1366×768, 1440×900 and 1920×1080, light and dark
+(checked). Nothing has a fixed height: the hero is at least one viewport
+tall and grows if it must; FIG. 1 fills the right column at the hero's
+height, and the card rows share what the headline leaves, with a tighter card rhythm at ≤ 760px tall, smaller
+description text at 1200–1279px wide and one step larger cards from
+1600 × 860. The Zodi launcher may overlap the photograph's bottom-right
+edge; it never covers a card's title, description or action. Below 1200px
+(including 1024×768) five cards beside a photograph would be too narrow, so
+the hero stacks: the headline, the cards 2 + 2 + 1 with the gear pair in the
+sixth cell, then FIG. 1 (5:4) from the content's left edge to the
+viewport's right edge; checked at 1024×768 and 768×1024. Phones: one card
+per row, then FIG. 1 (square, bled to the right edge); each card keeps a launcher-wide margin at its right, so the
+launcher never covers its text as the page scrolls (checked at 360×740,
+375×812, 390×844 and 412×915); FIG. 1's numerals step up in size; the footer reserves room below
+for the launcher. No horizontal overflow at any of these sizes.
 
 ## Candidate pages (careers, job details, application)
 

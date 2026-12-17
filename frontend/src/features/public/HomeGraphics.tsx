@@ -1,10 +1,9 @@
-import type { OpportunityGlyphName } from "./homeContent";
+import type { HomePhoto, OpportunityGlyphName } from "./homeContent";
 
 /**
  * Presentation-only graphics for the public homepage: the ZPHIREX wordmark,
- * the five opportunity glyphs and the hero's patent-style figure. Inline
- * SVG/CSS — no images besides the organization's official logo (see
- * homeContent.ts).
+ * the five opportunity glyphs, the responsive photograph and the reference
+ * lines that turn the hero photograph into a patent-style "FIG. 1".
  */
 
 /** ZPHIREX — text only, the Z in the brand colour. */
@@ -78,47 +77,89 @@ export function OpportunityGlyph({ name, size = 24 }: { name: OpportunityGlyphNa
   );
 }
 
-/**
- * A fine-line drawing in the manner of a patent figure — a part in plan
- * view with dash-dot centre lines, leader lines and reference numerals, and
- * a "FIG. 1" caption — a quiet nod to Zodiac Patent's work. Decorative: the
- * caller hides it from assistive technology.
- */
-export function PatentFigure() {
+/** One of the homepage photographs (homeContent.ts::HOME_PHOTOS), served
+ * at the width the layout needs. `sizes` describes the slot it fills. */
+export function HomePhotoImage({
+  photo,
+  sizes,
+  eager = false,
+  decorative = false,
+}: {
+  photo: HomePhoto;
+  sizes: string;
+  /** The hero photograph: loaded at once, at high priority. */
+  eager?: boolean;
+  decorative?: boolean;
+}) {
+  const largest = photo.widths[photo.widths.length - 1];
   return (
-    <svg className="zx-figure" viewBox="0 0 360 220" fill="none" focusable="false">
-      {/* centre lines */}
-      <g className="zx-figure-centre">
-        <path d="M54 110h196M152 14v192" />
+    <img
+      src={`${photo.base}-${photo.widths[0]}.webp`}
+      srcSet={photo.widths.map((w) => `${photo.base}-${w}.webp ${w}w`).join(", ")}
+      sizes={sizes}
+      width={largest}
+      height={Math.round((largest * photo.height) / photo.width)}
+      alt={decorative ? "" : photo.alt}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      {...(eager ? { fetchPriority: "high" as const } : {})}
+    />
+  );
+}
+
+/**
+ * Patent-drawing reference lines over the hero photograph
+ * (`fig1-gear-train`, cropped square): curved leader lines from reference
+ * numerals to the parts of the prototype — 10 the housing rings, 12 the
+ * gear train, 14 the drive gear, 16 the frame — and a "FIG. 1" caption in
+ * the empty top-right corner, as a patent drawing labels an invention (the
+ * Zodi launcher may overlap the bottom edge). The viewBox is the
+ * photograph's own pixel grid, and both crop the same way (`slice`, as the
+ * image's `object-fit: cover`), so the lines stay on their parts at any frame
+ * shape. Every numeral and the caption sit inside a safe zone — about 15%
+ * in from the left and right and 11% from the top and bottom — so a frame
+ * from 0.8:1 to 1.25:1 never cuts one (the desktop hero clamps its column to
+ * 0.8–1.2; stacked layouts use 1:1 on phones and 5:4 on tablets;
+ * styles/home.css).
+ * The lines draw themselves in once on load (styles/home.css; off under
+ * reduced motion). Decorative: the photograph carries the alt text.
+ */
+export function FigureOneCallouts() {
+  return (
+    <svg
+      className="zx-callouts"
+      viewBox="0 0 2000 2000"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g className="zx-callout-lines">
+        <path pathLength={1} d="M1560 500C1420 530 1260 580 1150 655" />
+        <path pathLength={1} d="M430 800C500 840 560 870 615 915" />
+        <path pathLength={1} d="M1612 1335C1590 1280 1545 1232 1495 1205" />
+        <path pathLength={1} d="M505 1735C600 1738 700 1745 790 1745" />
       </g>
-      {/* the part: a flanged disc with a bore and six bolt holes */}
-      <g className="zx-figure-line">
-        <circle cx="152" cy="110" r="84" />
-        <circle cx="152" cy="110" r="62" />
-        <circle cx="152" cy="110" r="22" />
-        <circle cx="152" cy="110" r="12" />
-        <circle cx="152" cy="37" r="6" />
-        <circle cx="215.2" cy="73.5" r="6" />
-        <circle cx="215.2" cy="146.5" r="6" />
-        <circle cx="152" cy="183" r="6" />
-        <circle cx="88.8" cy="146.5" r="6" />
-        <circle cx="88.8" cy="73.5" r="6" />
-        <path d="M140 110a12 12 0 0 1 24 0" />
+      <g className="zx-callout-dots">
+        <circle cx="1150" cy="655" r="9" />
+        <circle cx="615" cy="915" r="9" />
+        <circle cx="1495" cy="1205" r="9" />
+        <circle cx="790" cy="1745" r="9" />
       </g>
-      {/* leader lines to the reference numerals */}
-      <g className="zx-figure-leader">
-        <path d="M221 73 262 46h22" />
-        <path d="M209 132 268 112h16" />
-        <path d="M170 122 250 166h34" />
-        <path d="M152 37 186 12h98" />
+      <g className="zx-callout-refs">
+        <text x="1580" y="518">
+          10
+        </text>
+        <text x="330" y="810">
+          12
+        </text>
+        <text x="1592" y="1400">
+          14
+        </text>
+        <text x="410" y="1762">
+          16
+        </text>
       </g>
-      <g className="zx-figure-ref">
-        <text x="290" y="16">10</text>
-        <text x="290" y="50">12</text>
-        <text x="290" y="116">14</text>
-        <text x="290" y="170">16</text>
-      </g>
-      <text className="zx-figure-caption" x="290" y="212">
+      <text className="zx-callout-caption" x="1700" y="300" textAnchor="end">
         FIG. 1
       </text>
     </svg>

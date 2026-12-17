@@ -26,7 +26,7 @@ function renderAt(path: string) {
   );
 }
 
-const launcher = () => screen.findByRole("button", { name: /ask zodi/i });
+const launcher = () => screen.findByRole("button", { name: /open zodi assistant/i });
 
 describe("SigviLayer", () => {
   it.each([
@@ -48,12 +48,12 @@ describe("SigviLayer", () => {
 
     expect(screen.getByText(text)).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 500)); // longer than the idle delay
-    expect(screen.queryByRole("button", { name: /ask zodi/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /open zodi assistant/i })).not.toBeInTheDocument();
   });
 
   it("loads after first paint, not with the page", () => {
     renderAt("/");
 
-    expect(screen.queryByRole("button", { name: /ask zodi/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /open zodi assistant/i })).not.toBeInTheDocument();
   });
 });

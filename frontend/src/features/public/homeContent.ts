@@ -14,8 +14,14 @@ export const OFFICIAL_SITE_URL = "https://zodiacpatent.com/";
 
 /** Zodiac Patent's official logo, downloaded unaltered from the official
  * website (zodiacpatent.com/wp-content/uploads/2021/09/Group-322.png). Its
- * wordmark is white, so it is shown on the dark brand header only. */
+ * wordmark is white, so it is shown on dark backgrounds only. */
 export const ORGANIZATION_LOGO_SRC = "/brand/zodiac-patent-logo.png";
+
+/** The same logo for light backgrounds: identical artwork with only the
+ * white wordmark recoloured charcoal (#1b2228), the badge untouched (see
+ * docs/scholarships.md § 9). Replace with an official dark-wordmark logo if
+ * the organization provides one. */
+export const ORGANIZATION_LOGO_ON_LIGHT_SRC = "/brand/zodiac-patent-logo-on-light.png";
 
 export type OpportunityGlyphName = "jobs" | "internships" | "campus" | "programs" | "scholarship";
 

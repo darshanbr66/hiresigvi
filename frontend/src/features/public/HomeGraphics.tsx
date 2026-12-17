@@ -1,9 +1,10 @@
 import type { OpportunityGlyphName } from "./homeContent";
 
 /**
- * Presentation-only graphics for the public homepage: the ZPHIREX wordmark
- * and the four opportunity glyphs. Inline SVG/CSS — no images besides the
- * organization's official logo (see homeContent.ts).
+ * Presentation-only graphics for the public homepage: the ZPHIREX wordmark,
+ * the five opportunity glyphs and the hero's patent-style figure. Inline
+ * SVG/CSS — no images besides the organization's official logo (see
+ * homeContent.ts).
  */
 
 /** ZPHIREX — text only, the Z in the brand colour. */
@@ -34,11 +35,12 @@ const GLYPHS: Record<OpportunityGlyphName, React.ReactNode> = {
       <path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" />
     </>
   ),
-  // graduation cap
+  // a university building: pediment, columns, steps
   campus: (
     <>
-      <path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z" />
-      <path d="M6.5 11v4.5c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3V11M21.5 9v5" />
+      <path d="M3 9.5 12 4l9 5.5H3Z" />
+      <path d="M5.5 9.5v8M10 9.5v8M14 9.5v8M18.5 9.5v8" />
+      <path d="M3.5 17.5h17M2.5 20.5h19" />
     </>
   ),
   // open book
@@ -72,6 +74,53 @@ export function OpportunityGlyph({ name, size = 24 }: { name: OpportunityGlyphNa
       focusable="false"
     >
       {GLYPHS[name]}
+    </svg>
+  );
+}
+
+/**
+ * A fine-line drawing in the manner of a patent figure — a part in plan
+ * view with dash-dot centre lines, leader lines and reference numerals, and
+ * a "FIG. 1" caption — a quiet nod to Zodiac Patent's work. Decorative: the
+ * caller hides it from assistive technology.
+ */
+export function PatentFigure() {
+  return (
+    <svg className="zx-figure" viewBox="0 0 360 220" fill="none" focusable="false">
+      {/* centre lines */}
+      <g className="zx-figure-centre">
+        <path d="M54 110h196M152 14v192" />
+      </g>
+      {/* the part: a flanged disc with a bore and six bolt holes */}
+      <g className="zx-figure-line">
+        <circle cx="152" cy="110" r="84" />
+        <circle cx="152" cy="110" r="62" />
+        <circle cx="152" cy="110" r="22" />
+        <circle cx="152" cy="110" r="12" />
+        <circle cx="152" cy="37" r="6" />
+        <circle cx="215.2" cy="73.5" r="6" />
+        <circle cx="215.2" cy="146.5" r="6" />
+        <circle cx="152" cy="183" r="6" />
+        <circle cx="88.8" cy="146.5" r="6" />
+        <circle cx="88.8" cy="73.5" r="6" />
+        <path d="M140 110a12 12 0 0 1 24 0" />
+      </g>
+      {/* leader lines to the reference numerals */}
+      <g className="zx-figure-leader">
+        <path d="M221 73 262 46h22" />
+        <path d="M209 132 268 112h16" />
+        <path d="M170 122 250 166h34" />
+        <path d="M152 37 186 12h98" />
+      </g>
+      <g className="zx-figure-ref">
+        <text x="290" y="16">10</text>
+        <text x="290" y="50">12</text>
+        <text x="290" y="116">14</text>
+        <text x="290" y="170">16</text>
+      </g>
+      <text className="zx-figure-caption" x="290" y="212">
+        FIG. 1
+      </text>
     </svg>
   );
 }

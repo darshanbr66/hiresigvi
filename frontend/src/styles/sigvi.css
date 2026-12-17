@@ -4,13 +4,16 @@
  * Sigvi is part of the site, not a demo floating over it: it uses the design
  * system's own tokens (tokens.css) for colour, depth, type, radii and motion,
  * so it follows the light/dark theme with the rest of the page and needs no
- * palette of its own. The only brand element that is Sigvi's alone is the
- * small mascot head, used as an icon (launcher, header, beside replies).
+ * palette of its own. The one brand element that is Zodi's alone is the
+ * doll mascot (ZodiMascot): the full bust in the launcher, and her head in
+ * the panel (header, beside replies).
  *
  * Restraint is deliberate: one accent (the site's primary blue), flat
  * surfaces separated by hairline borders, a single popover shadow, and motion
- * limited to short fades. Nothing loops except the typing dots while a reply
- * is actually on its way. Under prefers-reduced-motion all of it is off.
+ * limited to short fades. Only the launcher mascot's slow idle float (one
+ * compositor transform) loops all the time; the typing dots and the header
+ * head's glancing eyes loop only while a reply is actually on its way.
+ * Under prefers-reduced-motion all of it is off.
  */
 
 .sigvi {
@@ -59,7 +62,7 @@
    The clearance is the launcher's height plus its bottom gap plus a little
    air, so it follows the phone sizes below. */
 :root.sigvi-present {
-  --sigvi-clearance: calc(2.75rem + 1.25rem + 0.75rem);
+  --sigvi-clearance: calc(4.375rem + 1.25rem + 0.75rem);
   scroll-padding-bottom: var(--sigvi-clearance);
 }
 
@@ -69,39 +72,105 @@
 
 /* ============================ launcher ================================== */
 
+/* Zodi the mascot, standing free in the corner: a 64 × 70 robot in a round
+   badge, its orbit ring breaking out past the top (ZodiMascot.tsx). The button is transparent; the badge supplies the
+   surface, a hairline and a soft shadow, and follows the theme. Idle: a slow
+   float on the wrapper (a transform, so it stays on the compositor) and an
+   occasional blink. Hover: it lifts and tilts; press: it gives. */
 .sigvi-launcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 2.75rem;
-  padding: 0 1rem 0 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-  box-shadow: var(--shadow-raised);
-  transition:
-    border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    opacity var(--dur-base) var(--ease-out);
-}
-
-.sigvi-launcher:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-popover);
-}
-
-.sigvi-launcher-icon {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: var(--color-primary-soft);
+  width: 4rem;
+  height: 4.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50% 50% 50% 50% / 46% 46% 54% 54%;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.sigvi-launcher-float {
+  display: block;
+  line-height: 0;
+  filter: drop-shadow(0 6px 10px rgb(27 34 40 / 18%)) drop-shadow(0 1px 1.5px rgb(27 34 40 / 12%));
+  transition:
+    transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 380ms ease;
+}
+
+.zodi-mascot {
+  display: block;
+  overflow: visible;
+}
+
+.zodi-badge {
+  fill: var(--color-surface);
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+}
+
+/* the blink: the digital eyes close to a line for a moment */
+.zodi-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 70ms ease-in-out;
+}
+
+.zodi-mascot[data-blink="true"] .zodi-eyes {
+  transform: scaleY(0.12);
+}
+
+.sigvi-launcher:hover .sigvi-launcher-float,
+.sigvi-launcher:focus-visible .sigvi-launcher-float {
+  transform: translateY(-4px) rotate(-5deg);
+  filter: drop-shadow(0 10px 14px rgb(27 34 40 / 22%)) drop-shadow(0 1px 1.5px rgb(27 34 40 / 12%));
+}
+
+.sigvi-launcher:active .sigvi-launcher-float {
+  transform: translateY(0) scale(0.94);
+  transition-duration: 120ms;
+}
+
+.sigvi-launcher:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+:root[data-theme="dark"] .sigvi-launcher-float {
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 55%));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sigvi-launcher-float {
+    filter: drop-shadow(0 6px 12px rgb(0 0 0 / 55%));
+  }
+}
+
+/* idle float: slow and small; the wrapper bobs, hover/press act on the svg's
+   parent transform so the two never fight */
+@media (prefers-reduced-motion: no-preference) {
+  .sigvi-launcher {
+    animation: zodi-float 4.8s ease-in-out infinite;
+  }
+
+  .sigvi-launcher:hover,
+  .sigvi-launcher:focus-visible {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes zodi-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+
+  50% {
+    translate: 0 -3px;
+  }
 }
 
 /* While the panel is open the launcher steps aside (the panel has its own
@@ -248,8 +317,6 @@
   place-items: center;
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: 50%;
-  background: var(--color-primary-soft);
 }
 
 .sigvi-header-text {
@@ -697,51 +764,48 @@
 
 /* ============================ the mascot ================================ */
 
-/* The mascot is used as an icon here, so its decorative extras — the halo,
-   the antenna glow, the thinking particles and the reply burst — stay off. */
-.sigvi-mascot {
+/* Inside the panel Zodi appears as the head of the launcher's robot, with
+   its ring (ZodiMascot, variant "head"): beside its replies, still, and in
+   the header, where it blinks now and then (styles above, with the launcher)
+   and, while a reply is on its way, its eyes glance from side to side and the
+   ring's bead pulses. The disc behind the head is a pale Zodiac blue in both
+   themes — on the dark panel it is what keeps the head's outline readable. */
+.zodi-head-disc {
+  fill: #e3eef5;
+}
+
+:root[data-theme="dark"] .zodi-head-disc {
+  fill: #cddfeb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .zodi-head-disc {
+    fill: #cddfeb;
+  }
+}
+
+.sigvi-avatar {
   display: block;
   flex: none;
+  line-height: 0;
+}
+
+.sigvi-avatar .zodi-mascot,
+.sigvi-head-avatar .zodi-mascot {
+  display: block;
   overflow: visible;
 }
 
-.sigvi-mascot * {
-  transform-box: fill-box;
-  transform-origin: center;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .zodi-mascot[data-state="thinking"][data-animated="true"] .zodi-eyes {
+    animation: zodi-glance 1.4s ease-in-out infinite;
+  }
 
-.sigvi .sv-aura,
-.sigvi .sv-tip-glow,
-.sigvi .sv-orbit,
-.sigvi .sv-burst {
-  display: none;
-}
-
-/* Blink and glance are short transitions toggled now and then from JS
-   (SigviMascot.tsx) on the header avatar only — nothing runs in between. */
-.sv-eyes {
-  transition: transform 0.4s var(--ease-out);
-}
-
-.sigvi-mascot[data-gaze="left"] .sv-eyes {
-  transform: translate(-1.6px, 0.4px);
-}
-
-.sigvi-mascot[data-gaze="right"] .sv-eyes {
-  transform: translate(1.6px, -0.3px);
-}
-
-.sv-eye {
-  transition: transform 0.08s ease-in;
-}
-
-.sigvi-mascot[data-blink="true"] .sv-eye {
-  transform: scaleY(0.12);
-}
-
-/* While a reply is on its way the header avatar's eyes scan. */
-.sigvi-mascot[data-state="thinking"][data-animated="true"] .sv-eyes {
-  animation: sv-scan 1.2s ease-in-out infinite;
+  .zodi-mascot[data-state="thinking"][data-animated="true"] .zodi-bead {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: zodi-bead 1.4s ease-in-out infinite;
+  }
 }
 
 /* nothing animates while the panel is closed (it is hidden, but be explicit) */
@@ -753,7 +817,7 @@
 
 @media (max-width: 640px) {
   :root.sigvi-present {
-    --sigvi-clearance: calc(3rem + 1rem + 0.75rem + env(safe-area-inset-bottom, 0px));
+    --sigvi-clearance: calc(3.875rem + 1rem + 0.75rem + env(safe-area-inset-bottom, 0px));
   }
 
   .sigvi {
@@ -767,21 +831,15 @@
     display: none;
   }
 
-  /* just the head: a compact round button that covers as little as possible */
+  /* the mascot a touch smaller on phones, still a comfortable target */
   .sigvi-launcher {
-    width: 3rem;
-    height: 3rem;
-    padding: 0;
-    justify-content: center;
+    width: 3.5rem;
+    height: 3.875rem;
   }
 
-  .sigvi-launcher-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+  .sigvi-launcher .zodi-mascot {
+    width: 56px;
+    height: 61.25px;
   }
 
   /* 16px keeps iOS from zooming the page when the box is focused */
@@ -804,13 +862,25 @@
   }
 }
 
-@keyframes sv-scan {
+@keyframes zodi-glance {
   0%,
   100% {
-    transform: translateX(-3px);
+    translate: -1px 0;
   }
   50% {
-    transform: translateX(3px);
+    translate: 1px 0;
+  }
+}
+
+@keyframes zodi-bead {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.55;
+    scale: 0.8;
   }
 }
 
@@ -850,6 +920,6 @@
   .public-page::after {
     content: "";
     display: block;
-    height: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    height: calc(5.75rem + env(safe-area-inset-bottom, 0px));
   }
 }

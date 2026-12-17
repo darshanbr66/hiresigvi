@@ -10,11 +10,11 @@ import { FormattedMessage } from "./formatMessage";
 import { SigviAvatar } from "./SigviAvatar";
 import { SigviJobCard } from "./SigviJobCard";
 import { SigviLauncher } from "./SigviLauncher";
-import { SigviMascot } from "./SigviMascot";
 import { SigviTeaser } from "./SigviTeaser";
 import { SigviWelcome } from "./SigviWelcome";
 import { rememberTeaserDismissed } from "./teaserStorage";
 import { useSigviChat, type ChatTurn } from "./useSigviChat";
+import { ZodiMascot } from "./ZodiMascot";
 
 const MOBILE_QUERY = "(max-width: 640px)";
 const COUNTER_FROM = Math.floor(SIGVI_MAX_MESSAGE_CHARS * 0.8);
@@ -217,7 +217,7 @@ export function SigviWidget({
       >
         <header className="sigvi-header">
           <span className="sigvi-head-avatar">
-            <SigviMascot size={28} variant="head" state={mascotState} />
+            <ZodiMascot size={34} variant="head" state={mascotState} blink={open} />
           </span>
           <div className="sigvi-header-text">
             <h2 className="sigvi-title">Zodi</h2>
@@ -271,7 +271,7 @@ export function SigviWidget({
 
           {pending && (
             <div className="sigvi-row sigvi-row-assistant" role="status">
-              <SigviAvatar size={24} state="thinking" />
+              <SigviAvatar size={24} />
               <div className="sigvi-bubble sigvi-bubble-assistant sigvi-typing">
                 <span className="sigvi-dots" aria-hidden="true">
                   <span />

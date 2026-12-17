@@ -252,77 +252,70 @@ only need to choose a path. It is branded ZPHIREX (the platform) with Zodiac
 Patent's official logo, browser tab "Careers at Zodiac Patent | ZPHIREX", and
 never shows a former brand name (enforced by `PublicHomePage.test`).
 
-Contents, and nothing else: a compact dark header (ZPHIREX wordmark · divider ·
-the official Zodiac Patent logo linking to zodiacpatent.com in a new tab; on the
-right a quiet "Staff sign in" text link to `/recruiter/login`, hidden below
-400px, and the theme switch), the heading "Explore Opportunities" with one
-supporting line, and five equal cards. No sections, footer or marketing copy.
+Contents, and nothing else: a slim ivory header (ZPHIREX wordmark · divider ·
+the Zodiac Patent logo linking to zodiacpatent.com in a new tab; on the right a
+quiet "Staff sign in" text link to `/recruiter/login`, hidden below 400px, and
+the theme switch) over a full-width hairline; a compact hero (the ochre label
+"Explore opportunities", the headline "Find your place at Zodiac Patent." with
+its second half in Zodiac blue, one supporting line) beside a fine-line
+patent-style drawing; and five equal cards. No sections, footer or marketing
+copy.
 
-| Card | Opens | Lists |
+| Card | State | Opens |
 |---|---|---|
-| Open Roles | `/org/<slug>?view=all` | the All tab: every published role and program |
-| Internships | `/org/<slug>?view=jobs` | the Open Roles tab: open roles that aren't internships |
-| Campus Hiring | `/org/<slug>?view=jobs` | the Open Roles tab |
-| Training Programs | `/org/<slug>?view=jobs` | the Open Roles tab |
-| Scholarships | `/org/<slug>/scholarship` | the public scholarship page (`features/careers/ScholarshipPage.tsx`) |
+| Open Roles | open | `/org/<slug>?view=all`: the careers page's All tab, every published role and program |
+| Internships | Coming Soon | nothing |
+| Campus Hiring | Coming Soon | nothing |
+| Training Programs | Coming Soon | nothing |
+| Scholarships | open | `/org/<slug>/scholarship`: the public scholarship page (`features/careers/ScholarshipPage.tsx`) |
 
-The views are filters over the careers page's existing public API data
-(`features/careers/careersView.ts`); the careers page's own tabs are only All (every published role and
-program, as cards) and Open Roles (`view=jobs`); the other views have no tab
-and are reached from these cards. The slug comes
-from `VITE_CAREERS_ORG_SLUG` (default `zodiac-patent`,
+Coming Soon cards are the same card (`role="link"`, `aria-disabled="true"`,
+focusable) with no destination, so click, Enter/Space and taps do nothing; a
+small ochre dot and "Coming Soon" stand where the action would be. The
+careers page's own tabs are only All and Open Roles (`view=jobs`). The slug
+comes from `VITE_CAREERS_ORG_SLUG` (default `zodiac-patent`,
 `features/public/careersOrg.ts`). Card copy lives in
 `features/public/homeContent.ts`.
 
-**Fit.** Header + heading + cards fit the viewport without scrolling on
-laptops/desktops (checked at 1024×640, 1280×720, 1366×768, 1920×1080), tablets
-(820×1180) and phones (390×844) with the original four cards; on a 360×640
-phone those four were visible and only the reserved launcher space scrolled.
-With five cards: from 1024px the grid is 3 + 2 (six tracks, each card two
-wide, equal row heights, the second row centred; up to 78rem wide, with
-taller card padding from 860px viewport height), which fits without scrolling
-at 1920×1080, 1648×928 (cards 400×238) and 1366×768; 1280×720 and 1024×640
-scroll by ~10–25px. Between 640px and
-1023px it stays two columns (the fifth card sits alone on a third row; 820×1180
-scrolls by ~25px). Below 640px: one column with tighter spacing. Nothing has a fixed height, so nothing
-clips on shorter screens — the page just scrolls. Bottom padding reserves room
-for the Zodi launcher, and the one-time Zodi teaser bubble is not shown on
-phones, so neither covers a card.
+**Design.** The scholarship page's visual language (`styles/scholarship.css`),
+so the two public front doors read as one site: warm ivory `#FAF7F1`, cards a
+shade lighter (`#FDFBF7`) on a hairline `#E2DACB` border with a soft charcoal
+shadow; charcoal `#1B2228` headings and `#4D5761` body; Zodiac blue
+(`#0074A8` text-safe, `#0092D4` the logo blue) for actions; muted ochre
+(`#8A5410` text, `#C7882C` rules) for the label, the card numerals and the
+drawing's reference numerals. Type: Bricolage Grotesque (headline, card
+titles, numerals) over Plus Jakarta Sans, the scholarship page's self-hosted
+`@fontsource-variable` fonts, imported by the page module. No gradients,
+glows or images besides the logo. The hero drawing (`PatentFigure` in
+`HomeGraphics.tsx`, inline SVG, `aria-hidden`, shown from 900px) is a flanged
+disc in plan view with dash-dot centre lines, leader lines, reference
+numerals 10–16 and a "FIG. 1" caption, a nod to Zodiac Patent's work. Each
+card has a line icon in a hairline circle (left column: briefcase, compass,
+university building, open book, award), an ochre index numeral 01–05 top
+right (`aria-hidden`, outside the card's accessible name), a display-font
+title, one line of copy and a blue "View …" link with an arrow, or the
+Coming Soon tag. Dark mode keeps the structure on `#11161A` / `#161C21` with
+`#5CC0EE` actions and `#E3A857` ochre. On the light theme the header shows
+`zodiac-patent-logo-on-light.png` (the same artwork with the white wordmark
+recoloured charcoal, the badge untouched; see `docs/scholarships.md` § 9);
+on dark, the original.
 
-**Brand.** Colours are sampled from Zodiac Patent's official site
-(zodiacpatent.com home and /career/): logo/link blue `#0092D4`, careers navy
-`#183B63` / heading navy `#18334F`, mid-blue `#285B87`, body `#586678`,
-blue-grey band `#F5F7F9`, hairlines `#E5E9EE`. The page follows the official
-site's "dark hero → blue rule → light content" structure: header and heading
-sit on a deep navy band (two soft blue radial lights and a faint 22px dot grid
-that fades out — a nod to patent drawings), a 4px `#0092D4` rule (the official
-hero's 5px rule) closes it, and the white cards lift over that edge onto
-the blue-grey stage. Cards: navy titles, `#586678` text, `#0074A8` CTAs
-(`#0092D4` is too light for small text on white). Resting state, so the cards
-read as designed before any hover: a surface fading from white to `#F2F7FC`
-with a cyan corner glow (top-right) and a faint blue wash (bottom-left); a
-clearly visible blue-grey `#A8C3D9` border (1px plus a 0.5px inner ring, so it
-reads as ~1.5px without changing the card size; dark `#3A5C7C`), inner top
-highlight and navy-tinted shadow; a short
-brand-blue → cyan (`#38BDF8`) accent bar at the top-left; in the top-right
-corner two concentric rings (26% / 14% brand blue) whose inner disc holds a
-faint dot grid, plus a wider dashed arc carrying a small cyan node (arc and
-node omitted on phones, where text reaches the corner); and a blue → cyan
-gradient icon tile with a fine light border, inner highlight and soft glow.
-Hover/focus: the accent bar draws across the full top edge, the border brightens
-to `#1FA2DF` (dark `#3EB1E8`) with a 4px blue glow ring, the card lifts 4px, the rings scale
-slightly, the arc turns so its node travels, the icon lifts and its glow
-strengthens, and the CTA arrow nudges right (all motion off under reduced
-motion). Every decoration is `aria-hidden`/pseudo-element, behind the content
-and `pointer-events: none`. Dark mode uses the same treatment on `#172331`
-cards with cyan (`#5CC8F2`) rings, dots and glow. The band grows with the
-viewport height on screens ≥ 640px wide so tall screens stay balanced, with a
-compact rhythm at ≤ 700px tall. Dark mode keeps the structure: darker navy
-band, near-black blue stage, dark cards with light titles and `#4CB8EA` CTAs.
-The logo (`public/brand/zodiac-patent-logo.png`, downloaded unaltered) has a
-white wordmark, so it appears only on the navy band — scaled, never
-recoloured or cropped. The official site's Montserrat is not loaded (no
-web-font dependency added); headings use the display font with weight 700.
+**Motion.** On load the hero rises in (label, headline, copy and figure,
+90ms apart), then the cards, staggered 70ms. Hover and keyboard focus lift a
+card 4px with a deeper shadow and firmer border; on an open card the icon
+circle fills blue and the arrow nudges right. All movement is off under
+reduced motion.
+
+**Fit.** Header, hero and both card rows fit the viewport without scrolling
+from 1024×768 up (checked at 1024×768, 1280×720, 1366×768, 1440×900,
+1536×864 and 1920×1080, light and dark; cards about 385 × 160–190px). Sizes
+that drive height (headline, card padding, gaps, icon) scale with viewport
+height as well as width, with a tighter rhythm at ≤ 720px tall. Desktop
+(≥ 1024px) is 3 + 2: six tracks, each card two wide, equal row heights, the
+second row centred, which leaves the bottom-right corner free for the Zodi
+launcher. Tablet (640–1023px) is 2 + 2 + 1 with equal rows and the last card
+centred at the same width (fits at 834×1112). Phones are one column and
+scroll naturally, with bottom padding reserved for the launcher.
 
 ## Candidate pages (careers, job details, application)
 
@@ -372,13 +365,16 @@ size and duration, so it follows light/dark with the page. One accent (the
 primary blue: visitor messages, Send, Apply, links; suggestion chips are
 neutral and turn blue on hover),
 neutral surfaces separated by hairlines, `--shadow-popover` for the panel and
-`--shadow-raised` for the launcher. No glows, gradients, star fields or
-orbiting decoration. The one piece of character is the small inline-SVG robot
-head, used as an icon (launcher, header, beside replies) and always
-decorative. Motion is limited to short fades; nothing runs at rest, and
-reduced motion switches every Sigvi animation off.
+a soft drop shadow under the launcher mascot. No glows, gradients, star
+fields or orbiting decoration. The one piece of character is Zodi the robot
+(`ZodiMascot`, flat inline SVG; its tilted ochre ring is part of the
+character and never animates around it): head and torso as the launcher,
+its head and ring on a pale Zodiac-blue disc in the panel header and beside
+its messages; always decorative. Motion is limited to short fades, the launcher's slow idle float
+and occasional blinks; reduced motion switches every Sigvi animation off.
 
-Visitors see it as **Zodi** ("Ask Zodi"); the code keeps the `sigvi` names
+Visitors see it as **Zodi** (the launcher is the mascot alone, named "Open
+Zodi assistant"); the code keeps the `sigvi` names
 (`docs/sigvi.md`). Rendered through a portal into `<body>` (same reason as dialogs). Non-modal
 floating panel on desktop; full-screen sheet ≤ 640px that tracks the visible
 viewport (16px input to prevent iOS zoom, safe-area padding, page scroll locked

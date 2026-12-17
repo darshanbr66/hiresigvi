@@ -23,7 +23,7 @@ function renderWidget(props: { organizationSlug?: string; teaser?: boolean } = {
   );
 }
 
-const launcher = () => screen.getByRole("button", { name: /ask zodi/i });
+const launcher = () => screen.getByRole("button", { name: /open zodi assistant/i });
 const input = () => screen.getByRole("textbox", { name: /message zodi/i });
 const openPanel = () => fireEvent.click(launcher());
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
@@ -107,32 +107,53 @@ describe("welcome screen", () => {
 });
 
 describe("the launcher", () => {
-  it("shows Zodi's head beside an 'Ask Zodi' label, with a single accessible name", () => {
+  it("is Zodi the mascot alone: no visible text or label, one accessible name", () => {
     renderWidget();
 
     const button = launcher();
-    expect(within(button).getByText("Ask Zodi")).toBeInTheDocument();
-    expect(button.querySelector("svg.sigvi-mascot")).toHaveAttribute("aria-hidden", "true");
-    expect(button).toHaveAccessibleName("Ask Zodi, the AI assistant");
+    expect(button).toHaveAccessibleName("Open Zodi assistant");
+    expect(button.textContent?.trim()).toBe("");
+    expect(within(button).queryByText(/ask zodi/i)).not.toBeInTheDocument();
+    // the full robot mascot, decorative
+    expect(button.querySelector("svg.zodi-mascot-full")).toHaveAttribute("aria-hidden", "true");
+    expect(button.querySelector("svg.zodi-mascot-head")).toBeNull();
   });
 
-  it("stays still: no animated mascot and nothing that keeps waking it", () => {
+  it("blinks now and then while idle, and is never remounted to do it", () => {
     vi.useFakeTimers();
     renderWidget();
-    const mascot = launcher().querySelector("svg.sigvi-mascot");
-    expect(mascot).toHaveAttribute("data-animated", "false");
-
+    const mascot = launcher().querySelector("svg.zodi-mascot") as SVGSVGElement;
+    let blinked = false;
+    for (let i = 0; i < 100 && !blinked; i += 1) {
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      blinked = mascot.getAttribute("data-blink") === "true";
+    }
+    expect(blinked).toBe(true);
     act(() => {
-      vi.advanceTimersByTime(130_000);
+      vi.advanceTimersByTime(200);
     });
+    expect(mascot).not.toHaveAttribute("data-blink");
+    expect(launcher().querySelector("svg.zodi-mascot")).toBe(mascot);
+  });
 
-    // Same element: the launcher is never remounted to replay an animation.
-    expect(launcher().querySelector("svg.sigvi-mascot")).toBe(mascot);
+  it("opens the existing Zodi panel when the mascot is clicked", () => {
+    renderWidget();
+    fireEvent.click(launcher());
+    expect(screen.getByRole("dialog", { name: "Zodi, AI assistant" })).not.toHaveAttribute("aria-hidden", "true");
   });
 });
 
 describe("the header avatar", () => {
-  const headerMascot = () => document.querySelector(".sigvi-header svg.sigvi-mascot");
+  const headerMascot = () => document.querySelector(".sigvi-header svg.zodi-mascot");
+
+  it("is the doll's head, not the robot or the full launcher bust", () => {
+    renderWidget();
+    openPanel();
+    expect(headerMascot()).toHaveClass("zodi-mascot-head");
+    expect(document.querySelector(".sigvi-panel svg.zodi-mascot-full")).toBeNull();
+  });
 
   it("looks busy only while a reply is on its way", async () => {
     const pending = deferred<SigviChatResponse>();
@@ -165,14 +186,18 @@ describe("the header avatar", () => {
     expect(headerMascot()).toHaveAttribute("data-state", "idle");
   });
 
-  it("keeps the small avatars beside messages still", async () => {
+  it("puts the doll's head, kept still, beside each of Zodi's messages", async () => {
     renderWidget();
     openPanel();
     type("hi");
     pressEnter();
     await screen.findByText("Hello from Zodi.");
 
-    document.querySelectorAll(".sigvi-row-assistant svg.sigvi-mascot").forEach((svg) => {
+    const avatars = document.querySelectorAll(".sigvi-row-assistant svg.zodi-mascot");
+    // the greeting and the reply
+    expect(avatars.length).toBe(2);
+    avatars.forEach((svg) => {
+      expect(svg).toHaveClass("zodi-mascot-head");
       expect(svg).toHaveAttribute("data-animated", "false");
     });
   });
@@ -199,7 +224,7 @@ describe("the one-time teaser", () => {
     expect(teaserText()).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /i'm zodi/i })).toBeInTheDocument();
     // it never competes for the launcher's accessible name
-    expect(screen.getAllByRole("button", { name: /ask zodi/i })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /open zodi assistant/i })).toHaveLength(1);
   });
 
   it("does not appear on pages that didn't ask for it", () => {

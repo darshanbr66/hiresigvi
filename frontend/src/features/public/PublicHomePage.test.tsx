@@ -26,7 +26,8 @@ describe("PublicHomePage", () => {
 
     expect(screen.getByRole("img", { name: "ZPHIREX" })).toBeInTheDocument();
     const logo = screen.getByRole("img", { name: "Zodiac Patent" });
-    expect(logo).toHaveAttribute("src", "/brand/zodiac-patent-logo.png");
+    // the official logo, or the same artwork with a charcoal wordmark on the light theme
+    expect(logo.getAttribute("src")).toMatch(/^\/brand\/zodiac-patent-logo(-on-light)?\.png$/);
     expect(logo.closest("a")).toHaveAttribute("href", "https://zodiacpatent.com/");
     expect(container.textContent).not.toMatch(/sigvitas|hirez/i);
     for (const el of container.querySelectorAll("[aria-label], [alt]")) {
@@ -38,7 +39,8 @@ describe("PublicHomePage", () => {
   it("shows one heading and exactly five opportunity cards, in order", () => {
     renderHome();
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Explore Opportunities");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find your place at Zodiac Patent.");
+    expect(screen.getByText("Explore opportunities")).toBeInTheDocument();
     expect(screen.getAllByRole("heading")).toHaveLength(1);
     const list = screen.getByRole("list", { name: "Opportunity categories" });
     const cards = [...list.querySelectorAll(".zx-card")];
@@ -104,6 +106,34 @@ describe("PublicHomePage", () => {
     expect(card).toHaveAttribute("aria-disabled", "true");
     expect(card).not.toHaveAttribute("href");
     expect(card.querySelector("a, button, [href]")).toBeNull();
+  });
+
+  it("uses the light-theme logo on the light theme and the original on dark", () => {
+    localStorage.setItem("ai-recruitment-theme", "dark");
+    const { unmount } = renderHome();
+    expect(screen.getByRole("img", { name: "Zodiac Patent" })).toHaveAttribute("src", "/brand/zodiac-patent-logo.png");
+    unmount();
+    localStorage.setItem("ai-recruitment-theme", "light");
+    renderHome();
+    expect(screen.getByRole("img", { name: "Zodiac Patent" })).toHaveAttribute(
+      "src",
+      "/brand/zodiac-patent-logo-on-light.png",
+    );
+    localStorage.removeItem("ai-recruitment-theme");
+  });
+
+  it("numbers the cards 01–05 as decoration, outside every card's accessible name", () => {
+    renderHome();
+    const decos = [...document.querySelectorAll(".zx-card-deco")];
+    expect(decos.map((d) => d.textContent)).toEqual(["01", "02", "03", "04", "05"]);
+    expect(screen.getByRole("link", { name: /^Open Roles/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Scholarships/ })).toBeInTheDocument();
+  });
+
+  it("gives Coming Soon cards no arrow, and the open cards one", () => {
+    renderHome();
+    expect(screen.getByRole("link", { name: /^Internships/ }).querySelector(".zx-card-cta svg")).toBeNull();
+    expect(screen.getByRole("link", { name: /^Open Roles/ }).querySelector(".zx-card-cta svg")).not.toBeNull();
   });
 
   it("keeps the card decoration out of the accessibility tree", () => {
@@ -179,7 +209,7 @@ describe("homepage card -> careers tab", () => {
         fireEvent.touchEnd(target);
       }
       // still on the homepage: the careers page never opened
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Explore Opportunities");
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find your place at Zodiac Patent.");
       expect(screen.queryByRole("navigation", { name: "Opportunity type" })).not.toBeInTheDocument();
     },
   );

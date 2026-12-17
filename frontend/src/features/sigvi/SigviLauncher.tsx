@@ -1,8 +1,10 @@
 import { forwardRef } from "react";
-import { SigviMascot } from "./SigviMascot";
+import { ZodiMascot } from "./ZodiMascot";
 
-/** The floating launcher: a quiet pill with Sigvi's head and a label (just
- * the head on phones). It stays still — it only needs to be findable. */
+/** The floating launcher: Zodi the mascot, on its own — no label, no pill.
+ * It floats gently and blinks now and then (both off under reduced motion);
+ * on hover it lifts and tilts a little, on press it gives. The button
+ * carries the accessible name; the mascot is decorative. */
 export const SigviLauncher = forwardRef<
   HTMLButtonElement,
   { open: boolean; onOpen: () => void }
@@ -12,7 +14,8 @@ export const SigviLauncher = forwardRef<
       ref={ref}
       type="button"
       className="sigvi-launcher"
-      aria-label="Ask Zodi, the AI assistant"
+      aria-label="Open Zodi assistant"
+      title="Open Zodi assistant"
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-controls="sigvi-panel"
@@ -20,10 +23,9 @@ export const SigviLauncher = forwardRef<
       inert={open}
       onClick={onOpen}
     >
-      <span className="sigvi-launcher-icon">
-        <SigviMascot size={26} variant="head" animated={false} />
+      <span className="sigvi-launcher-float">
+        <ZodiMascot size={64} blink={!open} />
       </span>
-      <span className="sigvi-launcher-label">Ask Zodi</span>
     </button>
   );
 });

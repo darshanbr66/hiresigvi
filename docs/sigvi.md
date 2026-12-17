@@ -2,7 +2,7 @@
 
 **Name.** Visitors know the assistant as **Zodi**, the assistant on the
 ZPHIREX careers site for **Zodiac Patent** (greeting: "Hi, I'm Zodi! How can I
-help you explore opportunities at Zodiac Patent?", launcher: "Ask Zodi").
+help you explore opportunities at Zodiac Patent?"; the launcher is the Zodi robot mascot, named "Open Zodi assistant").
 In the code it is still the `sigvi` feature — module, component, CSS class
 and `SIGVI_*` setting names were kept so deployed configuration keeps
 working; none of them is visible to visitors. This document uses "Zodi" for
@@ -228,15 +228,25 @@ Gemini generations.
   (IME-safe), 1000-char limit with counter, mobile full-screen sheet that
   follows the visible viewport (so the on-screen keyboard cannot cover the
   input).
-- `SigviMascot` — Zodi's character: a small white-and-blue robot head, inline
-  SVG only (no filters, images or libraries). Used purely as an icon —
-  launcher, header, beside replies — and always decorative (`aria-hidden`).
-  The component still supports the `full` variant and its halo/particle
-  parts, but the widget hides those (`styles/sigvi.css`). Only the header
-  avatar animates: an occasional blink, and scanning eyes while a reply is on
-  its way.
-- `SigviLauncher` — a quiet pill (head + "Ask Zodi") that stays still; on
-  phones just the round head, labelled for assistive tech. `SigviTeaser` — a
+- `ZodiMascot` — Zodi's character: a robot with a white rounded-square
+  head, a charcoal visor with Zodiac-blue digital eyes and a small smile,
+  and a tilted ochre orbit ring (with a bead) passing behind and in front of
+  the head — its signature silhouette, a nod to the zodiac — over a
+  Zodiac-blue torso with a white chest panel and an ochre status light. Flat
+  inline SVG (no gradients, filters, images or libraries). Two variants
+  framed from one drawing: `full`, head and torso in a theme-following round
+  badge with the ring breaking out past its top (the launcher), and `head`,
+  the head and ring on a pale Zodiac-blue disc that stays light in both
+  themes so the head's outline reads on the dark panel (the panel header and
+  `SigviAvatar` beside Zodi's messages). Always decorative
+  (`aria-hidden`); the control around it carries the name. The launcher and
+  the header head blink now and then; while a reply is on its way the header
+  head's eyes glance side to side and the ring's bead pulses; the avatars beside messages stay still.
+  All of it is off under reduced motion.
+- `SigviLauncher` — Zodi's full robot on its own, no label or pill, bottom
+  right (64px; 56px on phones), named "Open Zodi assistant" for assistive
+  tech. A slow idle float and the blink; on hover it lifts and tilts, on
+  press it gives. `SigviTeaser` — a
   one-time "Hi, I'm Zodi" nudge on the home page (not on phones, where it
   would sit over an opportunity card), ~5 s after load, once per
   browser session, dismissible, opens the chat; a real button, never a live

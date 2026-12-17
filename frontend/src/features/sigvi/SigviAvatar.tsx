@@ -1,15 +1,12 @@
-import { SigviMascot, type MascotState } from "./SigviMascot";
+import { ZodiMascot } from "./ZodiMascot";
 
-/** The still, decorative mascot head that sits beside each assistant message
- * (and the header). The full animated mascot is `SigviMascot`. */
-export function SigviAvatar({
-  size = 32,
-  state = "idle",
-  animated = false,
-}: {
-  size?: number;
-  state?: MascotState;
-  animated?: boolean;
-}) {
-  return <SigviMascot size={size} variant="head" state={state} animated={animated} />;
+/** The still, decorative head of Zodi the robot that sits beside each of its
+ * messages — the `head` variant of `ZodiMascot`, never the full launcher robot.
+ * Still on purpose: a long conversation stays cheap to render. */
+export function SigviAvatar({ size = 24 }: { size?: number }) {
+  return (
+    <span className="sigvi-avatar">
+      <ZodiMascot size={size} variant="head" />
+    </span>
+  );
 }

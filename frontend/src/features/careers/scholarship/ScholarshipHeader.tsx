@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "../../../shared/components/Icon";
-import { ORGANIZATION_LOGO_SRC, ORGANIZATION_NAME } from "../../public/homeContent";
+import { ORGANIZATION_LOGO_ON_LIGHT_SRC, ORGANIZATION_LOGO_SRC, ORGANIZATION_NAME } from "../../public/homeContent";
 import { useTheme } from "../../theme/ThemeContext";
 import { ThemeToggle } from "../../theme/ThemeToggle";
 import { onScrollFrame } from "./scrollFrame";
@@ -10,11 +10,6 @@ export interface NavSection {
   id: string;
   label: string;
 }
-
-/** The official logo with its wordmark in charcoal, for light backgrounds:
- * the same artwork as ORGANIZATION_LOGO_SRC (badge untouched), only the
- * white wordmark recoloured — see docs/scholarships.md § 9. */
-const LOGO_ON_LIGHT_SRC = "/brand/zodiac-patent-logo-on-light.png";
 
 /** Which section is in view: the last one to cross the band 40–55% down
  * the screen, or none while the hero (or anything else not in the nav) is
@@ -116,7 +111,7 @@ export function ScholarshipHeader({
         <Link to="/" className="sxh-brand">
           {hasLogo ? (
             <img
-              src={theme === "dark" ? ORGANIZATION_LOGO_SRC : LOGO_ON_LIGHT_SRC}
+              src={theme === "dark" ? ORGANIZATION_LOGO_SRC : ORGANIZATION_LOGO_ON_LIGHT_SRC}
               alt={orgName}
               width={413}
               height={76}

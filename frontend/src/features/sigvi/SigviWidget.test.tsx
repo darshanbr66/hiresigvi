@@ -19,7 +19,7 @@ function renderWidget(props: { organizationSlug?: string } = {}) {
   );
 }
 
-const launcher = () => screen.getByRole("button", { name: /ask zodi/i });
+const launcher = () => screen.getByRole("button", { name: /open zodi assistant/i });
 const input = () => screen.getByRole("textbox", { name: /message zodi/i });
 const openPanel = () => fireEvent.click(launcher());
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
@@ -88,7 +88,7 @@ describe("opening and closing", () => {
     }
     await waitFor(() => expect(input()).toHaveFocus());
     // The launcher steps aside while the panel is open.
-    expect(screen.queryByRole("button", { name: /ask zodi/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /open zodi assistant/i })).not.toBeInTheDocument();
   });
 
   it("closes with the Close button and returns focus to the launcher", async () => {
@@ -593,7 +593,7 @@ describe("accessibility", () => {
   it("names the launcher, dialog, conversation log and controls", () => {
     renderWidget();
 
-    expect(launcher()).toHaveAccessibleName(/ask zodi/i);
+    expect(launcher()).toHaveAccessibleName(/open zodi assistant/i);
     expect(launcher()).toHaveAttribute("aria-haspopup", "dialog");
     expect(launcher()).toHaveAttribute("aria-controls", "sigvi-panel");
 
@@ -637,7 +637,7 @@ describe("accessibility", () => {
     openPanel();
 
     // Every mascot is either decorative (hidden) or a named image.
-    const mascots = document.querySelectorAll("svg.sigvi-mascot");
+    const mascots = document.querySelectorAll("svg.zodi-mascot");
     expect(mascots.length).toBeGreaterThan(1);
     mascots.forEach((svg) => {
       const decorative = svg.getAttribute("aria-hidden") === "true";

@@ -268,11 +268,15 @@ company's own rather than a template.
    content" link appears on keyboard focus.
 2. **Hero**, two columns of the same height. Left: the ochre label
    "Careers at Zodiac Patent" and the compact headline "Precision behind
-   every invention." (second half in Zodiac blue), with no intro paragraph
-   or buttons, over a six-cell grid, two columns by three rows of equal
-   height: the **five opportunity cards** (Open Roles | Internships, Campus
-   Hiring | Training Programs, Scholarships) and, in the sixth cell, the
-   **3D gear pair**. Each card: a line icon in a hairline circle, the
+   every invention." (second half in Zodiac blue), a one-line subtitle in
+   the description grey ("U.S. patent drafting, quality control and
+   intellectual property support — build your career with us."), and no
+   buttons, over the **five opportunity cards** in two columns, rows of
+   equal height: the two open ones first (Open Roles | Scholarships), then
+   Internships | Campus Hiring, then Training Programs spanning both
+   columns (the last card, when alone on its row, spans it; there is no
+   sixth cell, filler or animation). Phones: one column in the same order.
+   Each card: a line icon in a hairline circle, the
    title, its one-line description, and the action or status; the number
    (01–05) is ochre metadata at the top right. On desktop the cards are
    narrow, so the icon shares the top row with the title and the
@@ -284,26 +288,6 @@ company's own rather than a template.
    on hover or keyboard focus they lift 3px, the shadow deepens, the border
    firms towards blue, the icon fills blue and the arrow nudges (the lift
    and nudge are off under reduced motion).
-   The sixth cell holds a **small 3D gear pair** (`GearAssembly3D`, plain
-   WebGL, no library; geometry in `gearMesh.ts`): a steel 24-tooth gear
-   driving a Zodiac-blue 14-tooth gear on ochre axles, turning slowly
-   (one turn of the driver in 20s, the driven gear meshing at the tooth
-   ratio) in a three-quarter view that sways gently, lit by a warm key, a
-   cool fill and a sky/ground ambient with specular highlights, over a soft
-   contact shadow. It is centred in the cell and framed to about 86% of the
-   cell's shorter side (its bounding sphere; the gears themselves a little
-   less), large enough to read clearly while the wide cell leaves generous
-   empty space either side: no card, border, background, text or
-   controls. It is decorative (`aria-hidden`), sits outside the
-   "Opportunity categories" list (the list is a CSS subgrid spanning all six
-   cells, so the list stays exactly five), and fills its cell without
-   sizing it, so the cards set the row heights. The WebGL context is
-   created only when the cell first comes on screen; frames are drawn only
-   while it is on screen and the tab is visible (0 frames off screen);
-   under reduced motion it draws one still frame; without WebGL, or if the
-   context is lost, nothing is drawn and the cell stays empty. Phones have
-   no sixth cell (one card per row), so it is hidden there and WebGL never
-   starts.
    Right: **FIG. 1**, a photograph of a 3D-printed gear-train prototype with
    patent-style reference lines (`FigureOneCallouts`): curved leader lines
    from the numerals 10–16 to the housing rings, gear train, drive gear and
@@ -377,19 +361,21 @@ light theme the header shows `zodiac-patent-logo-on-light.png` (the same
 artwork with the white wordmark recoloured charcoal, the badge untouched;
 see `docs/scholarships.md` § 9); on dark, the original.
 
-**Photographs** (`frontend/public/images/home/`, WebP, served by
-`srcset`/`sizes`; the hero loads eagerly at high priority, the rest lazily),
-from Pexels under the [Pexels licence](https://www.pexels.com/license/)
-(free use, no attribution required), resized from the 3000px originals:
-`fig1-gear-train` (a 3D-printed gear-train prototype, pexels.com/photo/9242925,
-Mikhail Nilov; cropped square at 800/1400/2000px), `drawing-review`
-(colleagues reviewing a technical drawing, pexels.com/photo/5922202;
-900/1600px, 3:2) and `drafting` (a hand drafting a technical drawing,
-pexels.com/photo/1109541; 900/1600px, 3:2). The spotlight reuses the
-scholarship page's `students-together` (see `docs/scholarships.md`).
+**Photographs** (`frontend/public/images/d/home/`, WebP, served by
+`srcset`/`sizes`; the hero loads eagerly at high priority, the rest lazily)
+are the generated replacements specified in `docs/IMAGE_REPLACEMENT_SPEC.md`.
+Each PNG master sits beside its WebP widths:
+`fig1-gear-train` (a 3D-printed gear-train prototype, square, 800/1254px),
+`drawing-review` (two people reviewing a technical drawing; 900/1536px, 3:2),
+`drafting` (a hand drafting a technical drawing; 900/1536px, 3:2) and
+`students-together` (students on a campus bench; 900/1536px, 3:2), which the
+scholarship page shares from the same files. The licensing record for them is
+not yet filled in (`docs/IMAGE_LICENSING.md`). The earlier Pexels photographs
+remain in `frontend/public/images/home/` and `images/scholarship/`, no longer
+referenced.
 
-**Motion.** On load the hero rises in, staggered (label, headline, then
-the cards and the gear pair), and FIG. 1's leader lines draw themselves,
+**Motion.** On load the hero rises in, staggered (label, headline, subtitle,
+then the cards), and FIG. 1's leader lines draw themselves,
 then the numerals fade in. Later sections rise as they
 scroll in where the browser supports scroll-driven animation
 (`animation-timeline: view()`); elsewhere they are simply there. Hovering or focusing an open card lifts it, deepens its shadow, firms its border, fills its icon and nudges its arrow; the
@@ -401,13 +387,14 @@ FIG. 1 share their top and bottom edges, and the whole hero is in the first
 viewport at 1280×720, 1366×768, 1440×900 and 1920×1080, light and dark
 (checked). Nothing has a fixed height: the hero is at least one viewport
 tall and grows if it must; FIG. 1 fills the right column at the hero's
-height, and the card rows share what the headline leaves, with a tighter card rhythm at ≤ 760px tall, smaller
+height, and the card rows share what the headline and subtitle leave, with
+a tighter hero and card rhythm at ≤ 800px tall (so 1366×768 fits), smaller
 description text at 1200–1279px wide and one step larger cards from
 1600 × 860. The Zodi launcher may overlap the photograph's bottom-right
 edge; it never covers a card's title, description or action. Below 1200px
 (including 1024×768) five cards beside a photograph would be too narrow, so
-the hero stacks: the headline, the cards 2 + 2 + 1 with the gear pair in the
-sixth cell, then FIG. 1 (5:4) from the content's left edge to the
+the hero stacks: the headline and subtitle, the cards 2 + 2 + 1 (the last
+spanning both columns), then FIG. 1 (5:4) from the content's left edge to the
 viewport's right edge; checked at 1024×768 and 768×1024. Phones: one card
 per row, then FIG. 1 (square, bled to the right edge); each card keeps a launcher-wide margin at its right, so the
 launcher never covers its text as the page scrolls (checked at 360×740,

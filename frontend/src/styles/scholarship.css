@@ -321,7 +321,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 32% 30%;
+  /* the group fills the left two-thirds: the narrow 0.8:1 desktop frame
+     keeps the leftmost face whole */
+  object-position: 22% 30%;
   filter: var(--sx-img-tone);
 }
 
@@ -1441,7 +1443,8 @@
 }
 
 .sx-story-figure img {
-  object-position: 50% 62%;
+  /* faces a third of the way down: kept in frame up to ~3:1 */
+  object-position: 50% 42%;
 }
 
 .sx-story-plate {

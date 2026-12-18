@@ -11,13 +11,14 @@ import { scholarshipApplyPath } from "../scholarshipContent";
 import { levelLabels, studyYearsText, windowText } from "./scholarshipFacts";
 import { onScrollFrame, prefersReducedMotion } from "./scrollFrame";
 
-/** Photographs for the grant panels (Pexels licence; docs/scholarships.md
- * § 9): invention and engineering research, in keeping with an IP firm.
+/** Photographs for the grant panels (generated replacements,
+ * docs/IMAGE_REPLACEMENT_SPEC.md; PNG masters beside the WebP widths):
+ * invention and engineering research, in keeping with an IP firm.
  * Chosen by row position, alternating like the panel's tone, so nothing
  * depends on a scholarship's title. Purely illustrative, hence empty alt. */
 const GRANT_IMAGES = [
-  { base: "/images/scholarship/grant-prototype", position: "50% 34%" },
-  { base: "/images/scholarship/grant-electronics", position: "50% 38%" },
+  { base: "/images/d/scholarship/grant-prototype", position: "50% 34%" },
+  { base: "/images/d/scholarship/grant-electronics", position: "50% 38%" },
 ] as const;
 
 /** Largest parallax travel of a grant photograph, in px each way. */

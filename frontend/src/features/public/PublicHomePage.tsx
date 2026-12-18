@@ -6,7 +6,6 @@ import { Icon } from "../../shared/components/Icon";
 import { useTheme } from "../theme/ThemeContext";
 import { ThemeToggle } from "../theme/ThemeToggle";
 import { opportunityPath } from "./careersOrg";
-import { GearAssembly3D } from "./GearAssembly3D";
 import { FigureOneCallouts, HomePhotoImage, OpportunityGlyph, ZphirexWordmark } from "./HomeGraphics";
 import {
   ABOUT,
@@ -34,10 +33,12 @@ const rise = (i: number) => ({ "--i": i }) as CSSProperties;
  *  1. A sticky header: ZPHIREX with Zodiac Patent's official logo, links to
  *     the page's sections, the staff sign-in and the theme switch.
  *  2. The hero (one viewport on desktop): on the left, a compact headline
- *     over the five opportunity cards (2 + 2 + 1) — each opening its
- *     careers-page view or the scholarship page, or marked Coming Soon —
- *     with a small 3D gear pair turning in the sixth cell; on the right, a
- *     photograph annotated as "FIG. 1", as tall as the left column.
+ *     and a one-line subtitle over the five opportunity cards in two
+ *     columns — the open ones first (Open Roles, Scholarships), then the
+ *     three Coming Soon, the last spanning both columns — each opening its
+ *     careers-page view or the scholarship page, or marked Coming Soon; on
+ *     the right, a photograph annotated as "FIG. 1", as tall as the left
+ *     column.
  *  3. Ways to join: Open Roles as an editorial panel, and the opportunities
  *     not open yet, listed.
  *  4. The scholarship spotlight: a full-bleed photograph with a notched plate,
@@ -95,8 +96,8 @@ export function PublicHomePage() {
       </header>
 
       <main id="zx-main" className="zx-main" tabIndex={-1}>
-        {/* 1 — hero: the headline over the five opportunity cards and the 3D
-            gear pair, beside FIG. 1; the two columns the same height */}
+        {/* 1 — hero: the headline and subtitle over the five opportunity
+            cards, beside FIG. 1; the two columns the same height */}
         <section className="zx-hero" aria-labelledby="zx-hero-title">
           <div className="zx-hero-main">
             <div className="zx-hero-head">
@@ -106,54 +107,50 @@ export function PublicHomePage() {
               <h1 id="zx-hero-title" className="zx-title zx-rise" style={rise(1)}>
                 {HERO.titleLead} <span className="zx-title-accent">{HERO.titleAccent}</span>
               </h1>
+              <p className="zx-hero-sub zx-rise" style={rise(1.5)}>
+                {HERO.subtitle}
+              </p>
             </div>
 
-            <div className="zx-hero-cards">
-              <ul className="zx-opps" aria-label="Opportunity categories">
-                {OPPORTUNITIES.map((card, index) => {
-                  const inner = (
-                    <>
-                      <span className="zx-opp-num" aria-hidden="true">
-                        {String(index + 1).padStart(2, "0")}
+            <ul className="zx-opps" aria-label="Opportunity categories">
+              {OPPORTUNITIES.map((card, index) => {
+                const inner = (
+                  <>
+                    <span className="zx-opp-num" aria-hidden="true">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span className="zx-opp-icon" aria-hidden="true">
+                      <OpportunityGlyph name={card.glyph} size={20} />
+                    </span>
+                    <span className="zx-opp-body">
+                      <span className="zx-opp-title">{card.title}</span>{" "}
+                      <span className="zx-opp-text">{card.text}</span>{" "}
+                      <span className="zx-opp-status">
+                        {card.cta}
+                        {!card.comingSoon && <Icon name="arrow-right" size={15} />}
                       </span>
-                      <span className="zx-opp-icon" aria-hidden="true">
-                        <OpportunityGlyph name={card.glyph} size={20} />
-                      </span>
-                      <span className="zx-opp-body">
-                        <span className="zx-opp-title">{card.title}</span>{" "}
-                        <span className="zx-opp-text">{card.text}</span>{" "}
-                        <span className="zx-opp-status">
-                          {card.cta}
-                          {!card.comingSoon && <Icon name="arrow-right" size={15} />}
-                        </span>
-                      </span>
-                    </>
-                  );
-                  return (
-                    <li key={card.id} className="zx-opp-slot zx-rise" style={rise(2 + index * 0.5)}>
-                      {card.comingSoon ? (
-                        // Not open yet: the same card, but no destination — no
-                        // href and no handlers, so clicks, Enter/Space and taps
-                        // do nothing. Still reachable by keyboard, announced as
-                        // an unavailable link.
-                        <div className="zx-opp" role="link" aria-disabled="true" tabIndex={0}>
-                          {inner}
-                        </div>
-                      ) : (
-                        <Link to={opportunityPath(card.destination)} className="zx-opp">
-                          {inner}
-                        </Link>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {/* The sixth cell: a small 3D gear pair, turning slowly (decorative) */}
-              <div className="zx-gears-slot zx-rise" style={rise(4.5)}>
-                <GearAssembly3D />
-              </div>
-            </div>
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={card.id} className="zx-opp-slot zx-rise" style={rise(2 + index * 0.5)}>
+                    {card.comingSoon ? (
+                      // Not open yet: the same card, but no destination — no
+                      // href and no handlers, so clicks, Enter/Space and taps
+                      // do nothing. Still reachable by keyboard, announced as
+                      // an unavailable link.
+                      <div className="zx-opp" role="link" aria-disabled="true" tabIndex={0}>
+                        {inner}
+                      </div>
+                    ) : (
+                      <Link to={opportunityPath(card.destination)} className="zx-opp">
+                        {inner}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
 
           <figure className="zx-fig zx-rise" style={rise(2)}>
@@ -198,7 +195,7 @@ export function PublicHomePage() {
                     </span>
                     <span className="zx-soon-body">
                       <span className="zx-soon-name">{card.title}</span>
-                      <span className="zx-soon-text">{card.text}</span>
+                      <span className="zx-soon-text">{card.detail ?? card.text}</span>
                     </span>
                     <span className="zx-soon-tag">Coming Soon</span>
                   </li>

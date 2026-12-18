@@ -52,39 +52,24 @@ describe("PublicHomePage", () => {
     ]);
   });
 
-  it("lays the hero out as the headline over the card grid, beside FIG. 1 — no intro paragraph or buttons", () => {
+  it("lays the hero out as the headline and subtitle over the card grid, beside FIG. 1 — no buttons", () => {
     renderHome();
 
     const hero = screen.getByRole("region", { name: "Precision behind every invention." });
     expect([...hero.children].map((el) => el.className.split(" ")[0])).toEqual(["zx-hero-main", "zx-fig"]);
     const main = hero.querySelector(".zx-hero-main") as HTMLElement;
-    expect([...main.children].map((el) => el.className)).toEqual(["zx-hero-head", "zx-hero-cards"]);
+    // the headline, then the five cards: no sixth cell, filler or animation
+    expect([...main.children].map((el) => el.className)).toEqual(["zx-hero-head", "zx-opps"]);
     const head = main.querySelector(".zx-hero-head") as HTMLElement;
-    expect([...head.children].map((el) => el.className.split(" ")[0])).toEqual(["zx-label", "zx-title"]);
-    // the grid: the five opportunities, then the 3D gear pair in the sixth cell
-    const cards = main.querySelector(".zx-hero-cards") as HTMLElement;
-    expect([...cards.children].map((el) => el.className.split(" ")[0])).toEqual(["zx-opps", "zx-gears-slot"]);
+    expect([...head.children].map((el) => el.className.split(" ")[0])).toEqual(["zx-label", "zx-title", "zx-hero-sub"]);
+    expect(head.querySelector(".zx-hero-sub")).toHaveTextContent(
+      "U.S. patent drafting, quality control and intellectual property support — build your career with us.",
+    );
+    expect(hero.querySelector("canvas")).toBeNull();
     // no buttons, extra links or company card in the hero: the five cards are its only links
     expect(within(hero).getAllByRole("link")).toHaveLength(5);
     expect(within(hero).queryByRole("button")).toBeNull();
     expect(hero.querySelector(".zx-fig .zx-callouts")).not.toBeNull();
-  });
-
-  it("fills the sixth cell with the 3D gear pair: decorative, no text, no WebGL until on screen", () => {
-    renderHome();
-
-    const slot = document.querySelector(".zx-hero-cards .zx-gears-slot") as HTMLElement;
-    // outside the opportunity list, which stays exactly five
-    expect(index().contains(slot)).toBe(false);
-    expect(within(index()).getAllByRole("listitem")).toHaveLength(5);
-    const gears = slot.querySelector(".zx-gears") as HTMLElement;
-    expect(gears).toHaveAttribute("aria-hidden", "true");
-    expect(gears.querySelector("canvas")).not.toBeNull();
-    // nothing to read or reach: no text, labels, links or buttons
-    expect(slot.textContent).toBe("");
-    expect(slot.querySelector("a, button, [tabindex]")).toBeNull();
-    // jsdom has no IntersectionObserver: the renderer never starts
-    expect(gears).toHaveAttribute("data-state", "idle");
   });
 
   it("links the header to each section, and every target exists", () => {
@@ -101,11 +86,18 @@ describe("PublicHomePage", () => {
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#zx-main");
   });
 
-  it("shows exactly five opportunity cards, in order (2 + 2 + 1)", () => {
+  it("shows exactly five opportunity cards, the open ones first", () => {
     renderHome();
 
     const titles = [...index().querySelectorAll(".zx-opp-title")].map((t) => t.textContent);
-    expect(titles).toEqual(["Open Roles", "Internships", "Campus Hiring", "Training Programs", "Scholarships"]);
+    expect(titles).toEqual(["Open Roles", "Scholarships", "Internships", "Campus Hiring", "Training Programs"]);
+    expect([...index().querySelectorAll(".zx-opp-text")].map((t) => t.textContent)).toEqual([
+      "Explore current job opportunities.",
+      "Discover financial support for your education.",
+      "Explore internship opportunities.",
+      "Opportunities for students and graduates.",
+      "Build skills through training programs.",
+    ]);
     // the only real links (with a destination): Open Roles and Scholarships
     expect(index().querySelectorAll("a[href]")).toHaveLength(2);
   });
@@ -183,6 +175,11 @@ describe("PublicHomePage", () => {
       "Campus Hiring",
       "Training Programs",
     ]);
+    expect(soon.map((li) => li.querySelector(".zx-soon-text")?.textContent)).toEqual([
+      "Explore internship opportunities.",
+      "Explore opportunities for students and campus candidates.",
+      "Discover training and trainee opportunities.",
+    ]);
     for (const li of soon) {
       expect(li).toHaveTextContent("Coming Soon");
       // text only: not a second set of focus stops
@@ -225,14 +222,14 @@ describe("PublicHomePage", () => {
 
     const photo = screen.getByRole("img", { name: "A 3D-printed gear-train prototype on a workbench" });
     expect(photo).toHaveAttribute("loading", "eager");
-    expect(photo.getAttribute("srcset")).toContain("/images/home/fig1-gear-train-2000.webp 2000w");
+    expect(photo.getAttribute("srcset")).toContain("/images/d/home/fig1-gear-train-1254.webp 1254w");
     const callouts = container.querySelector(".zx-callouts");
     expect(callouts).toHaveAttribute("aria-hidden", "true");
     expect(callouts?.textContent).toContain("FIG. 1");
     // the lines share the photograph's square pixel grid and crop as it does
     // (object-fit: cover), so they stay on their parts if the frame stretches
-    expect(photo).toHaveAttribute("width", "2000");
-    expect(photo).toHaveAttribute("height", "2000");
+    expect(photo).toHaveAttribute("width", "1254");
+    expect(photo).toHaveAttribute("height", "1254");
     expect(callouts).toHaveAttribute("viewBox", "0 0 2000 2000");
     expect(callouts).toHaveAttribute("preserveAspectRatio", "xMidYMid slice");
     // the photographs below the hero load lazily

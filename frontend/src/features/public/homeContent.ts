@@ -39,7 +39,10 @@ export interface OpportunityCard {
   destination: OpportunityDestination;
   glyph: OpportunityGlyphName;
   title: string;
+  /** The one-line description on the hero card. */
   text: string;
+  /** The longer line in Ways to join's "On the way" list; `text` if unset. */
+  detail?: string;
   /** The link text; for a `comingSoon` card, the status shown instead. */
   cta: string;
   /** Not open yet: the same card and styling, but inactive — no
@@ -48,6 +51,9 @@ export interface OpportunityCard {
   comingSoon?: true;
 }
 
+/** The hero's five cards, in this order: the two open opportunities first
+ * (Open Roles, Scholarships), then the three not open yet. In the two-column
+ * grid the last card, alone on its row, spans both columns. */
 export const OPPORTUNITIES: OpportunityCard[] = [
   {
     id: "open-roles",
@@ -56,6 +62,14 @@ export const OPPORTUNITIES: OpportunityCard[] = [
     title: "Open Roles",
     text: "Explore current job opportunities.",
     cta: "View Open Roles",
+  },
+  {
+    id: "scholarship",
+    destination: "scholarship",
+    glyph: "scholarship",
+    title: "Scholarships",
+    text: "Discover financial support for your education.",
+    cta: "View Scholarships",
   },
   {
     id: "internships",
@@ -71,7 +85,8 @@ export const OPPORTUNITIES: OpportunityCard[] = [
     destination: "jobs",
     glyph: "campus",
     title: "Campus Hiring",
-    text: "Explore opportunities for students and campus candidates.",
+    text: "Opportunities for students and graduates.",
+    detail: "Explore opportunities for students and campus candidates.",
     cta: "Coming Soon",
     comingSoon: true,
   },
@@ -80,17 +95,10 @@ export const OPPORTUNITIES: OpportunityCard[] = [
     destination: "jobs",
     glyph: "programs",
     title: "Training Programs",
-    text: "Discover training and trainee opportunities.",
+    text: "Build skills through training programs.",
+    detail: "Discover training and trainee opportunities.",
     cta: "Coming Soon",
     comingSoon: true,
-  },
-  {
-    id: "scholarship",
-    destination: "scholarship",
-    glyph: "scholarship",
-    title: "Scholarships",
-    text: "Explore scholarship opportunities.",
-    cta: "View Scholarships",
   },
 ];
 
@@ -98,6 +106,7 @@ export const HERO = {
   label: "Careers at Zodiac Patent",
   titleLead: "Precision behind",
   titleAccent: "every invention.",
+  subtitle: "U.S. patent drafting, quality control and intellectual property support — build your career with us.",
 };
 
 /** Open Roles, expanded in the "Ways to join" section. */
@@ -160,37 +169,38 @@ export interface HomePhoto {
   alt: string;
 }
 
-/** Photographs from Pexels (Pexels licence; sources in
- * docs/design-system.md). `hero` is pre-cropped square (the full height of the original) so FIG. 1's
- * reference lines stay on the parts they point at; the rest are full frames
- * that CSS crops per layout. */
+/** The generated replacement photographs (docs/IMAGE_REPLACEMENT_SPEC.md),
+ * each kept as a PNG master in /images/d/ beside its WebP widths. `hero` is
+ * square so FIG. 1's reference lines stay on the parts they point at; the
+ * rest are full 3:2 frames that CSS crops per layout. `students` is shared
+ * with the scholarship page (ScholarshipPage.tsx), from the same files. */
 export const HOME_PHOTOS = {
   hero: {
-    base: "/images/home/fig1-gear-train",
-    widths: [800, 1400, 2000],
-    width: 2000,
-    height: 2000,
+    base: "/images/d/home/fig1-gear-train",
+    widths: [800, 1254],
+    width: 1254,
+    height: 1254,
     alt: "A 3D-printed gear-train prototype on a workbench",
   },
   review: {
-    base: "/images/home/drawing-review",
-    widths: [900, 1600],
-    width: 1600,
-    height: 1067,
+    base: "/images/d/home/drawing-review",
+    widths: [900, 1536],
+    width: 1536,
+    height: 1024,
     alt: "Colleagues reviewing a technical drawing together",
   },
   drafting: {
-    base: "/images/home/drafting",
-    widths: [900, 1600],
-    width: 1600,
-    height: 1067,
+    base: "/images/d/home/drafting",
+    widths: [900, 1536],
+    width: 1536,
+    height: 1024,
     alt: "A hand drafting a technical drawing with a fine pen",
   },
   students: {
-    base: "/images/scholarship/students-together",
-    widths: [900, 1600, 2400],
-    width: 2400,
-    height: 1600,
+    base: "/images/d/home/students-together",
+    widths: [900, 1536],
+    width: 1536,
+    height: 1024,
     alt: "Students working together",
   },
 } satisfies Record<string, HomePhoto>;

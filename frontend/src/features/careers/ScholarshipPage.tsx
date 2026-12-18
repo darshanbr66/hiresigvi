@@ -22,13 +22,15 @@ import { MAX_RESUME_MB } from "./apply/validation";
 import { ScholarshipHeader, type NavSection } from "./scholarship/ScholarshipHeader";
 import { scholarshipApplyPath, scholarshipFindApplicationPath } from "./scholarshipContent";
 
-/** Photographs (Pexels licence; sources in docs/scholarships.md § 9),
- * served from /public as WebP at the widths listed, each the full 3:2 (or
- * 2:3) frame so CSS can crop it with object-fit for each layout. */
+/** The generated replacement photographs (docs/IMAGE_REPLACEMENT_SPEC.md),
+ * served from /public as WebP at the widths listed (PNG masters beside them),
+ * each the full 3:2 (or 2:3) frame so CSS can crop it with object-fit for
+ * each layout. `story` is the homepage's students photograph, the same files
+ * (homeContent.ts::HOME_PHOTOS.students). */
 const IMAGES = {
-  hero: { base: "/images/scholarship/students-collaborating", widths: [900, 1600, 2400], ratio: [1000, 766] },
-  story: { base: "/images/scholarship/students-together", widths: [900, 1600, 2400], ratio: [3, 2] },
-  process: { base: "/images/scholarship/student-notes", widths: [700, 1200], ratio: [2, 3] },
+  hero: { base: "/images/d/scholarship/students-collaborating", widths: [900, 1536], ratio: [3, 2] },
+  story: { base: "/images/d/home/students-together", widths: [900, 1536], ratio: [3, 2] },
+  process: { base: "/images/d/scholarship/student-notes", widths: [700, 1024], ratio: [2, 3] },
 } as const;
 
 type ImageSpec = (typeof IMAGES)[keyof typeof IMAGES];

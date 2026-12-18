@@ -109,13 +109,14 @@ export function HomePhotoImage({
 
 /**
  * Patent-drawing reference lines over the hero photograph
- * (`fig1-gear-train`, cropped square): curved leader lines from reference
- * numerals to the parts of the prototype — 10 the housing rings, 12 the
- * gear train, 14 the drive gear, 16 the frame — and a "FIG. 1" caption in
- * the empty top-right corner, as a patent drawing labels an invention (the
- * Zodi launcher may overlap the bottom edge). The viewBox is the
- * photograph's own pixel grid, and both crop the same way (`slice`, as the
- * image's `object-fit: cover`), so the lines stay on their parts at any frame
+ * (`fig1-gear-train`, square): curved leader lines from reference
+ * numerals to the parts of the prototype — 10 the rearmost housing ring,
+ * 12 the gear train (a blue gear in the front ring), 14 the orange drive
+ * gear, 16 the frame — and a "FIG. 1" caption in the top-right corner, as
+ * a patent drawing labels an invention (the Zodi launcher may overlap the
+ * bottom edge). The viewBox is the photograph's square grid (scaled to 2000
+ * units), and both crop the same way (`slice`, as the image's
+ * `object-fit: cover`), so the lines stay on their parts at any frame
  * shape. Every numeral and the caption sit inside a safe zone — about 15%
  * in from the left and right and 11% from the top and bottom — so a frame
  * from 0.8:1 to 1.25:1 never cuts one (the desktop hero clamps its column to
@@ -134,16 +135,16 @@ export function FigureOneCallouts() {
       focusable="false"
     >
       <g className="zx-callout-lines">
-        <path pathLength={1} d="M1560 500C1420 530 1260 580 1150 655" />
-        <path pathLength={1} d="M430 800C500 840 560 870 615 915" />
-        <path pathLength={1} d="M1612 1335C1590 1280 1545 1232 1495 1205" />
-        <path pathLength={1} d="M505 1735C600 1738 700 1745 790 1745" />
+        <path pathLength={1} d="M1560 500C1490 560 1380 680 1310 744" />
+        <path pathLength={1} d="M430 800C480 835 530 862 580 890" />
+        <path pathLength={1} d="M1612 1335C1590 1280 1548 1226 1500 1190" />
+        <path pathLength={1} d="M505 1730C530 1688 562 1640 600 1600" />
       </g>
       <g className="zx-callout-dots">
-        <circle cx="1150" cy="655" r="9" />
-        <circle cx="615" cy="915" r="9" />
-        <circle cx="1495" cy="1205" r="9" />
-        <circle cx="790" cy="1745" r="9" />
+        <circle cx="1310" cy="744" r="9" />
+        <circle cx="580" cy="890" r="9" />
+        <circle cx="1500" cy="1190" r="9" />
+        <circle cx="600" cy="1600" r="9" />
       </g>
       <g className="zx-callout-refs">
         <text x="1580" y="518">

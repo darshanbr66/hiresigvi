@@ -5,6 +5,7 @@ in-app HR notifications. Everything goes through the real API."""
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from httpx import AsyncClient
@@ -349,6 +350,71 @@ async def test_hr_reviews_an_application_without_emailing_the_candidate(
     ).status_code == 403
 
 
+async def test_resume_download_is_each_applicants_own_file_under_its_original_name(
+    client: AsyncClient,
+) -> None:
+    ctx = await bootstrap_org(client, "sch-resume-dl")
+    h = ctx["headers"]
+    s = await published_scholarship(client, h)
+    uploads = {
+        "asha@resume-dl.dev": ("Résumé – Asha.pdf", make_minimal_pdf("Asha resume")),
+        "ravi@resume-dl.dev": ("Ravi CV.pdf", make_minimal_pdf("Ravi resume")),
+    }
+    ids = {}
+    for email, (filename, pdf) in uploads.items():
+        token = await verify_for(client, s["id"], email)
+        response = await submit(
+            client, s["id"], applicant_form(email, token=token), resume_file(pdf, filename)
+        )
+        assert response.status_code == 201, response.text
+        ids[email] = response.json()["id"]
+
+    manager = await staff_headers(client, ctx, "HIRING_MANAGER")
+    for email, (filename, pdf) in uploads.items():
+        url = f"{HR_BASE}/{s['id']}/applications/{ids[email]}/resume"
+        for headers in (h, manager):
+            resume = await client.get(url, headers=headers)
+            assert resume.status_code == 200, resume.text
+            assert resume.content == pdf
+            assert resume.content.startswith(b"%PDF")
+            assert resume.headers["content-type"] == "application/pdf"
+            disposition = resume.headers["content-disposition"]
+            assert disposition.startswith("attachment;")
+            # The exact original name, even with non-ASCII characters.
+            assert f"filename*=UTF-8''{quote(filename, safe='')}" in disposition
+
+    # An application of this organization under another of its scholarships is not found.
+    other = await published_scholarship(client, h, title="Other Scholarship")
+    wrong_pair = await client.get(
+        f"{HR_BASE}/{other['id']}/applications/{ids['ravi@resume-dl.dev']}/resume", headers=h
+    )
+    assert wrong_pair.status_code == 404
+
+    url = f"{HR_BASE}/{s['id']}/applications/{ids['ravi@resume-dl.dev']}/resume"
+    interviewer = await staff_headers(client, ctx, "INTERVIEWER")
+    assert (await client.get(url, headers=interviewer)).status_code == 403
+    assert (await client.get(url)).status_code == 401
+
+
+async def test_missing_resume_file_is_a_clear_not_found(
+    client: AsyncClient, tmp_path: Path
+) -> None:
+    ctx = await bootstrap_org(client, "sch-resume-gone")
+    s = await published_scholarship(client, ctx["headers"])
+    applied = await apply(client, s["id"], "gone@resume-gone.dev")
+    stored = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert stored, "the upload should be in the per-test storage folder"
+    for path in stored:
+        path.unlink()
+
+    response = await client.get(
+        f"{HR_BASE}/{s['id']}/applications/{applied['id']}/resume", headers=ctx["headers"]
+    )
+    assert response.status_code == 404
+    assert "resume file is missing" in response.json()["error"]["message"]
+    assert str(tmp_path) not in response.text
+
+
 # --- in-app HR notifications ---
 
 
@@ -393,7 +459,10 @@ async def test_notifies_scholarship_managers_of_that_organization_once(
     count = await db_session.scalar(
         select(func.count())
         .select_from(Notification)
-        .where(Notification.type == NotificationType.SCHOLARSHIP_APPLICATION_RECEIVED)
+        .where(
+            Notification.organization_id == org_id,
+            Notification.type == NotificationType.SCHOLARSHIP_APPLICATION_RECEIVED,
+        )
     )
     assert count == 2
 

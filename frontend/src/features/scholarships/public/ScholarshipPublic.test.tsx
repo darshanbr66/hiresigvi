@@ -100,9 +100,21 @@ describe("ScholarshipApplyPage", () => {
     const levels = within(screen.getByLabelText(/Current education level/)).getAllByRole("option");
     expect(levels.map((o) => o.textContent)).toEqual(["Choose…", "M.Tech", "PhD"]);
 
-    // Submitting incomplete shows what's missing and sends nothing.
-    fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
-    expect(await screen.findByText("Read and accept the scholarship terms to apply.")).toBeInTheDocument();
+    // Submit stays disabled until the terms are accepted, and again if they're unticked.
+    const submitButton = screen.getByRole("button", { name: "Submit application" });
+    const acceptBox = screen.getByLabelText(/I have read and accept/);
+    expect(submitButton).toBeDisabled();
+    fireEvent.click(acceptBox);
+    expect(submitButton).toBeEnabled();
+    fireEvent.click(acceptBox);
+    expect(submitButton).toBeDisabled();
+    fireEvent.click(submitButton);
+    expect(apply).not.toHaveBeenCalled();
+
+    // With the terms accepted, submitting incomplete shows what's missing and sends nothing.
+    fireEvent.click(acceptBox);
+    fireEvent.click(submitButton);
+    expect(await screen.findByText("Choose your current education level.")).toBeInTheDocument();
     expect(apply).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText(/Current education level/), { target: { value: "MTECH" } });
@@ -112,8 +124,8 @@ describe("ScholarshipApplyPage", () => {
     const pdf = new File(["%PDF-1.4"], "resume.pdf", { type: "application/pdf" });
     fireEvent.change(screen.getByLabelText(/Resume/), { target: { files: [pdf] } });
     expect(screen.getByText("You commit to the program terms.")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText(/I have read and accept/));
-    fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(acceptBox).toBeChecked();
+    fireEvent.click(submitButton);
 
     expect(await screen.findByText("Application submitted")).toBeInTheDocument();
     expect(apply).toHaveBeenCalledWith(
@@ -150,6 +162,7 @@ describe("ScholarshipApplyPage", () => {
     fireEvent.change(screen.getByLabelText(/Resume/), {
       target: { files: [new File(["x"], "resume.docx", { type: "application/msword" })] },
     });
+    fireEvent.click(screen.getByLabelText(/I have read and accept/));
     fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
     expect(await screen.findByText("Please upload your resume as a PDF file.")).toBeInTheDocument();
     expect(apply).not.toHaveBeenCalled();

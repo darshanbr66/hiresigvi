@@ -16,6 +16,7 @@ from app.core.security import hash_opaque_token
 from app.db.rls import rls_bypass
 from app.integrations.email import EmailError
 from app.models.candidate import Candidate, CandidateSource
+from app.models.organization import Organization
 from app.models.scholarship import ScholarshipApplication
 from tests.conftest import RecordingEmailProvider
 from tests.org_setup import bootstrap_org
@@ -51,9 +52,20 @@ def _listing(slug: str) -> str:
     return f"/api/v1/public/organizations/{slug}/scholarships"
 
 
-async def _application_rows(db: AsyncSession) -> list[ScholarshipApplication]:
+async def _application_rows(db: AsyncSession, slug: str) -> list[ScholarshipApplication]:
+    """The applications of this test's own organization (by its unique slug).
+    Tests run against a real database that may already hold other
+    organizations' applications, so a test only ever counts its own."""
     async with rls_bypass(db):
-        return list((await db.scalars(select(ScholarshipApplication))).all())
+        return list(
+            (
+                await db.scalars(
+                    select(ScholarshipApplication)
+                    .join(Organization, Organization.id == ScholarshipApplication.organization_id)
+                    .where(Organization.slug == slug)
+                )
+            ).all()
+        )
 
 
 # --- what the public can see ---
@@ -149,7 +161,7 @@ async def test_verified_application_is_recorded_and_confirmed(
     assert result["confirmation_email_status"] == "SENT"
     token = result["tracking_token"]
 
-    [row] = await _application_rows(db_session)
+    [row] = await _application_rows(db_session, ctx["slug"])
     assert row.email == "asha.student@apply.dev"
     assert row.status.value == "SUBMITTED"
     assert row.terms_version_accepted == 1
@@ -204,7 +216,35 @@ async def test_submission_rules(
         assert response.status_code == status, response.text
     if code is not None:
         assert error_code(response) == code
-    assert await _application_rows(db_session) == []
+    assert await _application_rows(db_session, ctx["slug"]) == []
+
+
+@pytest.mark.parametrize("terms_accepted", [None, "", "0", "no", "off", "false"])
+async def test_submission_without_explicit_acceptance_is_refused(
+    client: AsyncClient, db_session: AsyncSession, terms_accepted: str | None
+) -> None:
+    """A direct API call can't skip the terms: missing or any "not accepted"
+    value is refused by the server, and nothing is stored."""
+    ctx = await bootstrap_org(client, "pub-consent")
+    s = await published_scholarship(client, ctx["headers"])
+    token = await verify_for(client, s["id"], "consent@consent.dev")
+    form = applicant_form("consent@consent.dev", token=token)
+    if terms_accepted is None:
+        del form["terms_accepted"]
+    else:
+        form["terms_accepted"] = terms_accepted
+    response = await submit(client, s["id"], form)
+    assert response.status_code == 422, response.text
+    assert await _application_rows(db_session, ctx["slug"]) == []
+
+    # The same application with the terms accepted goes through, and the
+    # acceptance (version, exact wording, time) is stored with it.
+    accepted = await submit(client, s["id"], applicant_form("consent@consent.dev", token=token))
+    assert accepted.status_code == 201, accepted.text
+    [row] = await _application_rows(db_session, ctx["slug"])
+    assert row.terms_version_accepted == s["terms_version"]
+    assert row.terms_text_accepted == (s["terms"] or "")
+    assert row.terms_accepted_at is not None
 
 
 async def test_study_year_eligibility(client: AsyncClient) -> None:
@@ -231,7 +271,7 @@ async def test_unverified_email_is_refused(client: AsyncClient, db_session: Asyn
         client, s["id"], applicant_form("someone.else@unverified.dev", token=token)
     )
     assert 400 <= response.status_code < 500
-    assert await _application_rows(db_session) == []
+    assert await _application_rows(db_session, ctx["slug"]) == []
 
 
 @pytest.mark.parametrize(
@@ -257,7 +297,7 @@ async def test_resume_must_be_a_real_pdf(
     response = await submit(client, s["id"], applicant_form("cv@resume.dev", token=token), files)
     assert response.status_code in (400, 422), response.text
     assert error_code(response) == code
-    assert await _application_rows(db_session) == []
+    assert await _application_rows(db_session, ctx["slug"]) == []
 
 
 async def test_resume_is_required_and_size_limited(
@@ -335,12 +375,15 @@ async def test_one_application_per_person_per_scholarship(
 
     # A different scholarship of the same organization is fine, on the same Candidate.
     await apply(client, second["id"], "same@dupes.dev")
-    rows = await _application_rows(db_session)
+    rows = await _application_rows(db_session, ctx["slug"])
     assert len(rows) == 2
     assert len({r.candidate_id for r in rows}) == 1
     async with rls_bypass(db_session):
         candidates = await db_session.scalar(
-            select(func.count()).select_from(Candidate).where(Candidate.email == "same@dupes.dev")
+            select(func.count())
+            .select_from(Candidate)
+            .join(Organization, Organization.id == Candidate.organization_id)
+            .where(Organization.slug == ctx["slug"], Candidate.email == "same@dupes.dev")
         )
     assert candidates == 1
 
@@ -351,7 +394,7 @@ async def test_mobile_number_of_another_person_is_refused(
     ctx = await bootstrap_org(client, "pub-phone")
     s = await published_scholarship(client, ctx["headers"])
     first = await apply(client, s["id"], "first@phone.dev")
-    taken = (await _application_rows(db_session))[0].phone
+    taken = (await _application_rows(db_session, ctx["slug"]))[0].phone
     assert first
 
     token = await verify_for(client, s["id"], "second@phone.dev")
@@ -363,7 +406,7 @@ async def test_mobile_number_of_another_person_is_refused(
     # The verification is burnt: it can't be replayed to probe more numbers.
     replay = await submit(client, s["id"], applicant_form("second@phone.dev", token=token))
     assert 400 <= replay.status_code < 500 and replay.status_code != 409
-    assert len(await _application_rows(db_session)) == 1
+    assert len(await _application_rows(db_session, ctx["slug"])) == 1
 
 
 async def test_a_failed_confirmation_email_never_loses_the_application(
@@ -377,7 +420,7 @@ async def test_a_failed_confirmation_email_never_loses_the_application(
     response = await submit(client, s["id"], applicant_form("down@email.dev", token=token))
     assert response.status_code == 201, response.text
     assert response.json()["confirmation_email_status"] == "FAILED"
-    assert len(await _application_rows(db_session)) == 1
+    assert len(await _application_rows(db_session, ctx["slug"])) == 1
     activity = await client.get(
         "/api/v1/recruiter/activities",
         params={"action": "SCHOLARSHIP_CONFIRMATION_EMAIL_FAILED"},
@@ -417,5 +460,10 @@ async def test_status_link_shows_only_its_own_application(client: AsyncClient) -
         "status"
     ] == "SELECTED"
 
-    for bogus in ("not-a-token", "x" * 300, asha["tracking_token"][:-1] + "A"):
+    # A one-character change to a real token. The replacement must differ
+    # from the last character, or the "tampered" token is the real one.
+    real = asha["tracking_token"]
+    tampered = real[:-1] + ("B" if real.endswith("A") else "A")
+    assert tampered != real
+    for bogus in ("not-a-token", "x" * 300, tampered):
         assert (await client.get(f"{STATUS_BASE}/{bogus}")).status_code == 404

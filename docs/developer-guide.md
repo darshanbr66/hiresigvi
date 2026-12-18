@@ -157,7 +157,7 @@ Running locally. Day to day:
 ```bash
 # backend (from backend/)
 ./.venv/Scripts/python run.py                          # API on http://127.0.0.1:8000
-./.venv/Scripts/python -m pytest -q                    # full suite (uses the local DB inside rolled-back transactions)
+./.venv/Scripts/python -m pytest -q                    # full suite (on the dedicated test database, below)
 ./.venv/Scripts/python -m pytest -q tests/test_question_bank_import.py   # one file
 ./.venv/Scripts/python -m ruff check app tests alembic
 
@@ -169,10 +169,62 @@ npm run lint                                           # oxlint
 npm run build
 ```
 
-Backend tests run against the database in `backend/.env`, each test inside
-an outer transaction that is rolled back, so they leave no rows behind
-(`tests/conftest.py`). They never send real email or call real AI providers
-(conftest blanks those settings).
+They never send real email or call real AI providers (conftest blanks those
+settings).
+
+### Backend tests
+
+Backend tests run against a **dedicated test database**, never the
+development (`DATABASE_URL`) or production one. Each test runs inside an
+outer transaction that is rolled back, so tests leave no rows behind.
+
+**Configuration.** `TEST_DATABASE_URL` in `backend/.env` (or the
+environment), for example:
+
+```
+TEST_DATABASE_URL=postgresql+psycopg://ai_recruitment:<password>@localhost:5432/ai_recruitment_v2_test
+```
+
+Use the same role as `DATABASE_URL`: it owns the tables, isn't a superuser
+and has no `BYPASSRLS`, so the Row-Level Security tests mean what they do in
+production. `tests/conftest.py` puts this URL in place of `DATABASE_URL`
+before the application builds its engine, so every test, fixture and request
+uses it. `pytest` prints the target in its header (`test database: …`).
+
+**Safety checks** (`tests/database_guard.py`, unit-tested in
+`tests/test_database_guard.py`). The run stops before any connection unless:
+
+- `TEST_DATABASE_URL` is set and is a PostgreSQL URL;
+- its database name ends in `_test`;
+- it is on this machine (`localhost`, `127.0.0.1`, `::1`), so a hosted
+  (production) server is never a target;
+- its database name differs from `DATABASE_URL`'s, whatever the host;
+- `ENVIRONMENT` isn't `production` or `staging`.
+
+After connecting, the server's own `current_database()` must be the checked
+name. The same checks guard the setup script.
+
+**First-time setup** (from `backend/`):
+
+```bash
+./.venv/Scripts/python scripts/setup_test_db.py
+```
+
+It prints the test and development targets, then creates the database
+(owned by `TEST_DATABASE_URL`'s user) and the `vector` extension as a
+PostgreSQL administrator (`--admin-user`, default `postgres`; the password
+from `PGPASSWORD` or a prompt), and runs `alembic upgrade head` against it as
+the app role. Run again, it only migrates. It never connects to the
+development database.
+
+**Migrations.** When a new migration lands, the next `pytest` run brings the
+test database up to head itself (`alembic upgrade head`, against the test
+database only). It never creates, drops or resets a database.
+
+**Starting over.** `scripts/setup_test_db.py --recreate --confirm
+ai_recruitment_v2_test` drops and recreates the test database (needed only if
+something committed stray rows to it). The name must be repeated exactly, and
+the checks above still apply.
 
 ## 8. Database changes
 

@@ -109,12 +109,16 @@ def _counts(identity: dict) -> tuple[int, int, int, int]:
 
 
 async def _profiles(db: AsyncSession, org_id: str, email: str) -> list[Candidate]:
+    """The person's profiles: archived ones first, then live, oldest first.
+    `created_at` alone can't order them: it is the transaction's start time,
+    and a test creates every profile inside one transaction, so the two
+    profiles of a returning person tie and come back in arbitrary order."""
     async with rls_bypass(db):
         return list(
             await db.scalars(
                 select(Candidate)
                 .where(Candidate.organization_id == uuid.UUID(org_id), Candidate.email == email)
-                .order_by(Candidate.created_at)
+                .order_by(Candidate.deleted_at.is_(None), Candidate.created_at, Candidate.id)
                 .execution_options(populate_existing=True)
             )
         )

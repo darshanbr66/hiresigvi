@@ -5,6 +5,7 @@ import { ApiError } from "../../../lib/apiClient";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
+import { ResumePreviewModal } from "../../../shared/components/ResumePreviewModal";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
@@ -50,6 +51,7 @@ export function ScholarshipApplicationPage() {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
 
   const key = ["recruiter", "scholarship", scholarshipId, "application", applicationId];
   const query = useQuery({
@@ -151,7 +153,16 @@ export function ScholarshipApplicationPage() {
           <Row label="Institution">{a.institution_name}</Row>
           <Row label="Submitted">{formatDateTime(a.submitted_at)}</Row>
           <Row label="Resume">
-            {a.resume_filename}
+            {/* Opens the PDF through the same authenticated, organization-scoped
+                endpoint as Download resume; the preview offers a download too. */}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setPreviewing(true)}
+              aria-label={`Open resume ${a.resume_filename}`}
+            >
+              {a.resume_filename}
+            </button>
             <span className="cell-sub">{fileSize(a.resume_size_bytes)} · PDF</span>
           </Row>
         </section>
@@ -224,6 +235,14 @@ export function ScholarshipApplicationPage() {
         </p>
         <p style={{ whiteSpace: "pre-wrap" }}>{a.terms_text_accepted}</p>
       </section>
+
+      {previewing && (
+        <ResumePreviewModal
+          filename={a.resume_filename}
+          fetchResume={() => downloadScholarshipResume(scholarshipId, applicationId, token)}
+          onClose={() => setPreviewing(false)}
+        />
+      )}
     </div>
   );
 }

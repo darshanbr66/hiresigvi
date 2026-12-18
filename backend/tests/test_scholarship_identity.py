@@ -24,6 +24,7 @@ from app.core.config import get_settings
 from app.db.rls import rls_bypass
 from app.models.candidate import Candidate
 from app.models.lifecycle import CandidateLifecycleEvent, CandidateLifecycleIdentity
+from app.models.organization import Organization
 from app.models.scholarship import ScholarshipApplication
 from app.services import screening_service
 from tests.conftest import (
@@ -86,10 +87,24 @@ def _links_base(slug: str) -> str:
     return f"/api/v1/public/organizations/{slug}/scholarship-applications/tracking-links"
 
 
-async def _candidate_id(db: AsyncSession, email: str) -> object:
+async def _org_id(db: AsyncSession, slug: str) -> uuid.UUID:
+    """This test's own organization. Tests run against a real database that
+    may hold other organizations' rows, so every lookup is scoped to it."""
+    async with rls_bypass(db):
+        org_id = await db.scalar(select(Organization.id).where(Organization.slug == slug))
+    assert org_id is not None
+    return org_id
+
+
+async def _candidate_id(db: AsyncSession, slug: str, email: str) -> object:
+    org_id = await _org_id(db, slug)
     async with rls_bypass(db):
         return await db.scalar(
-            select(Candidate.id).where(Candidate.email == email, Candidate.deleted_at.is_(None))
+            select(Candidate.id).where(
+                Candidate.organization_id == org_id,
+                Candidate.email == email,
+                Candidate.deleted_at.is_(None),
+            )
         )
 
 
@@ -259,7 +274,7 @@ async def _apply_for_job_then_delete(
 ) -> None:
     job = await apply_publicly(client, ctx["slug"], ctx["job_id"], email=email)
     assert job.status_code == 201, job.text
-    candidate_id = await _candidate_id(db, email)
+    candidate_id = await _candidate_id(db, ctx["slug"], email)
     deleted = await client.post(
         f"/api/v1/recruiter/candidates/{candidate_id}/delete",
         json={"reason": "Requested by the candidate."},
@@ -298,12 +313,17 @@ async def test_a_deleted_person_without_permission_cannot_apply(
     replay = await submit(client, s["id"], applicant_form("new.address@reapply.dev", token=token))
     assert replay.status_code == 422 and error_code(replay) == "email_not_verified"
 
+    org_id = await _org_id(db_session, ctx["slug"])
     async with rls_bypass(db_session):
-        assert (await db_session.scalars(select(ScholarshipApplication))).all() == []
+        applications = await db_session.scalars(
+            select(ScholarshipApplication).where(ScholarshipApplication.organization_id == org_id)
+        )
+        assert applications.all() == []
         events = (
             await db_session.scalars(
                 select(CandidateLifecycleEvent).where(
-                    CandidateLifecycleEvent.event_type == "REAPPLY_BLOCKED"
+                    CandidateLifecycleEvent.organization_id == org_id,
+                    CandidateLifecycleEvent.event_type == "REAPPLY_BLOCKED",
                 )
             )
         ).all()
@@ -370,7 +390,7 @@ async def test_a_return_through_a_scholarship_spends_the_permission_once(
     returned = await _identity(client, ctx["slug"], email)
     assert returned["reapply_permission"] == "USED"
     assert _counts(returned) == (2, 1, 1, 1)
-    candidate_id = await _candidate_id(db_session, email)
+    candidate_id = await _candidate_id(db_session, ctx["slug"], email)
     async with rls_bypass(db_session):
         linked = await db_session.get(CandidateLifecycleIdentity, uuid.UUID(returned["id"]))
     assert linked is not None and linked.current_candidate_id == candidate_id
@@ -432,7 +452,7 @@ async def test_hr_reapply_grant_for_a_job_is_not_spent_by_a_scholarship(
     email = "live@reapply.dev"
     first = await apply_publicly(client, ctx["slug"], ctx["job_id"], email=email)
     assert first.status_code == 201, first.text
-    candidate_id = await _candidate_id(db_session, email)
+    candidate_id = await _candidate_id(db_session, ctx["slug"], email)
     grant = await client.post(
         f"/api/v1/recruiter/candidates/{candidate_id}/grant-reapply",
         headers=ctx["admin_headers"],
@@ -461,7 +481,7 @@ async def test_candidate_deletion_is_refused_clearly_and_nothing_is_removed(
     job = await apply_publicly(client, ctx["slug"], ctx["job_id"], email=email)
     assert job.status_code == 201, job.text
     applied = await apply(client, s["id"], email)
-    candidate_id = await _candidate_id(db_session, email)
+    candidate_id = await _candidate_id(db_session, ctx["slug"], email)
     stored = list(tmp_path.rglob("*"))
 
     for path, body in (
@@ -475,7 +495,7 @@ async def test_candidate_deletion_is_refused_clearly_and_nothing_is_removed(
         assert "scholarship applications" in refused.json()["error"]["message"]
 
     # Nothing was deleted: the candidate, both applications and every file.
-    assert await _candidate_id(db_session, email) == candidate_id
+    assert await _candidate_id(db_session, ctx["slug"], email) == candidate_id
     assert (
         await client.get(
             f"/api/v1/recruiter/applications/{job.json()['id']}", headers=ctx["admin_headers"]

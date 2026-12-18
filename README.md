@@ -180,10 +180,18 @@ rather than faking success/results:
 Backend checks:
 
 ```bash
+./.venv/Scripts/python scripts/setup_test_db.py   # once: the dedicated test database
 ./.venv/Scripts/python -m pytest
 ./.venv/Scripts/python -m ruff check app tests alembic
 ./.venv/Scripts/python -m mypy app
 ```
+
+Backend tests never use the `DATABASE_URL` database. They run against
+`TEST_DATABASE_URL` (in `backend/.env`): a separate local database whose
+name ends in `_test`, created once by `scripts/setup_test_db.py` (needs the
+PostgreSQL administrator password). Any other target stops the run before it
+connects. Details: [`docs/developer-guide.md`](docs/developer-guide.md) §
+Backend tests.
 
 **Frontend**
 

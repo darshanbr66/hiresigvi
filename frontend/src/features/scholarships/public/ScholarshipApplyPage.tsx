@@ -249,7 +249,7 @@ export function ScholarshipApplyPage() {
 
   const submit = useMutation({
     mutationFn: () => {
-      if (!scholarship || !verification || !resume || !studies.education_level) {
+      if (!scholarship || !verification || !resume || !studies.education_level || !accepted) {
         throw new Error("The application is incomplete.");
       }
       setProgress(0);
@@ -628,7 +628,9 @@ export function ScholarshipApplyPage() {
                         <button type="button" className="btn btn-ghost" onClick={() => setStep("details")} disabled={busy}>
                           <Icon name="arrow-left" size={16} /> Back
                         </button>
-                        <button type="submit" className="btn btn-primary" disabled={busy}>
+                        {/* Disabled until the terms are accepted; the server refuses
+                            an application without acceptance as well. */}
+                        <button type="submit" className="btn btn-primary" disabled={busy || !accepted}>
                           {submit.isPending ? (
                             <Spinner label={progress < 1 ? `Uploading… ${Math.round(progress * 100)}%` : "Submitting…"} />
                           ) : (

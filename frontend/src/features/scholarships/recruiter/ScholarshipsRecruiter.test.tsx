@@ -348,6 +348,67 @@ describe("ScholarshipApplicationPage", () => {
     await waitFor(() => expect(createUrl).toHaveBeenCalled());
   });
 
+  /** The names files were saved under (what `triggerBlobDownload` clicked). */
+  function captureSavedNames() {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:resume"), revokeObjectURL: vi.fn() });
+    return saved;
+  }
+
+  it("saves the resume under the applicant's original filename", async () => {
+    vi.spyOn(api, "getScholarship").mockResolvedValue(scholarship());
+    vi.spyOn(api, "getScholarshipApplication").mockResolvedValue({ ...application, resume_filename: "Résumé – Asha.pdf" });
+    vi.spyOn(api, "downloadScholarshipResume").mockResolvedValue({
+      blob: new Blob(["%PDF"], { type: "application/pdf" }),
+      filename: "Résumé – Asha.pdf",
+    });
+    const saved = captureSavedNames();
+    renderAt("/recruiter/scholarships/sch-1/applications/app-1", route);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Download resume" }));
+    await waitFor(() => expect(saved).toEqual(["Résumé – Asha.pdf"]));
+  });
+
+  it("opens the PDF from its filename, with a download under the original name", async () => {
+    vi.spyOn(api, "getScholarship").mockResolvedValue(scholarship());
+    vi.spyOn(api, "getScholarshipApplication").mockResolvedValue(application);
+    const download = vi.spyOn(api, "downloadScholarshipResume").mockResolvedValue({
+      blob: new Blob(["%PDF"], { type: "application/pdf" }),
+      filename: "asha.pdf",
+    });
+    const saved = captureSavedNames();
+    renderAt("/recruiter/scholarships/sch-1/applications/app-1", route);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open resume asha.pdf" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(download).toHaveBeenCalledWith("sch-1", "app-1", "test-token");
+    expect(await within(dialog).findByTitle("Resume preview")).toHaveAttribute("src", "blob:resume");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+    expect(saved).toEqual(["asha.pdf"]);
+  });
+
+  it.each([
+    [new ApiError("This applicant's resume file is missing from storage, so it can't be opened.", 404, "not_found")],
+    [new ApiError("You don't have permission to do that.", 403, "forbidden")],
+    [new ApiError("Your session has expired. Please sign in again.", 401, "unauthorized")],
+  ])("explains a failed resume request (%s)", async (failure) => {
+    vi.spyOn(api, "getScholarship").mockResolvedValue(scholarship());
+    vi.spyOn(api, "getScholarshipApplication").mockResolvedValue(application);
+    vi.spyOn(api, "downloadScholarshipResume").mockRejectedValue(failure);
+    renderAt("/recruiter/scholarships/sch-1/applications/app-1", route);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open resume asha.pdf" }));
+    expect(await within(await screen.findByRole("dialog")).findByText(failure.message)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /close/i }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Download resume" }));
+    expect(await screen.findByText(failure.message)).toBeInTheDocument();
+  });
+
   it("redirects a notification link to the application's page", async () => {
     vi.spyOn(api, "findScholarshipApplication").mockResolvedValue(application);
     vi.spyOn(api, "getScholarship").mockResolvedValue(scholarship());

@@ -44,6 +44,37 @@ for _name in (
 # against an in-memory fake (tests/test_resume_mongodb_provider.py).
 os.environ["RESUME_STORAGE_PROVIDER"] = "local"
 
+# Tests use their own database, never the development or production one:
+# TEST_DATABASE_URL must name a local PostgreSQL database ending in `_test`,
+# other than DATABASE_URL's (tests/database_guard.py). It replaces
+# DATABASE_URL here, before `app.*` builds its engine, so every test, fixture
+# and request runs against it. Anything else stops the run before a
+# connection is made. The test database is brought up to the latest
+# migration if it is behind; it is created once with
+# `python scripts/setup_test_db.py` (docs/developer-guide.md § Backend tests).
+from tests.database_guard import (  # noqa: E402
+    UnsafeTestDatabaseError,
+    check_test_database,
+    configured_values,
+    describe,
+    prepare,
+)
+
+_test_url_raw, _dev_url_raw, _environment = configured_values(os.environ)
+try:
+    TEST_DATABASE = check_test_database(
+        _test_url_raw, dev_url=_dev_url_raw, environment=_environment
+    )
+    os.environ["DATABASE_URL"] = _test_url_raw or ""
+    TEST_DATABASE_REVISION = prepare(TEST_DATABASE, _test_url_raw or "")
+except UnsafeTestDatabaseError as _exc:
+    pytest.exit(f"Refusing to run backend tests: {_exc}", returncode=4)
+
+
+def pytest_report_header() -> str:
+    return f"test database: {describe(TEST_DATABASE)} (migration {TEST_DATABASE_REVISION})"
+
+
 from app.core.asyncio_compat import configure_event_loop_policy  # noqa: E402
 
 configure_event_loop_policy()
@@ -66,10 +97,9 @@ from app.services import notification_service  # noqa: E402
 # docs/TEST_CREDENTIALS.md (super.admin@platform.dev): every test's outer
 # transaction is rolled back (see db_connection below), but that rollback
 # can only undo what happened inside the test's own transaction — it can't
-# make a row that was already committed to the real dev database (by
-# seeding demo/test-login data) stop existing. A fixture using the same
-# email as a real committed row would hit a unique-constraint violation on
-# every run.
+# make a row already committed to the test database (say, demo data seeded
+# into it by mistake) stop existing. A fixture using the same email as a
+# committed row would hit a unique-constraint violation on every run.
 SUPER_ADMIN_EMAIL = "pytest.super.admin@platform.dev"
 SUPER_ADMIN_PASSWORD = "SuperSecretPass1"
 

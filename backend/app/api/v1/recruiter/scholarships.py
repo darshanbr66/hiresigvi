@@ -36,6 +36,7 @@ from app.schemas.scholarship import (
     ScholarshipUpdateRequest,
 )
 from app.services import scholarship_service
+from app.services.resume_export_service import content_disposition
 
 router = APIRouter(prefix="/scholarships", tags=["recruiter-scholarships"])
 
@@ -269,13 +270,17 @@ async def download_resume(
         storage = get_resume_storage_for_provider(application.resume_storage_provider)
         chunks = await storage.open_stream(application.resume_storage_path)
     except StorageError as exc:
-        raise NotFoundError("The resume file could not be found in storage.") from exc
-    safe_name = application.resume_filename.replace('"', "").replace("\r", "").replace("\n", "")
+        raise NotFoundError(
+            "This applicant's resume file is missing from storage, so it can't be opened. "
+            "Ask the applicant to send their resume again."
+        ) from exc
     return StreamingResponse(
         chunks,
         media_type=application.resume_content_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            # The applicant's original filename, exact in `filename*` (a
+            # non-ASCII name can't go in a plain header value at all).
+            "Content-Disposition": content_disposition(application.resume_filename),
             "Content-Length": str(application.resume_size_bytes),
         },
     )

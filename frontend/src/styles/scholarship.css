@@ -5,12 +5,14 @@
  *
  * Direction — an editorial page for a scholarship program, not an app:
  *
- *   Ground     warm ivory (#faf7f1), with a sand band (#f1eadc) for the
- *              process; white is not used as a surface.
- *   Ink        charcoal (#1b2228) headings, #4d5761 body copy.
+ *   Ground     neutral off-white (#f7f7f5), with white (#ffffff) for the
+ *              process band, the apply panel, the header and closed grants.
+ *   Ink        charcoal (#20282d) headings, #526068 body copy, labels and
+ *              numerals.
  *   Accents    Zodiac/ZPHIREX blue (#0074a8 text-safe, #0092d4 bright) and
- *              a warm ochre (#a8691b) as the secondary accent — numbers,
- *              the terms rule, the "sand" grant panel.
+ *              a muted gold (#b28a4a) for decoration only — the terms rule,
+ *              underlines, icons — never small text. The "sand" grant panel
+ *              is a neutral tint (#f1f2f0). Dark mode keeps ochre #e3a857.
  *   Type       Bricolage Grotesque (display: h1, section titles, the grant
  *              figures, step numbers) over Plus Jakarta Sans (everything
  *              else). Both self-hosted variable fonts, loaded only with
@@ -22,7 +24,7 @@
  *              keeps a reading measure (~36–42rem). Each section has its
  *              own composition: split hero over a charcoal "at a glance"
  *              band, full-width scholarship rows, a full-bleed photograph
- *              with a notched plate, a split sand band, a typographic close.
+ *              with a notched plate, a split white band, a typographic close.
  *
  *   Bleed      `--sx-edge` is the inline padding that lines content in a
  *              full-bleed section up with `.sx-wrap`; it is measured in
@@ -32,9 +34,11 @@
  * The PublicHeader stays navy (the logo is a white wordmark); nothing else
  * on the page is.
  *
- * Contrast (light): #1b2228 on #faf7f1 15.6:1; #4d5761 on #faf7f1 7.1:1;
- * #0074a8 on #faf7f1 4.9:1; #8a5410 (ochre text) on #faf7f1 6.0:1; white on
- * #0074a8 5.1:1. Dark: #eef1f3 on #11161a 16.9:1; #b0bac3 on #11161a 9.4:1;
+ * Contrast (light): #20282d on #f7f7f5 14.0:1; #526068 on #f7f7f5 6.1:1;
+ * #666f77 on #f7f7f5 4.8:1; #0074a8 on #f7f7f5 4.8:1; #99600f (opening-soon
+ * status) on #f7f7f5 4.9:1; #68717a (closed status) on #f7f7f5 4.6:1; white
+ * on #0074a8 5.1:1. Grant panel label #616a72: on the blue tint #e3eff5
+ * 4.7:1, the grey tint #f1f2f0 4.9:1, white (closed) 5.5:1. Dark: #eef1f3 on #11161a 16.9:1; #b0bac3 on #11161a 9.4:1;
  * #5cc0ee on #11161a 8.6:1.
  *
  * Motion is gated on prefers-reduced-motion: no-preference throughout.
@@ -44,27 +48,28 @@
   --sx-display: "Bricolage Grotesque Variable", "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --sx-text: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --sx-page: #faf7f1;
-  --sx-sand: #f1eadc;
-  --sx-ink: #1b2228;
-  --sx-body: #4d5761;
-  --sx-muted: #6b747d;
-  --sx-rule: #e2dacb;
-  --sx-rule-strong: #cbc1ae;
+  --sx-page: #f7f7f5;
+  --sx-sand: #ffffff;
+  --sx-ink: #20282d;
+  --sx-body: #526068;
+  --sx-muted: #666f77;
+  --sx-rule: #e7e8e6;
+  --sx-rule-strong: #cdd1cf;
   --sx-blue: #0074a8;
   --sx-blue-hover: #005d88;
   --sx-blue-bright: #0092d4;
   --sx-blue-tint: #e3eff5;
-  --sx-ochre: #8a5410;
-  --sx-ochre-bright: #c7882c;
-  --sx-sand-tint: #efe3cc;
+  --sx-label: #526068;
+  --sx-ochre-bright: #b28a4a;
+  --sx-sand-tint: #f1f2f0;
   --sx-open: #13805d;
-  --sx-soon: #a86a10;
-  --sx-closed: #8a939b;
+  --sx-soon: #99600f;
+  --sx-closed: #68717a;
+  --sx-grant-muted: #616a72;
   --sx-img-tone: none;
   --sx-header-h: 4.25rem;
-  --sx-band: #1b2228;
-  --sx-band-ink: #f6f1e7;
+  --sx-band: #20282d;
+  --sx-band-ink: #f7f7f5;
   --sx-band-muted: #a9b3bb;
   --sx-band-rule: rgb(255 255 255 / 14%);
   --sx-wide: 104rem;
@@ -89,13 +94,16 @@
     --sx-blue: #5cc0ee;
     --sx-blue-hover: #86d1f3;
     --sx-blue-tint: #15262f;
-    --sx-ochre: #e3a857;
+    --sx-label: #e3a857;
     --sx-ochre-bright: #e3a857;
     --sx-sand-tint: #241f17;
     --sx-open: #4fcf9f;
     --sx-soon: #e8b252;
+    --sx-closed: #8a939b;
+    --sx-grant-muted: #8e99a3;
     --sx-img-tone: brightness(0.88) saturate(0.95);
     --sx-band: #1a2127;
+    --sx-band-ink: #f6f1e7;
     --sx-band-rule: rgb(255 255 255 / 10%);
   }
 }
@@ -111,13 +119,16 @@
   --sx-blue: #5cc0ee;
   --sx-blue-hover: #86d1f3;
   --sx-blue-tint: #15262f;
-  --sx-ochre: #e3a857;
+  --sx-label: #e3a857;
   --sx-ochre-bright: #e3a857;
   --sx-sand-tint: #241f17;
   --sx-open: #4fcf9f;
   --sx-soon: #e8b252;
+  --sx-closed: #8a939b;
+  --sx-grant-muted: #8e99a3;
   --sx-img-tone: brightness(0.88) saturate(0.95);
   --sx-band: #1a2127;
+  --sx-band-ink: #f6f1e7;
   --sx-band-rule: rgb(255 255 255 / 10%);
 }
 
@@ -154,7 +165,7 @@
 
 .sx-label {
   margin: 0 0 1rem;
-  color: var(--sx-ochre);
+  color: var(--sx-label);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -465,7 +476,7 @@
   top: 0;
   z-index: 30;
   border-bottom: 1px solid var(--sx-rule);
-  background: rgb(250 247 241 / 92%);
+  background: rgb(255 255 255 / 92%);
   backdrop-filter: saturate(1.2) blur(12px);
   transition:
     box-shadow 240ms ease,
@@ -841,7 +852,7 @@
 
 .sx-feature-index {
   margin: 0;
-  color: var(--sx-ochre);
+  color: var(--sx-label);
   font-family: var(--sx-display);
   font-size: clamp(2.25rem, 1.2rem + 3vw, 4.75rem);
   font-weight: 300;
@@ -1195,7 +1206,7 @@
 }
 
 .sx-grant-label {
-  color: var(--sx-muted);
+  color: var(--sx-grant-muted);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -1214,7 +1225,7 @@
 }
 
 .sx-grant-upto {
-  color: var(--sx-ochre);
+  color: var(--sx-label);
   font-size: 0.9375rem;
   font-weight: 650;
 }
@@ -1632,7 +1643,7 @@
 
 .sx-step-index {
   margin: 0;
-  color: var(--sx-ochre);
+  color: var(--sx-label);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -1780,7 +1791,7 @@
 .sx-needs-note svg {
   flex-shrink: 0;
   margin-top: 0.15rem;
-  color: var(--sx-ochre);
+  color: var(--sx-ochre-bright);
 }
 
 /* --- questions (FAQ) ------------------------------------------------------------------ */
@@ -1905,7 +1916,7 @@
 }
 
 .sx-apply-link-index {
-  color: var(--sx-ochre);
+  color: var(--sx-label);
   font-family: var(--sx-display);
   font-size: clamp(1rem, 0.9rem + 0.5vw, 1.35rem);
   font-weight: 500;

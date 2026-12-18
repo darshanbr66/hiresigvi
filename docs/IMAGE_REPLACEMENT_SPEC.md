@@ -41,7 +41,7 @@ The figures are the part of the source image that is actually visible, as percen
 
 **Look and feel (ZPHIREX identity)**
 - Realistic professional photography: natural light, true-to-life colour, real skin and fabric texture, a subtle grain, believable imperfection. Avoid glossy "AI stock" traits: waxy skin, perfect symmetry, over-saturated colour, glowing rim light, extra or fused fingers, impossible reflections.
-- Palette drawn from the site: warm ivory `#faf7f1`, sand `#f1eadc`, charcoal `#1b2228`, Zodiac blue `#0074a8` / `#0092d4`, muted ochre `#c7882c` / `#8a5410`. Colour accents should be in the clothing or objects, never a colour cast.
+- Palette drawn from the site: neutral off-white page `#f7f7f5`, white `#ffffff` cards and panels, charcoal `#20282d` headings, slate `#526068` secondary text, hairlines `#e7e8e6`, Zodiac blue `#0074a8` / `#0092d4`, and muted gold `#b28a4a` used only for small decorative details. Photographs sit on these neutral surfaces, so natural warmth in a scene (daylight, wood, plaster) is welcome, but the image as a whole should not carry a yellow or beige cast. Colour accents should be in the clothing or objects, never a colour cast.
 - Context: Indian university and engineering settings. Zodiac Patent is a U.S. patent services firm in India, and the scholarships are for Indian students.
 - The dark theme applies `brightness(0.88) saturate(0.95)` to these photos (`--sx-img-tone`), so avoid underexposed images.
 
@@ -92,7 +92,7 @@ The figures are the part of the source image that is actually visible, as percen
 | **Aspect / orientation** | 3:2 landscape |
 | **Used on** | (a) Scholarship page "About the program": full-bleed band, `object-position: 50% 62%`, height clamp(18rem, 62vw, 46rem) on narrow screens and clamp(30rem, 44vw, 52rem) on wide ones. (b) **Homepage** scholarship spotlight: full-bleed band, `object-position: 50% 58%`, height clamp(18rem, 56vw, 44rem). |
 | **Alt text in use** | Scholarship page: "A group of college students sitting together on a campus bench". Homepage: "Students working together". |
-| **Overlays** | On wide screens (≥ 1024px) an ivory text plate rises into the photograph's **lower-left**, about 6–10rem tall and up to ~76–84rem wide. |
+| **Overlays** | On wide screens (≥ 1024px) an off-white (`#f7f7f5`) text plate rises into the photograph's **lower-left**, about 6–10rem tall and up to ~76–84rem wide. |
 | **Safe zone** | **x 8–92%, y 34–75%.** The top third and bottom quarter are cropped away on wide screens. |
 | **Replace with same filename** | Yes. One replacement covers both pages. |
 
@@ -241,7 +241,7 @@ Strictly: no text, letters, numbers, labels or readable markings on any part, to
 | **Path** | `frontend/public/images/scholarship/` |
 | **Format** | WebP, RGB |
 | **Aspect / orientation** | 3:2 landscape |
-| **Used on** | Scholarship listing: the photograph at the top of the grant panel on the **2nd, 4th…** scholarships, the sand-toned panels. Shown as a 2:1 or 3:1 band, `object-position: 50% 38%`, with parallax and hover zoom. |
+| **Used on** | Scholarship listing: the photograph at the top of the grant panel on the **2nd, 4th…** scholarships, the neutral-grey-toned panels. Shown as a 2:1 or 3:1 band, `object-position: 50% 38%`, with parallax and hover zoom. |
 | **Alt text in use** | Empty (decorative) |
 | **Safe zone** | **x 0–100%, y 19–69%**, with about 5% margin for parallax and zoom |
 | **Replace with same filename** | Yes |

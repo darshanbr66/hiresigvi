@@ -7,14 +7,15 @@
  * The scholarship page's palette (styles/scholarship.css), so the two public
  * front doors read as one site:
  *
- *   Ground   warm ivory #faf7f1; panels a shade lighter (#fdfbf7) on a
- *            hairline #e2dacb; dark mode #11161a / #161c21. The About band
- *            is charcoal #1b2228 (dark mode: a raised #182027 between
-            hairlines, so it still reads as a band on the dark page).
- *   Ink      charcoal #1b2228 headings, #4d5761 body.
+ *   Ground   neutral off-white #f7f7f5; cards and the header white on a
+ *            hairline #e7e8e6; dark mode #11161a / #161c21. The About band
+ *            is charcoal #20282d (dark mode: a raised #182027 between
+ *            hairlines, so it still reads as a band on the dark page).
+ *   Ink      charcoal #20282d headings, #526068 body, labels and numerals.
  *   Accents  Zodiac blue (#0074a8 text-safe, #0077b6 button fill, #0092d4 the
- *            logo blue); muted ochre (#8a5410 text, #c7882c rules) for labels,
- *            numerals and figure captions.
+ *            logo blue); muted gold #b28a4a for decoration only (label
+ *            rules, dots, underlines, the Coming Soon icon), never small
+ *            text. Dark mode keeps ochre #e3a857 labels and numerals.
  *   Type     Bricolage Grotesque (display) over Plus Jakarta Sans, the same
  *            self-hosted fonts as the scholarship page.
  *
@@ -28,34 +29,36 @@
  * below: Ways to join, the scholarship spotlight, About Zodiac Patent, the
  * footer. Tablets stack the hero; phones scroll naturally in one column.
  *
- * Contrast (light): #1b2228 on #faf7f1 15.6:1; #4d5761 7.1:1; #0074a8 4.9:1;
- * #8a5410 6.0:1; white on #0077b6 4.9:1; on the #fdfbf7 cards #0074a8 5.0:1,
- * #8a5410 6.1:1, #4d5761 7.1:1 (dark #161c21 cards: #5cc0ee 8.4:1, #e3a857
- * 8.2:1). Dark: #eef1f3 on #11161a 16.9:1;
- * #b0bac3 9.4:1; #5cc0ee 8.6:1; #e3a857 8.9:1. About band: #f4f1ea on
- * #1b2228 14.6:1 (dark #182027 15.0:1); #c3ccd4 9.6:1; #e3a857 7.6:1; #5cc0ee 7.4:1.
+ * Contrast (light): #20282d on #f7f7f5 14.0:1; #526068 6.1:1; #666f77 4.8:1;
+ * #0074a8 4.8:1; white on #0077b6 4.9:1; on the white cards #0074a8 5.2:1,
+ * #526068 6.5:1 (dark #161c21 cards: #5cc0ee 8.4:1, #e3a857 8.2:1). Dark:
+ * #eef1f3 on #11161a 16.9:1; #b0bac3 9.4:1; #5cc0ee 8.6:1; #e3a857 8.9:1.
+ * About band: #f7f7f5 on #20282d 14.0:1 (dark #f4f1ea on #182027 15.0:1);
+ * #c3ccd4 9.2:1; #e3a857 7.6:1; #5cc0ee 7.4:1.
  */
 
 .zx-home {
   --zx-display: "Bricolage Grotesque Variable", "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --zx-text: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --zx-page: #faf7f1;
-  --zx-card: #fdfbf7;
-  --zx-ink: #1b2228;
-  --zx-body: #4d5761;
-  --zx-muted: #6b747d;
-  --zx-rule: #e2dacb;
-  --zx-rule-strong: #cbc1ae;
+  --zx-page: #f7f7f5;
+  --zx-card: #ffffff;
+  --zx-nav: #ffffff;
+  --zx-ink: #20282d;
+  --zx-body: #526068;
+  --zx-muted: #666f77;
+  --zx-rule: #e7e8e6;
+  --zx-rule-strong: #cdd1cf;
   --zx-brand: #0092d4;
   --zx-blue: #0074a8;
   --zx-blue-fill: #0077b6;
   --zx-blue-fill-hover: #00669c;
-  --zx-ochre: #8a5410;
-  --zx-ochre-bright: #c7882c;
-  --zx-band: #1b2228;
-  --zx-band-ink: #f4f1ea;
+  --zx-label: #526068;
+  --zx-ochre-bright: #b28a4a;
+  --zx-band: #20282d;
+  --zx-band-ink: #f7f7f5;
   --zx-band-body: #c3ccd4;
-  --zx-band-rule: rgb(244 241 234 / 16%);
+  --zx-band-label: #c3ccd4;
+  --zx-band-rule: rgb(247 247 245 / 16%);
   --zx-band-edge: transparent;
   --zx-shadow: 0 1px 2px rgb(27 34 40 / 4%), 0 10px 24px -18px rgb(27 34 40 / 28%);
   --zx-shadow-hover: 0 2px 4px rgb(27 34 40 / 5%), 0 22px 36px -22px rgb(27 34 40 / 40%);
@@ -82,15 +85,19 @@
   :root:not([data-theme="light"]) .zx-home {
     --zx-page: #11161a;
     --zx-card: #161c21;
+    --zx-nav: #11161a;
     --zx-ink: #eef1f3;
     --zx-body: #b0bac3;
     --zx-muted: #8e99a3;
     --zx-rule: #252e36;
     --zx-rule-strong: #35414c;
     --zx-blue: #5cc0ee;
-    --zx-ochre: #e3a857;
+    --zx-label: #e3a857;
     --zx-ochre-bright: #e3a857;
     --zx-band: #182027;
+    --zx-band-ink: #f4f1ea;
+    --zx-band-label: #e3a857;
+    --zx-band-rule: rgb(244 241 234 / 16%);
     --zx-band-edge: #2a343d;
     --zx-shadow: 0 1px 2px rgb(0 0 0 / 35%), 0 12px 26px -18px rgb(0 0 0 / 70%);
     --zx-shadow-hover: 0 2px 4px rgb(0 0 0 / 40%), 0 24px 40px -22px rgb(0 0 0 / 85%);
@@ -101,15 +108,19 @@
 :root[data-theme="dark"] .zx-home {
   --zx-page: #11161a;
   --zx-card: #161c21;
+  --zx-nav: #11161a;
   --zx-ink: #eef1f3;
   --zx-body: #b0bac3;
   --zx-muted: #8e99a3;
   --zx-rule: #252e36;
   --zx-rule-strong: #35414c;
   --zx-blue: #5cc0ee;
-  --zx-ochre: #e3a857;
+  --zx-label: #e3a857;
   --zx-ochre-bright: #e3a857;
   --zx-band: #182027;
+  --zx-band-ink: #f4f1ea;
+  --zx-band-label: #e3a857;
+  --zx-band-rule: rgb(244 241 234 / 16%);
   --zx-band-edge: #2a343d;
   --zx-shadow: 0 1px 2px rgb(0 0 0 / 35%), 0 12px 26px -18px rgb(0 0 0 / 70%);
   --zx-shadow-hover: 0 2px 4px rgb(0 0 0 / 40%), 0 24px 40px -22px rgb(0 0 0 / 85%);
@@ -209,7 +220,7 @@ html:has(.zx-home) {
   align-items: center;
   gap: 0.75rem;
   margin: 0 0 clamp(0.75rem, 1.8vh, 1.1rem);
-  color: var(--zx-ochre);
+  color: var(--zx-label);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -329,7 +340,7 @@ html:has(.zx-home) {
   max-width: none;
   padding-block: 0.5rem;
   padding-inline: max(var(--zx-gutter), calc((100% - var(--zx-wide)) / 2 + var(--zx-gutter)));
-  background: var(--zx-page);
+  background: var(--zx-nav);
   box-shadow: 0 1px 0 var(--zx-rule);
 }
 
@@ -540,7 +551,7 @@ html:has(.zx-home) {
   position: absolute;
   top: clamp(0.9rem, 1.9vh, 1.15rem);
   right: clamp(1rem, 1.3vw, 1.3rem);
-  color: var(--zx-ochre);
+  color: var(--zx-label);
   font-family: var(--zx-display);
   font-size: 0.8125rem;
   font-weight: 500;
@@ -615,12 +626,12 @@ html:has(.zx-home) {
 }
 
 .zx-opp[aria-disabled="true"] .zx-opp-icon {
-  color: var(--zx-ochre);
+  color: var(--zx-ochre-bright);
 }
 
 .zx-opp[aria-disabled="true"] .zx-opp-status {
   gap: 0.45rem;
-  color: var(--zx-ochre);
+  color: var(--zx-label);
   font-size: 0.8rem;
   letter-spacing: 0.02em;
 }
@@ -697,7 +708,7 @@ html:has(.zx-home) {
 
 .zx-callout-lines path {
   fill: none;
-  stroke: #faf7f1;
+  stroke: #f7f7f5;
   stroke-width: 1.5;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
@@ -706,12 +717,12 @@ html:has(.zx-home) {
 }
 
 .zx-callout-dots circle {
-  fill: #faf7f1;
+  fill: #f7f7f5;
 }
 
 .zx-callout-refs text,
 .zx-callout-caption {
-  fill: #faf7f1;
+  fill: #f7f7f5;
   font-family: var(--zx-display);
   font-weight: 500;
   /* a thin charcoal edge keeps the numerals legible on bright metal */
@@ -1124,11 +1135,11 @@ html:has(.zx-home) {
 }
 
 .zx-label-on-dark {
-  color: #e3a857;
+  color: var(--zx-band-label);
 }
 
 .zx-label-on-dark::before {
-  background: #e3a857;
+  background: var(--zx-ochre-bright);
 }
 
 .zx-about-lead {
@@ -1159,7 +1170,7 @@ html:has(.zx-home) {
 
 .zx-spec-ref {
   padding-top: 0.1rem;
-  color: #e3a857;
+  color: var(--zx-band-label);
   font-family: var(--zx-display);
   font-size: 0.95rem;
   font-weight: 500;
@@ -1220,7 +1231,7 @@ html:has(.zx-home) {
 
 .zx-about-caption {
   margin-top: 0.85rem;
-  color: #e3a857;
+  color: var(--zx-band-label);
   font-family: var(--zx-display);
   font-size: 0.8rem;
   font-weight: 600;

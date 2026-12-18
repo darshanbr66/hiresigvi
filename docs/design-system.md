@@ -260,13 +260,13 @@ company's own rather than a template.
 
 **Structure.**
 
-1. **Header** (sticky, ivory, full-width hairline): ZPHIREX wordmark ·
+1. **Header** (sticky, white, full-width hairline): ZPHIREX wordmark ·
    divider · the Zodiac Patent logo linking to zodiacpatent.com in a new tab;
    from 1024px, links to the page's sections (Opportunities, Scholarships,
    About us); on the right a quiet "Staff sign in" text link to
    `/recruiter/login` (hidden below 400px) and the theme switch. A "Skip to
    content" link appears on keyboard focus.
-2. **Hero**, two columns of the same height. Left: the ochre label
+2. **Hero**, two columns of the same height. Left: the label (grey text after a short gold rule)
    "Careers at Zodiac Patent" and the compact headline "Precision behind
    every invention." (second half in Zodiac blue), a one-line subtitle in
    the description grey ("U.S. patent drafting, quality control and
@@ -278,13 +278,13 @@ company's own rather than a template.
    sixth cell, filler or animation). Phones: one column in the same order.
    Each card: a line icon in a hairline circle, the
    title, its one-line description, and the action or status; the number
-   (01–05) is ochre metadata at the top right. On desktop the cards are
+   (01–05) is grey metadata at the top right. On desktop the cards are
    narrow, so the icon shares the top row with the title and the
    description and action run the full card width; on tablets the text sits
-   beside the icon. Every card shares the lighter ivory surface, fine
+   beside the icon. Every card shares the white surface, fine
    border, 1rem radius and soft shadow, so the Coming Soon cards never look
-   disabled: their icon and a small "Coming Soon" status with a dot are
-   ochre. The open cards have a blue icon and a blue action with an arrow;
+   disabled: their icon is gold and a small grey "Coming Soon" status
+   carries a gold dot. The open cards have a blue icon and a blue action with an arrow;
    on hover or keyboard focus they lift 3px, the shadow deepens, the border
    firms towards blue, the icon fills blue and the arrow nudges (the lift
    and nudge are off under reduced motion).
@@ -340,23 +340,24 @@ company's own rather than a template.
 
 Coming Soon cards are `role="link"`, `aria-disabled="true"` and
 focusable, with no destination, so click, Enter/Space and taps do nothing; a
-small ochre dot and "Coming Soon" stand where the link would be. The careers
+small gold dot and "Coming Soon" stand where the link would be. The careers
 page's own tabs are only All and Open Roles (`view=jobs`). The slug comes
 from `VITE_CAREERS_ORG_SLUG` (default `zodiac-patent`,
 `features/public/careersOrg.ts`).
 
 **Design.** The scholarship page's palette (`styles/scholarship.css`), so
-the two public front doors read as one site: warm ivory `#FAF7F1`, panels a
-shade lighter (`#FDFBF7`), hairlines `#E2DACB`; charcoal `#1B2228` headings
-and `#4D5761` body; Zodiac blue (`#0074A8` text, `#0077B6` button fill,
-`#0092D4` the logo blue) for actions; muted ochre (`#8A5410` text, `#C7882C`
-rules) for labels, numerals and figure captions. The About band is charcoal
-`#1B2228` with ivory text. Type: Bricolage Grotesque (display) over Plus
+the two public front doors read as one site: a neutral off-white page
+`#F7F7F5`, white `#FFFFFF` cards and header, hairlines `#E7E8E6`; charcoal
+`#20282D` headings and `#526068` body, labels and numerals; Zodiac blue
+(`#0074A8` text, `#0077B6` button fill, `#0092D4` the logo blue) for links
+and actions; muted gold `#B28A4A` only for decoration (label rules, dots,
+underlines, the Coming Soon icon), never for small text. The About band is
+charcoal `#20282D` with off-white `#F7F7F5` text and grey labels. Type: Bricolage Grotesque (display) over Plus
 Jakarta Sans, self-hosted `@fontsource-variable` fonts imported by the page
 module. Photographs sit in plates with one large curved top-left corner, as
 on the scholarship page. No gradients or glows. Dark mode keeps the
 structure on `#11161A` / `#161C21` with `#5CC0EE` actions and `#E3A857`
-ochre; the About band becomes a raised `#182027` between hairlines. On the
+ochre (labels and numerals stay ochre in dark mode); the About band becomes a raised `#182027` between hairlines. On the
 light theme the header shows `zodiac-patent-logo-on-light.png` (the same
 artwork with the white wordmark recoloured charcoal, the badge untouched;
 see `docs/scholarships.md` § 9); on dark, the original.

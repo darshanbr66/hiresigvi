@@ -69,14 +69,15 @@ function mockData(jobs: PublicJobSummary[], programs: PublicProgramSummary[]) {
 }
 
 describe("CareersPage views", () => {
-  it("shows only the All and Open Roles tabs", async () => {
+  it("shows the All, Open Roles and Internships tabs", async () => {
     mockData(JOBS, [PROGRAM]);
     renderAt("/org/zodiac-patent");
 
     const tabs = within(screen.getByRole("navigation", { name: "Opportunity type" })).getAllByRole("link");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["All", "Open Roles"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["All", "Open Roles", "Internships"]);
     expect(tabs[0]).toHaveAttribute("href", "/org/zodiac-patent");
     expect(tabs[1]).toHaveAttribute("href", "/org/zodiac-patent?view=jobs");
+    expect(tabs[2]).toHaveAttribute("href", "/org/zodiac-patent?view=internships");
   });
 
   it("All lists every published role — internships included — and every program, as cards", async () => {
@@ -162,9 +163,11 @@ describe("CareersPage views", () => {
 
     expect(await screen.findByText("Patent Research Intern")).toBeInTheDocument();
     expect(screen.queryByText("Patent Analyst")).toBeNull();
-    // a homepage-only view: no tab of its own, so neither tab is current
-    expect(screen.getByRole("link", { name: "All" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("link", { name: "Open Roles" })).not.toHaveAttribute("aria-current");
+    expect(screen.queryByText("Illustrator")).toBeNull();
+    const tabs = screen.getByRole("navigation", { name: "Opportunity type" });
+    expect(within(tabs).getByRole("link", { name: "Internships" })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs).getByRole("link", { name: "All" })).not.toHaveAttribute("aria-current");
+    expect(within(tabs).getByRole("link", { name: "Open Roles" })).not.toHaveAttribute("aria-current");
     unmount();
 
     vi.restoreAllMocks();

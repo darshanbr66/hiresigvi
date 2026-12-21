@@ -34,8 +34,9 @@ const rise = (i: number) => ({ "--i": i }) as CSSProperties;
  *     the page's sections, the staff sign-in and the theme switch.
  *  2. The hero (one viewport on desktop): on the left, a compact headline
  *     and a one-line subtitle over the five opportunity cards in two
- *     columns — the open ones first (Open Roles, Scholarships), then the
- *     three Coming Soon, the last spanning both columns — each opening its
+ *     columns — the open ones first (Open Roles, Scholarships,
+ *     Internships), then the two Coming Soon, the last spanning both
+ *     columns — each opening its
  *     careers-page view or the scholarship page, or marked Coming Soon; on
  *     the right, a photograph annotated as "FIG. 1", as tall as the left
  *     column.

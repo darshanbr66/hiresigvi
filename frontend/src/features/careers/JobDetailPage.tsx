@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiError } from "../../lib/apiClient";
 import { Alert } from "../../shared/components/Alert";
 import { Icon } from "../../shared/components/Icon";
 import { Skeleton, SkeletonCard } from "../../shared/components/Skeleton";
 import type { PublicJobDetail } from "../../types/careers";
 import { PublicHeader } from "../public/PublicHeader";
+import { INTERNSHIP_COPY } from "./internships/internshipListing";
 import { getOpenJob } from "./api";
 import { JobApplicationForm } from "./JobApplicationForm";
 import { formatCompensation, jobChips, jobDetailFacts } from "./jobFacts";
@@ -39,7 +41,9 @@ function JobFacts({ job }: { job: PublicJobDetail }) {
       )}
       {pay && (
         <li className="job-pill job-pill-pay">
-          <span className="sr-only">Compensation: </span>
+          <span className="sr-only">
+            {job.employment_type === "INTERNSHIP" ? `${INTERNSHIP_COPY.stipend}: ` : "Compensation: "}
+          </span>
           {pay}
         </li>
       )}
@@ -54,6 +58,22 @@ export function JobDetailPage() {
     queryFn: () => getOpenJob(slug, jobId),
   });
   const job = jobQuery.data;
+  const { hash } = useLocation();
+  const isInternship = job?.employment_type === "INTERNSHIP";
+
+  // A role opened from a scrolled listing starts at the top: the router
+  // keeps the window's scroll position across routes, which would otherwise
+  // land the visitor part-way down this page.
+  useEffect(() => {
+    if (hash !== "#apply") window.scrollTo?.(0, 0);
+  }, [slug, jobId, hash]);
+
+  // Arriving from a listing's "Apply now" (`…#apply`): the form only exists
+  // once the role has loaded, so the browser's own jump to the anchor has
+  // nothing to land on — scroll to it when it appears.
+  useEffect(() => {
+    if (hash === "#apply" && job) document.getElementById("apply")?.scrollIntoView?.({ block: "start" });
+  }, [hash, job]);
   // The application instruction is shown once: as the description's notice
   // when the description carries it, so a Role-details value repeating the
   // same sentence doesn't show it again.
@@ -68,9 +88,9 @@ export function JobDetailPage() {
       <main className="careers">
         <div className="careers-hero job-hero-band">
           <div className="careers-container job-container">
-            <Link to={`/org/${slug}`} className="job-back">
+            <Link to={isInternship ? `/org/${slug}?view=internships` : `/org/${slug}`} className="job-back">
               <Icon name="arrow-right" size={16} className="back-link-icon" />
-              Back to open roles
+              {isInternship ? INTERNSHIP_COPY.backLink : "Back to open roles"}
             </Link>
 
             {jobQuery.isPending && (

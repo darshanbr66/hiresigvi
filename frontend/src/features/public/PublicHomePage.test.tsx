@@ -98,8 +98,8 @@ describe("PublicHomePage", () => {
       "Opportunities for students and graduates.",
       "Build skills through training programs.",
     ]);
-    // the only real links (with a destination): Open Roles and Scholarships
-    expect(index().querySelectorAll("a[href]")).toHaveLength(2);
+    // the only real links (with a destination): Open Roles, Scholarships and Internships
+    expect(index().querySelectorAll("a[href]")).toHaveLength(3);
   });
 
   it("keeps Open Roles linked to the careers page's All view", () => {
@@ -125,7 +125,20 @@ describe("PublicHomePage", () => {
     expect(scholarships).not.toHaveTextContent("Coming Soon");
   });
 
-  it.each(["Internships", "Campus Hiring", "Training Programs"])(
+  it("links Internships to the careers page's Internships view with a relative route", () => {
+    renderHome();
+
+    const internships = entry("Internships");
+    expect(internships.tagName).toBe("A");
+    expect(internships).toHaveAttribute("class", "zx-opp");
+    expect(internships).toHaveAttribute("href", "/org/zodiac-patent?view=internships");
+    expect(internships).not.toHaveAttribute("aria-disabled");
+    expect(internships.querySelector(".zx-opp-status")).toHaveTextContent(/^View Internships$/);
+    expect(internships.querySelector(".zx-opp-status svg")).not.toBeNull();
+    expect(internships).not.toHaveTextContent("Coming Soon");
+  });
+
+  it.each(["Campus Hiring", "Training Programs"])(
     "shows %s as an inactive Coming Soon card",
     (title) => {
       renderHome();
@@ -158,10 +171,15 @@ describe("PublicHomePage", () => {
     expect(entry("Open Roles")).toHaveAccessibleName(
       "Open Roles Explore current job opportunities. View Open Roles",
     );
-    expect(entry("Internships")).toHaveAccessibleName("Internships Explore internship opportunities. Coming Soon");
+    expect(entry("Internships")).toHaveAccessibleName(
+      "Internships Explore internship opportunities. View Internships",
+    );
+    expect(entry("Campus Hiring")).toHaveAccessibleName(
+      "Campus Hiring Opportunities for students and graduates. Coming Soon",
+    );
   });
 
-  it("expands Open Roles in Ways to join and lists the rest as plain Coming Soon text", () => {
+  it("expands Open Roles in Ways to join and lists the ones not open yet as plain Coming Soon text", () => {
     renderHome();
 
     const join = screen.getByRole("region", { name: "Ways to join" });
@@ -171,12 +189,10 @@ describe("PublicHomePage", () => {
     );
     const soon = [...join.querySelectorAll(".zx-soon-item")];
     expect(soon.map((li) => li.querySelector(".zx-soon-name")?.textContent)).toEqual([
-      "Internships",
       "Campus Hiring",
       "Training Programs",
     ]);
     expect(soon.map((li) => li.querySelector(".zx-soon-text")?.textContent)).toEqual([
-      "Explore internship opportunities.",
       "Explore opportunities for students and campus candidates.",
       "Discover training and trainee opportunities.",
     ]);
@@ -305,7 +321,7 @@ describe("homepage card -> careers tab", () => {
     );
   }
 
-  it.each(["Internships", "Campus Hiring", "Training Programs"])(
+  it.each(["Campus Hiring", "Training Programs"])(
     "%s goes nowhere on click, keyboard or touch",
     (title) => {
       renderHomeWithCareers();
@@ -336,6 +352,17 @@ describe("homepage card -> careers tab", () => {
     const tabs = await screen.findByRole("navigation", { name: "Opportunity type" });
     expect(within(tabs).getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
     expect(within(tabs).getByRole("link", { name: "Open Roles" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("Internships opens the careers page on the Internships tab", async () => {
+    renderHomeWithCareers();
+
+    fireEvent.click(entry("Internships"));
+
+    const tabs = await screen.findByRole("navigation", { name: "Opportunity type" });
+    expect(within(tabs).getByRole("link", { name: "Internships" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Internship Opportunities");
+    expect(await screen.findByText("No internships open right now")).toBeInTheDocument();
   });
 
   it.each([

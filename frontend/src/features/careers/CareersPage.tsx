@@ -9,6 +9,8 @@ import type { PublicJobSummary } from "../../types/careers";
 import type { PublicProgramSummary } from "../../types/program";
 import { PublicHeader } from "../public/PublicHeader";
 import { getPublicOrganization, listOpenJobs, listPublicPrograms } from "./api";
+import { INTERNSHIP_COPY } from "./internships/internshipListing";
+import { InternshipsHero, InternshipsListing } from "./internships/InternshipsView";
 import { CAREERS_TABS, jobsForView, parseCareersView, showsProgramsInView, type CareersView } from "./careersView";
 import { jobCardChips } from "./jobFacts";
 import { displayNameFromSlug } from "./orgName";
@@ -25,11 +27,9 @@ const VIEW_HERO: Record<CareersView | "all", { title: string; text: string; empt
     text: "Discover opportunities to grow your career and make an impact.",
     empty: "No open roles right now",
   },
-  internships: {
-    title: "Internship Opportunities",
-    text: "Explore current internships and start building your professional experience.",
-    empty: "No internships open right now",
-  },
+  // shown by InternshipsHero / InternshipsListing; kept here so the map
+  // stays complete
+  internships: { title: INTERNSHIP_COPY.title, text: INTERNSHIP_COPY.text, empty: INTERNSHIP_COPY.empty },
   campus: {
     title: "Campus Hiring",
     text: "Students and graduates can apply directly to any of the opportunities below.",
@@ -116,9 +116,11 @@ function CardSkeletons({ label }: { label: string }) {
 /**
  * An organization's careers site (CLAUDE.md § 1: "public career site:
  * anonymous job browse/search/details, entry point into candidate apply
- * flow"). Header, a compact navy hero, the All / Open Roles tabs lifted over
- * its edge, and the published opportunities as cards — nothing else. See
- * careersView.ts for what each view lists.
+ * flow"). Header, a compact navy hero, the All / Open Roles / Internships
+ * tabs lifted over its edge, and the published opportunities as cards. The
+ * Internships view swaps in its own hero and listing (search, filters,
+ * pager, how to apply — internships/InternshipsView.tsx) over the same
+ * data. See careersView.ts for what each view lists.
  */
 export function CareersPage() {
   const { slug = "" } = useParams<{ slug: string }>();
@@ -164,23 +166,29 @@ export function CareersPage() {
           : plural(total, "opportunity", "opportunities");
   }
 
+  const internshipsView = view === "internships";
+
   return (
     <div className="public-page careers-page">
       <PublicHeader title={orgName} />
       <main className="careers">
-        <div className="careers-hero">
-          <div className="careers-container">
-            <p className="careers-eyebrow">{orgName} Careers</p>
-            <h1 className="careers-title">{hero.title}</h1>
-            <p className="careers-subtitle">{hero.text}</p>
-            {count && (
-              <span className="careers-count">
-                <span className="careers-count-dot" aria-hidden="true" />
-                {count}
-              </span>
-            )}
+        {internshipsView ? (
+          <InternshipsHero orgName={orgName} internships={jobs} settled={settled} />
+        ) : (
+          <div className="careers-hero">
+            <div className="careers-container">
+              <p className="careers-eyebrow">{orgName} Careers</p>
+              <h1 className="careers-title">{hero.title}</h1>
+              <p className="careers-subtitle">{hero.text}</p>
+              {count && (
+                <span className="careers-count">
+                  <span className="careers-count-dot" aria-hidden="true" />
+                  {count}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="careers-container careers-body">
           <nav className="careers-views" aria-label="Opportunity type">
@@ -196,11 +204,19 @@ export function CareersPage() {
             ))}
           </nav>
 
-          {pending && <CardSkeletons label={programsOnly ? "Loading programs" : "Loading open roles"} />}
+          {pending && (
+            <CardSkeletons
+              label={programsOnly ? "Loading programs" : internshipsView ? INTERNSHIP_COPY.loading : "Loading open roles"}
+            />
+          )}
 
           {jobsFailed && (
             <Alert>
-              {jobsQuery.error instanceof ApiError ? jobsQuery.error.message : "Could not load open roles."}
+              {jobsQuery.error instanceof ApiError
+                ? jobsQuery.error.message
+                : internshipsView
+                  ? INTERNSHIP_COPY.loadError
+                  : "Could not load open roles."}
             </Alert>
           )}
 
@@ -210,13 +226,15 @@ export function CareersPage() {
             </Alert>
           )}
 
-          {settled && total === 0 && (
+          {settled && internshipsView && <InternshipsListing slug={slug} orgName={orgName} internships={jobs} />}
+
+          {settled && !internshipsView && total === 0 && (
             <EmptyState icon="jobs" title={hero.empty}>
               Check back soon — new openings are posted regularly.
             </EmptyState>
           )}
 
-          {settled && total > 0 && (
+          {settled && !internshipsView && total > 0 && (
             <ul className="opening-grid" aria-label="Open positions">
               {jobs.map((job) => (
                 <li key={`job-${job.id}`}>

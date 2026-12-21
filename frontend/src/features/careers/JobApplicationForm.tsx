@@ -304,7 +304,7 @@ export function JobApplicationForm(
     resume: useId(),
   };
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const firstRender = useRef(true);
+  const focusedStep = useRef(step);
 
   const normalizedEmail = values.email.trim().toLowerCase();
   const verifiedEmail = verification?.email ?? null;
@@ -321,12 +321,14 @@ export function JobApplicationForm(
   }, [resendIn]);
 
   // Move focus to the new step's heading, so keyboard and screen-reader
-  // users land at the start of the step (not on the initial render).
+  // users land at the start of the step — only when the step has actually
+  // changed, never on mount. Compared against the last step focused rather
+  // than a one-shot "first render" flag: React StrictMode runs effects
+  // twice on mount (run, clean up, run), which used up such a flag and
+  // focused the heading on load, scrolling the page down to the form.
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
+    if (focusedStep.current === step) return;
+    focusedStep.current = step;
     headingRef.current?.focus();
   }, [step]);
 

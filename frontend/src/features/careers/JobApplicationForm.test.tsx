@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { StrictMode, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/apiClient";
@@ -1051,5 +1051,28 @@ describe("JobApplicationForm — progressive apply flow", () => {
       expect(startDraft).not.toHaveBeenCalled();
       expect(screen.getByLabelText(/Highest qualification/)).toBeInTheDocument();
     });
+  });
+});
+
+describe("JobApplicationForm step focus", () => {
+  it("does not move focus (or scroll) to the step heading on mount, even under StrictMode; does on a step change", async () => {
+    mockApi();
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <JobApplicationForm slug="acme" jobId="job-1" contactEmail="careers@acme.test" />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+
+    const heading = document.querySelector(".apply-step-heading");
+    expect(heading).not.toBeNull();
+    expect(heading).not.toHaveFocus();
+
+    await completeDetails();
+    expect(document.querySelector(".apply-step-heading")).toHaveFocus();
   });
 });

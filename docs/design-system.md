@@ -272,8 +272,8 @@ company's own rather than a template.
    the description grey ("U.S. patent drafting, quality control and
    intellectual property support — build your career with us."), and no
    buttons, over the **five opportunity cards** in two columns, rows of
-   equal height: the two open ones first (Open Roles | Scholarships), then
-   Internships | Campus Hiring, then Training Programs spanning both
+   equal height: the three open ones first (Open Roles | Scholarships,
+   then Internships | Campus Hiring), then Training Programs spanning both
    columns (the last card, when alone on its row, spans it; there is no
    sixth cell, filler or animation). Phones: one column in the same order.
    Each card: a line icon in a hairline circle, the
@@ -307,9 +307,9 @@ company's own rather than a template.
    photograph is never stretched.
 3. **Ways to join** (`#opportunities`): Open Roles as an editorial panel (a
    photograph of colleagues reviewing a technical drawing, a short line,
-   "View Open Roles") beside "On the way", a ruled list of Internships,
-   Campus Hiring and Training Programs with their one-line descriptions and
-   a Coming Soon tag. The list is text only, not a second set of focus stops.
+   "View Open Roles") beside "On the way", a ruled list of Campus Hiring and
+   Training Programs with their one-line descriptions and a Coming Soon
+   tag (Internships is open, so it is no longer listed there). The list is text only, not a second set of focus stops.
 4. **Scholarship spotlight** (`#scholarships`): a full-bleed photograph
    (`students-together`, shared with the scholarship page) with an ivory
    plate notched into its lower-left corner, the same composition as the
@@ -333,7 +333,7 @@ company's own rather than a template.
 | Opportunity | State | Opens |
 |---|---|---|
 | Open Roles | open | `/org/<slug>?view=all`: the careers page's All tab, every published role and program (hero card, "View Open Roles", footer) |
-| Internships | Coming Soon | nothing |
+| Internships | open | `/org/<slug>?view=internships`: the careers page's Internships tab (hero card, "View Internships") |
 | Campus Hiring | Coming Soon | nothing |
 | Training Programs | Coming Soon | nothing |
 | Scholarships | open | `/org/<slug>/scholarship`: the public scholarship page (hero card, "View Scholarships", footer) |
@@ -341,7 +341,8 @@ company's own rather than a template.
 Coming Soon cards are `role="link"`, `aria-disabled="true"` and
 focusable, with no destination, so click, Enter/Space and taps do nothing; a
 small gold dot and "Coming Soon" stand where the link would be. The careers
-page's own tabs are only All and Open Roles (`view=jobs`). The slug comes
+page's own tabs are All, Open Roles (`view=jobs`) and Internships
+(`view=internships`). The slug comes
 from `VITE_CAREERS_ORG_SLUG` (default `zodiac-patent`,
 `features/public/careersOrg.ts`).
 

@@ -251,3 +251,110 @@ async def test_recruiter_cannot_download_another_orgs_resume(
         headers=ctx_b["admin_headers"],
     )
     assert cross_tenant_download.status_code == 404
+
+
+_INTERNSHIP_PAYLOAD = {
+    "title": "Patent Research Intern",
+    "department": "Research",
+    "location": "Bengaluru",
+    "employment_type": "INTERNSHIP",
+    "description": "Support patent searches and drafting under supervision.",
+    "openings_count": 3,
+    "work_mode": "ON_SITE",
+    "duration_months": 6,
+    "is_paid": True,
+    "compensation_min": "10000",
+    "compensation_max": "15000",
+    "compensation_currency": "INR",
+    "compensation_period": "MONTHLY",
+    "conversion_to_full_time": True,
+}
+
+
+async def test_internship_is_published_listed_and_applied_to_like_any_role(
+    client: AsyncClient, super_admin: User
+) -> None:
+    """The careers site's Internships view: an internship is an ordinary job
+    of type INTERNSHIP. A recruiter creates and publishes it; the public
+    listing (and its `employment_type` filter) carries the details the
+    Internships cards show; the job page and the existing apply flow work
+    unchanged; the recruiter sees the application. Another organization's
+    internships never appear."""
+    ctx = await _bootstrap_org_with_open_job(client, "public-internship")
+    other = await _bootstrap_org_with_open_job(client, "public-internship-other")
+    headers = ctx["admin_headers"]
+
+    created = await client.post("/api/v1/recruiter/jobs", json=_INTERNSHIP_PAYLOAD, headers=headers)
+    assert created.status_code == 201, created.text
+    internship_id = created.json()["id"]
+
+    # A draft internship is not public.
+    listing = await client.get(f"/api/v1/public/organizations/{ctx['slug']}/jobs")
+    assert internship_id not in [job["id"] for job in listing.json()]
+
+    published = await client.patch(
+        f"/api/v1/recruiter/jobs/{internship_id}", json={"status": "OPEN"}, headers=headers
+    )
+    assert published.status_code == 200, published.text
+
+    internships = await client.get(
+        f"/api/v1/public/organizations/{ctx['slug']}/jobs",
+        params={"employment_type": "INTERNSHIP"},
+    )
+    assert internships.status_code == 200
+    assert [job["id"] for job in internships.json()] == [internship_id]
+    summary = internships.json()[0]
+    assert summary["employment_type"] == "INTERNSHIP"
+    assert summary["location"] == "Bengaluru"
+    assert summary["work_mode"] == "ON_SITE"
+    assert summary["duration_months"] == 6
+    assert summary["is_paid"] is True
+    assert summary["compensation_currency"] == "INR"
+    assert summary["compensation_period"] == "MONTHLY"
+    assert summary["openings_count"] == 3
+
+    # The full listing has the internship too; the other org's does not.
+    everything = await client.get(f"/api/v1/public/organizations/{ctx['slug']}/jobs")
+    assert {job["employment_type"] for job in everything.json()} == {"FULL_TIME", "INTERNSHIP"}
+    other_internships = await client.get(
+        f"/api/v1/public/organizations/{other['slug']}/jobs",
+        params={"employment_type": "INTERNSHIP"},
+    )
+    assert other_internships.json() == []
+    cross_org_detail = await client.get(
+        f"/api/v1/public/organizations/{other['slug']}/jobs/{internship_id}"
+    )
+    assert cross_org_detail.status_code == 404
+
+    detail = await client.get(f"/api/v1/public/organizations/{ctx['slug']}/jobs/{internship_id}")
+    assert detail.status_code == 200
+    assert detail.json()["conversion_to_full_time"] is True
+    assert detail.json()["organization"]["slug"] == ctx["slug"]
+
+    applied = await apply_publicly(client, ctx["slug"], internship_id, email="intern@example.com")
+    assert applied.status_code == 201, applied.text
+    assert applied.json()["job_title"] == _INTERNSHIP_PAYLOAD["title"]
+
+    applications = await client.get("/api/v1/recruiter/applications", headers=headers)
+    application = next(a for a in applications.json() if a["job_id"] == internship_id)
+    assert application["status"] == "APPLIED"
+    assert application["source"] == "PORTAL"
+
+    other_applications = await client.get(
+        "/api/v1/recruiter/applications", headers=other["admin_headers"]
+    )
+    assert all(a["job_id"] != internship_id for a in other_applications.json())
+
+
+async def test_unpaid_internship_cannot_carry_a_stipend(
+    client: AsyncClient, super_admin: User
+) -> None:
+    """The Internships cards show a stipend only for an internship that isn't
+    unpaid; the server is what guarantees an unpaid one never has one."""
+    ctx = await _bootstrap_org_with_open_job(client, "public-internship-unpaid")
+    response = await client.post(
+        "/api/v1/recruiter/jobs",
+        json={**_INTERNSHIP_PAYLOAD, "is_paid": False},
+        headers=ctx["admin_headers"],
+    )
+    assert response.status_code == 422, response.text

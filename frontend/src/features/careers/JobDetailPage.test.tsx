@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PublicJobDetail } from "../../types/careers";
 import { ThemeProvider } from "../theme/ThemeContext";
 import { JobDetailPage } from "./JobDetailPage";
@@ -19,12 +19,12 @@ const baseJob: PublicJobDetail = {
   organization: { name: "Zodiac Patent", slug: "zodiac-patent", careers_contact_email: "careers@example.com" },
 };
 
-function renderPage() {
+function renderPage(url = "/org/zodiac-patent/jobs/job-1") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <MemoryRouter initialEntries={["/org/zodiac-patent/jobs/job-1"]}>
+        <MemoryRouter initialEntries={[url]}>
           <Routes>
             <Route path="/org/:slug/jobs/:jobId" element={<JobDetailPage />} />
           </Routes>
@@ -278,5 +278,49 @@ Responsibilities
       "B.Tech in CSE",
       "M.Tech",
     ]);
+  });
+});
+
+describe("JobDetailPage for an internship", () => {
+  it("links back to the Internships view; other roles keep the open-roles link", async () => {
+    vi.spyOn(careersApi, "getOpenJob").mockResolvedValue({ ...baseJob, employment_type: "INTERNSHIP" });
+    const { unmount } = renderPage();
+
+    await screen.findByRole("heading", { name: "Backend Engineer" });
+    expect(screen.getByRole("link", { name: "Back to internships" })).toHaveAttribute(
+      "href",
+      "/org/zodiac-patent?view=internships",
+    );
+    unmount();
+
+    vi.spyOn(careersApi, "getOpenJob").mockResolvedValue(baseJob);
+    renderPage();
+    await screen.findByRole("heading", { name: "Backend Engineer" });
+    expect(screen.getByRole("link", { name: "Back to open roles" })).toHaveAttribute("href", "/org/zodiac-patent");
+  });
+
+  it("starts at the top of the page when opened without #apply", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    onTestFinished(() => scrollTo.mockRestore());
+    vi.spyOn(careersApi, "getOpenJob").mockResolvedValue({ ...baseJob, employment_type: "INTERNSHIP" });
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Backend Engineer" });
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it("scrolls to the application form when opened from a listing's Apply now (#apply)", async () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = original;
+    });
+    vi.spyOn(careersApi, "getOpenJob").mockResolvedValue({ ...baseJob, employment_type: "INTERNSHIP" });
+    renderPage("/org/zodiac-patent/jobs/job-1#apply");
+
+    await screen.findByRole("heading", { name: "Backend Engineer" });
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(scrollIntoView.mock.contexts[0]).toHaveProperty("id", "apply");
   });
 });

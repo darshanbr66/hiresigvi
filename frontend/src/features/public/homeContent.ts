@@ -4,8 +4,9 @@
  *
  * Opportunities: Open Roles opens the careers page's All view (`view=all`:
  * every published role and program); Scholarships opens the public
- * scholarship page (`/org/<slug>/scholarship`). Internships, Campus Hiring
- * and Training Programs are not open yet: shown as inactive "Coming Soon"
+ * scholarship page (`/org/<slug>/scholarship`); Internships opens the
+ * careers page's Internships view (`view=internships`). Campus Hiring and
+ * Training Programs are not open yet: shown as inactive "Coming Soon"
  * entries that go nowhere (`comingSoon`). Listings come from live data only.
  *
  * Company copy is limited to what Zodiac Patent states on its official
@@ -30,9 +31,10 @@ export const ORGANIZATION_LOGO_ON_LIGHT_SRC = "/brand/zodiac-patent-logo-on-ligh
 export type OpportunityGlyphName = "jobs" | "internships" | "campus" | "programs" | "scholarship";
 
 /** Where a card opens: `jobs` is the careers page's Open Roles filter;
- * `all` is its All view (it lists everything for it); `scholarship` is the
- * organization's public scholarship page. */
-export type OpportunityDestination = "jobs" | "all" | "scholarship";
+ * `all` is its All view (it lists everything for it); `internships` is its
+ * Internships view; `scholarship` is the organization's public scholarship
+ * page. */
+export type OpportunityDestination = "jobs" | "all" | "internships" | "scholarship";
 
 export interface OpportunityCard {
   id: string;
@@ -51,9 +53,9 @@ export interface OpportunityCard {
   comingSoon?: true;
 }
 
-/** The hero's five cards, in this order: the two open opportunities first
- * (Open Roles, Scholarships), then the three not open yet. In the two-column
- * grid the last card, alone on its row, spans both columns. */
+/** The hero's five cards, in this order: the three open opportunities first
+ * (Open Roles, Scholarships, Internships), then the two not open yet. In the
+ * two-column grid the last card, alone on its row, spans both columns. */
 export const OPPORTUNITIES: OpportunityCard[] = [
   {
     id: "open-roles",
@@ -73,12 +75,11 @@ export const OPPORTUNITIES: OpportunityCard[] = [
   },
   {
     id: "internships",
-    destination: "jobs",
+    destination: "internships",
     glyph: "internships",
     title: "Internships",
     text: "Explore internship opportunities.",
-    cta: "Coming Soon",
-    comingSoon: true,
+    cta: "View Internships",
   },
   {
     id: "campus",

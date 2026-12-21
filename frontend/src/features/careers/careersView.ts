@@ -5,9 +5,10 @@ import type { PublicJobSummary } from "../../types/careers";
  * over the same public jobs/programs data — nothing is listed that the API
  * didn't return.
  *
- * The page's tabs are only **All** (no `view`: every published role and
- * program) and **Open Roles** (`jobs`). The other views have no tab; they
- * remain because the homepage's opportunity cards link to them:
+ * The page's tabs are **All** (no `view`: every published role and
+ * program), **Open Roles** (`jobs`) and **Internships** (`internships`,
+ * which has its own hero, search/filters and cards — internships/). The
+ * other views have no tab; they remain because links to them exist:
  *
  * - `jobs`: open roles that aren't internships (full-time, part-time, untyped)
  * - `internships`: open roles of type Internship
@@ -26,6 +27,7 @@ const VIEWS: readonly CareersView[] = ["jobs", "internships", "campus", "program
 export const CAREERS_TABS: { id: CareersView | null; label: string }[] = [
   { id: null, label: "All" },
   { id: "jobs", label: "Open Roles" },
+  { id: "internships", label: "Internships" },
 ];
 
 export function parseCareersView(value: string | null): CareersView | null {

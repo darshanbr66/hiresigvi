@@ -19,12 +19,17 @@ export function formatCompensation(job: PublicJobSummary): string | null {
   return `${job.compensation_currency ?? ""} ${range}${period}`.trim();
 }
 
+/** "1 month", "4 months". */
+export function monthsLabel(months: number): string {
+  return `${months} ${months === 1 ? "month" : "months"}`;
+}
+
 /** The short facts a job card shows as chips, in reading order. */
 export function jobChips(job: PublicJobSummary): string[] {
   const chips: string[] = [];
   if (job.employment_type) chips.push(EMPLOYMENT_TYPE_LABELS[job.employment_type]);
   if (job.work_mode) chips.push(WORK_MODE_LABELS[job.work_mode]);
-  if (job.duration_months) chips.push(`${job.duration_months} month(s)`);
+  if (job.duration_months) chips.push(monthsLabel(job.duration_months));
   if (job.hours_per_week) chips.push(`${job.hours_per_week} hrs/week`);
   if (job.employment_type === "INTERNSHIP" && job.is_paid === false) chips.push("Unpaid");
   const pay = formatCompensation(job);
@@ -39,7 +44,7 @@ export function jobCardChips(job: PublicJobSummary): string[] {
   const chips: string[] = [];
   if (job.employment_type) chips.push(EMPLOYMENT_TYPE_LABELS[job.employment_type]);
   if (job.work_mode) chips.push(WORK_MODE_LABELS[job.work_mode]);
-  if (job.duration_months) chips.push(`${job.duration_months} month(s)`);
+  if (job.duration_months) chips.push(monthsLabel(job.duration_months));
   if (job.hours_per_week) chips.push(`${job.hours_per_week} hrs/week`);
   return chips;
 }

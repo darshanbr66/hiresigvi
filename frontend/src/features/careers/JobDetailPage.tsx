@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { Alert } from "../../shared/components/Alert";
 import { Icon } from "../../shared/components/Icon";
+import { PendingPlaceholder } from "../../shared/components/PendingPlaceholder";
 import { Skeleton, SkeletonCard } from "../../shared/components/Skeleton";
 import type { PublicJobDetail } from "../../types/careers";
 import { PublicHeader } from "../public/PublicHeader";
@@ -94,11 +95,14 @@ export function JobDetailPage() {
             </Link>
 
             {jobQuery.isPending && (
-              <div className="job-hero-skeleton" role="status" aria-label="Loading role details">
-                <Skeleton height="0.75rem" width="20%" />
-                <Skeleton height="2rem" width="55%" style={{ borderRadius: 8 }} />
-                <Skeleton height="1.4rem" width="45%" />
-              </div>
+              // During an outage the body below says the role can't load.
+              <PendingPlaceholder quiet>
+                <div className="job-hero-skeleton" role="status" aria-label="Loading role details">
+                  <Skeleton height="0.75rem" width="20%" />
+                  <Skeleton height="2rem" width="55%" style={{ borderRadius: 8 }} />
+                  <Skeleton height="1.4rem" width="45%" />
+                </div>
+              </PendingPlaceholder>
             )}
 
             {job && (
@@ -116,10 +120,14 @@ export function JobDetailPage() {
         </div>
 
         <div className="careers-container job-container job-body">
-          {jobQuery.isPending && <SkeletonCard lines={5} />}
+          {jobQuery.isPending && (
+            <PendingPlaceholder what="this role">
+              <SkeletonCard lines={5} />
+            </PendingPlaceholder>
+          )}
           {jobQuery.isError && (
             <Alert>
-              {jobQuery.error instanceof ApiError ? jobQuery.error.message : "This role could not be found."}
+              {describeError(jobQuery.error, "This role could not be found.")}
             </Alert>
           )}
 

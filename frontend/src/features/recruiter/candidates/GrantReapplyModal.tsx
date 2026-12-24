@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { Spinner } from "../../../shared/components/Spinner";
@@ -71,9 +71,7 @@ export function GrantReapplyModal({
 
       {mutation.isError && (
         <Alert>
-          {mutation.error instanceof ApiError
-            ? mutation.error.message
-            : "Unable to reach the server."}
+          {describeError(mutation.error)}
         </Alert>
       )}
 

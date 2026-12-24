@@ -386,19 +386,37 @@ describe("JobApplicationForm — progressive apply flow", () => {
       const api = mockApi();
       renderForm();
       click(/Continue & verify email/);
-      expect(screen.getByText("Enter your full name.")).toBeInTheDocument();
-      expect(screen.getByText("Enter your email address.")).toBeInTheDocument();
-      expect(screen.getByText("Enter your mobile number.")).toBeInTheDocument();
+      const inline = { selector: ".field-message" };
+      expect(screen.getByText("Enter your full name.", inline)).toBeInTheDocument();
+      expect(screen.getByText("Enter your email address.", inline)).toBeInTheDocument();
+      expect(screen.getByText("Enter your mobile number.", inline)).toBeInTheDocument();
+      // Three problems: a summary linking to each takes focus.
+      const summary = screen.getByRole("group", { name: "Please fix 3 problems before continuing" });
+      expect(summary).toHaveFocus();
+      expect(within(summary).getByRole("link", { name: "Full name: Enter your full name." })).toBeInTheDocument();
 
       fill(/Full name/, "J0hn");
       fill(/Email address/, "not-an-email");
       fill(/Mobile number/, "12345");
       click(/Continue & verify email/);
-      expect(screen.getByText(/A name can contain letters/)).toBeInTheDocument();
-      expect(screen.getByText(/Enter a valid email address/)).toBeInTheDocument();
-      expect(screen.getByText("Enter a valid 10-digit Indian mobile number.")).toBeInTheDocument();
+      expect(screen.getByText(/A name can contain letters/, inline)).toBeInTheDocument();
+      expect(screen.getByText(/Enter a valid email address/, inline)).toBeInTheDocument();
+      expect(screen.getByText("Enter a valid 10-digit Indian mobile number.", inline)).toBeInTheDocument();
       expect(screen.getByLabelText(/Full name/)).toHaveAttribute("aria-invalid", "true");
       expect(api.requestCode).not.toHaveBeenCalled();
+    });
+
+    it("with one problem, focuses that field instead of showing a summary", () => {
+      mockApi();
+      renderForm();
+      fill(/Full name/, "Eli Candidate");
+      fill(/Mobile number/, "9876543210");
+      click(/Continue & verify email/);
+
+      expect(screen.queryByRole("group", { name: /Please fix/ })).not.toBeInTheDocument();
+      const email = screen.getByLabelText(/Email address/);
+      expect(email).toHaveFocus();
+      expect(email).toHaveAccessibleDescription("Enter your email address.");
     });
 
     it("validates the number for the selected country code", () => {
@@ -1074,5 +1092,87 @@ describe("JobApplicationForm step focus", () => {
 
     await completeDetails();
     expect(document.querySelector(".apply-step-heading")).toHaveFocus();
+  });
+});
+
+describe("JobApplicationForm — rate limits and server field errors", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function rateLimited(seconds: number | null, code = "rate_limited") {
+    return new ApiError("Too many attempts. Please wait a moment and try again.", 429, code, [], null, {
+      retryAfterSeconds: seconds,
+    });
+  }
+
+  it("says when the candidate can try again and keeps Continue disabled meanwhile — nothing is resent", async () => {
+    const api = mockApi();
+    api.requestCode.mockRejectedValue(rateLimited(30));
+    renderForm();
+    fill(/Full name/, "Eli Candidate");
+    fill(/Email address/, "eli@example.com");
+    fill(/Mobile number/, "98765 43210");
+    click(/Continue & verify email/);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many attempts. Please wait a moment and try again. You can try again in 30 seconds.",
+    );
+    const button = screen.getByRole("button", { name: /Continue & verify email \(0:(30|29)\)/ });
+    expect(button).toBeDisabled();
+    expect(api.requestCode).toHaveBeenCalledTimes(1);
+  });
+
+  it("without Retry-After shows the message but doesn't lock the button", async () => {
+    const api = mockApi();
+    api.requestCode.mockRejectedValue(rateLimited(null));
+    renderForm();
+    fill(/Full name/, "Eli Candidate");
+    fill(/Email address/, "eli@example.com");
+    fill(/Mobile number/, "98765 43210");
+    click(/Continue & verify email/);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts.");
+    expect(screen.getByRole("button", { name: "Continue & verify email" })).toBeEnabled();
+  });
+
+  it("uses the resend wait the server reports for a code still in its cooldown", async () => {
+    const api = mockApi();
+    renderForm();
+    await completeDetails();
+    api.requestCode.mockRejectedValue(rateLimited(42, "otp_resend_throttled"));
+    // Back to change nothing, then send again: the code already sent is valid.
+    click("Change email");
+    click(/Continue & verify email/);
+    await screen.findByLabelText(/Verification code/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never shows a server field path; puts a background field problem under its field", async () => {
+    const api = mockApi();
+    api.saveBackground.mockRejectedValue(
+      new ApiError("Please check the form.", 422, "validation_error", [
+        { field: "place_of_birth", message: "String should have at most 255 characters" },
+      ]),
+    );
+    renderForm();
+    await completeDetails();
+    fill(/Verification code/, "123456");
+    click("Verify email");
+    await screen.findByRole("heading", { name: /Professional background/ });
+    fill(/Date of birth/, "1998-06-01");
+    fill(/Place of birth/, "Pune");
+    fill(/Languages known/, "English");
+    fireEvent.keyDown(screen.getByLabelText(/Languages known/), { key: "Enter" });
+    fill(/I am a/, "FRESHER");
+    fill(/Current location/, "Pune");
+    fill(/Preferred location/, "Bengaluru");
+    click(/^Continue/);
+
+    const place = screen.getByLabelText(/Place of birth/);
+    await waitFor(() => expect(place).toHaveAttribute("aria-invalid", "true"));
+    expect(place).toHaveFocus();
+    expect(screen.getByText("Use at most 255 characters.", { selector: ".field-message" })).toBeInTheDocument();
+    expect(screen.queryByText(/place_of_birth/)).not.toBeInTheDocument();
   });
 });

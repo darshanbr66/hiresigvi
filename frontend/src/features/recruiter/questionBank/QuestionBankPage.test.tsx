@@ -102,6 +102,20 @@ describe("QuestionBankPage", () => {
     expect(preview).toHaveBeenCalledWith("item-1", "test-token");
   });
 
+  it("shows a question-shaped skeleton while the preview loads", async () => {
+    vi.spyOn(api, "searchQuestions").mockResolvedValue({ items: [entry], total: 1 });
+    vi.spyOn(api, "previewQuestion").mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Candidate preview" });
+    const region = within(dialog).getByRole("status", { name: "Loading candidate preview" });
+    expect(region).toHaveClass("loading-delayed");
+    expect(region.querySelector(".skeleton-questions")).not.toBeNull();
+    expect(within(dialog).queryByText("Loading…")).not.toBeInTheDocument();
+  });
+
   it("publishes a draft through the status endpoint", async () => {
     vi.spyOn(api, "searchQuestions").mockResolvedValue({ items: [entry], total: 1 });
     const change = vi

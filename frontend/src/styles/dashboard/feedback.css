@@ -14,8 +14,11 @@
 }
 
 :where([data-surface="dashboard"]) .alert-error,
+:where([data-surface="dashboard"]) .alert-warning,
+:where([data-surface="dashboard"]) .alert-info,
 :where([data-surface="dashboard"]) .alert-success {
   border-left-width: 3px;
+  border-left-color: var(--alert-accent);
 }
 
 /* --- empty states -------------------------------------------------------------
@@ -143,20 +146,13 @@
 
 :where([data-surface="dashboard"]) .toast {
   gap: var(--space-3);
-  padding: 0.875rem 1rem;
+  padding: 0.875rem 0.625rem 0.875rem 1rem;
   border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
   font-size: var(--text-label);
   line-height: 1.45;
 }
 
-:where([data-surface="dashboard"]) .toast-success::before,
-:where([data-surface="dashboard"]) .toast-error::before,
-:where([data-surface="dashboard"]) .toast-info::before {
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-top: 0.4rem;
-}
 
 @media (max-width: 720px) {
   :where([data-surface="dashboard"]) .dialog-card {

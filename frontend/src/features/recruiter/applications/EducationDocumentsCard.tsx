@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { Alert } from "../../../shared/components/Alert";
 import { ResumePreviewModal } from "../../../shared/components/ResumePreviewModal";
 import type { DocumentVerification, EducationDocument } from "../../../types/recruitment";
 import { formatFileSize } from "../../careers/apply/validation";
 import { downloadEducationDocument, listEducationDocuments } from "./api";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
 
 const VERIFICATION: Record<DocumentVerification, { label: string; chip: string }> = {
   AI_VERIFIED: { label: "AI verified", chip: "chip-verified" },
@@ -53,7 +54,7 @@ export function EducationDocumentsCard({
       const { blob, filename } = await downloadEducationDocument(applicationId, document.kind, token);
       triggerBlobDownload(blob, filename ?? document.filename ?? document.kind);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : `Could not download the ${document.label.toLowerCase()}.`);
+      setError(describeError(err, `Could not download the ${document.label.toLowerCase()}.`));
     } finally {
       setDownloading(null);
     }
@@ -62,7 +63,7 @@ export function EducationDocumentsCard({
   return (
     <section className="card" aria-labelledby="education-documents-title">
       <h2 id="education-documents-title">Education documents</h2>
-      {query.isPending && <p className="muted">Loading documents…</p>}
+      {query.isPending && <PendingPlaceholder><p className="muted">Loading documents…</p></PendingPlaceholder>}
       {query.isError && <Alert>Could not load the education documents.</Alert>}
       {error && <Alert>{error}</Alert>}
       {query.data && (

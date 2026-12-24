@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -140,7 +140,7 @@ export function NotesPage() {
       setShowForm(false);
       void queryClient.invalidateQueries({ queryKey: NOTES_QUERY_KEY });
     },
-    onError: (err) => setFormError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setFormError(describeError(err)),
   });
 
   const deleteMutation = useMutation({
@@ -161,7 +161,7 @@ export function NotesPage() {
       void queryClient.invalidateQueries({ queryKey: NOTES_QUERY_KEY });
     },
     onError: (err) =>
-      showToast(err instanceof ApiError ? err.message : "Could not update the pin.", "error"),
+      showToast(describeError(err, "Could not update the pin."), "error"),
   });
 
   function handleSubmit(event: FormEvent) {
@@ -217,7 +217,7 @@ export function NotesPage() {
 
       {notesQuery.isPending && <SkeletonList rows={4} />}
       {notesQuery.isError && (
-        <Alert>{notesQuery.error instanceof ApiError ? notesQuery.error.message : "Could not load notes."}</Alert>
+        <Alert>{describeError(notesQuery.error, "Could not load notes.")}</Alert>
       )}
 
       {notesQuery.isSuccess && notesQuery.data.length === 0 && (

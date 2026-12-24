@@ -2,10 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError, fieldErrorsFrom, otherIssuesMessage } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
+import { FormErrorSummary, type FormIssue } from "../../../shared/components/FormErrorSummary";
 import { Icon } from "../../../shared/components/Icon";
 import { SkeletonCard } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
+import { useFormErrorFocus } from "../../../shared/hooks/useFormErrorFocus";
+import { labelWithWait, useRetryAfter } from "../../../shared/hooks/useRetryAfter";
 import {
   EDUCATION_LEVEL_LABELS,
   type EducationLevel,
@@ -13,7 +17,7 @@ import {
   type PublicScholarshipView,
 } from "../../../types/scholarship";
 import { ApplyStepper } from "../../careers/apply/ApplyStepper";
-import { fieldAria } from "../../careers/apply/fieldAria";
+import { fieldAria } from "../../../shared/lib/fieldAria";
 import { FormField } from "../../careers/apply/formFields";
 import { PhoneInput } from "../../careers/apply/PhoneInput";
 import {
@@ -82,9 +86,30 @@ function studyProblems(s: PublicScholarshipView, v: Studies, resume: File | null
   return problems;
 }
 
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
-}
+type StudyField = keyof Studies | "resume" | "terms";
+
+/** The application step's fields in form order, with their visible labels. */
+const STUDY_LABELS: [StudyField, string][] = [
+  ["education_level", "Current education level"],
+  ["study_year", "Current year of study"],
+  ["institution_name", "College or university"],
+  ["specialization", "Specialization"],
+  ["resume", "Resume"],
+  ["terms", "Terms and commitments"],
+];
+/** The server's names for them, for its validation errors. */
+const SERVER_STUDY_FIELDS = {
+  education_level: "education_level",
+  study_year: "study_year",
+  institution_name: "institution_name",
+  specialization: "specialization",
+} as const;
+
+const DETAIL_LABELS: [keyof Details, string][] = [
+  ["full_name", "Full name"],
+  ["email", "Email address"],
+  ["phone", "Mobile number"],
+];
 
 function Confirmation({
   slug,
@@ -176,6 +201,14 @@ export function ScholarshipApplyPage() {
   const [showProblems, setShowProblems] = useState(false);
   const [progress, setProgress] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
+  /** A neutral note (not a failure), e.g. "a code was sent moments ago". */
+  const [notice, setNotice] = useState<string | null>(null);
+  const [serverProblems, setServerProblems] = useState<Partial<Record<StudyField, string>>>({});
+  const { summaryRef, focusProblems } = useFormErrorFocus();
+  // A 429 with Retry-After: the action stays disabled for the wait and the
+  // message says when to try again. Nothing is resent automatically.
+  const retryWait = useRetryAfter();
+  const shownFormError = [formError, retryWait.notice].filter(Boolean).join(" ") || null;
   const [result, setResult] = useState<PublicScholarshipApplicationResult | null>(null);
   const ids = {
     name: useId(),
@@ -189,6 +222,30 @@ export function ScholarshipApplyPage() {
     resume: useId(),
     terms: useId(),
   };
+  const detailIds: Record<keyof Details, string> = { full_name: ids.name, email: ids.email, phone: ids.phone };
+  const studyIds: Record<StudyField, string> = {
+    education_level: ids.level,
+    study_year: ids.year,
+    institution_name: ids.inst,
+    specialization: ids.spec,
+    resume: ids.resume,
+    terms: ids.terms,
+  };
+
+  /** Edits study fields and drops the server's complaints about them. */
+  function updateStudies(patch: Partial<Studies>) {
+    setStudies((current) => ({ ...current, ...patch }));
+    setServerProblems((current) => {
+      const next = { ...current };
+      for (const key of Object.keys(patch) as (keyof Studies)[]) delete next[key];
+      return next;
+    });
+  }
+
+  function showRequestError(err: unknown, fallback: string) {
+    retryWait.noteError(err);
+    setFormError(describeError(err, fallback));
+  }
 
   const normalizedEmail = details.email.trim().toLowerCase();
   const verified = verification !== null && verification.email === normalizedEmail;
@@ -215,6 +272,7 @@ export function ScholarshipApplyPage() {
       setResendIn(data.resend_available_in_seconds);
       setCode("");
       setFormError(null);
+      setNotice(null);
       setStep("verify");
     },
     onError: (err) => {
@@ -222,18 +280,19 @@ export function ScholarshipApplyPage() {
         // A code went to this address moments ago (e.g. before a page
         // reload) and is still valid: let the candidate enter it rather
         // than wait for the resend cooldown.
-        const wait = /(\d+) seconds/.exec(err.serverMessage);
         if (codeSentTo !== normalizedEmail) {
           setCodeSentTo(normalizedEmail);
           setDeliveryConfirmed(true);
           setCode("");
-          setFormError("A code was sent to this address moments ago. Enter it below, or request a new one shortly.");
+          setFormError(null);
+          // Not a failure: the code already sent is still valid.
+          setNotice("A code was sent to this address moments ago. Enter it below, or request a new one shortly.");
         }
-        if (wait) setResendIn(Number(wait[1]));
+        if (err.retryAfterSeconds !== null) setResendIn(err.retryAfterSeconds);
         setStep("verify");
         return;
       }
-      setFormError(errorMessage(err, "We couldn't send the code. Please try again."));
+      showRequestError(err, "We couldn't send the code. Please try again.");
     },
   });
 
@@ -242,9 +301,10 @@ export function ScholarshipApplyPage() {
     onSuccess: (data) => {
       setVerification({ email: normalizedEmail, token: data.verification_token });
       setFormError(null);
+      setNotice(null);
       setStep("application");
     },
-    onError: (err) => setFormError(errorMessage(err, "We couldn't verify the code.")),
+    onError: (err) => showRequestError(err, "We couldn't verify the code."),
   });
 
   const submit = useMutation({
@@ -288,7 +348,16 @@ export function ScholarshipApplyPage() {
         setAccepted(false);
         void queryClient.invalidateQueries({ queryKey: ["public", "scholarship", scholarshipId] });
       }
-      setFormError(errorMessage(err, "We couldn't submit your application. Please try again."));
+      const { fieldErrors: placed, others } = fieldErrorsFrom(err, SERVER_STUDY_FIELDS);
+      const invalid = STUDY_LABELS.map(([key]) => key).filter((key) => key in placed);
+      if (invalid.length > 0) {
+        // Each problem under its own field; the rest in the form message.
+        setServerProblems(placed);
+        setFormError(otherIssuesMessage(others));
+        focusProblems(invalid.map((key) => studyIds[key]));
+        return;
+      }
+      showRequestError(err, "We couldn't submit your application. Please try again.");
     },
   });
 
@@ -302,7 +371,13 @@ export function ScholarshipApplyPage() {
       ? scholarship.eligible_study_years
       : Array.from({ length: MAX_STUDY_YEAR }, (_, i) => i + 1);
   const problems = scholarship ? studyProblems(scholarship, studies, resume, accepted) : {};
-  const shown = showProblems ? problems : {};
+  const shown: Partial<Record<StudyField, string>> = { ...serverProblems, ...(showProblems ? problems : {}) };
+  const studyIssues: FormIssue[] = STUDY_LABELS.flatMap(([key, label]) =>
+    shown[key] ? [{ fieldId: studyIds[key], label, message: shown[key] as string }] : [],
+  );
+  const detailIssues: FormIssue[] = DETAIL_LABELS.flatMap(([key, label]) =>
+    detailErrors[key] ? [{ fieldId: detailIds[key], label, message: detailErrors[key] as string }] : [],
+  );
 
   function handleDetails(event: FormEvent) {
     event.preventDefault();
@@ -312,7 +387,11 @@ export function ScholarshipApplyPage() {
       phone: phoneError(details.phone) ?? undefined,
     };
     setDetailErrors(errors);
-    if (errors.full_name || errors.email || errors.phone) return;
+    const invalid = DETAIL_LABELS.map(([key]) => key).filter((key) => errors[key]);
+    if (invalid.length > 0) {
+      focusProblems(invalid.map((key) => detailIds[key]));
+      return;
+    }
     setFormError(null);
     if (verified) {
       setStep("application");
@@ -327,7 +406,12 @@ export function ScholarshipApplyPage() {
     event.preventDefault();
     setShowProblems(true);
     setFormError(null);
-    if (Object.keys(problems).length > 0) return;
+    setServerProblems({});
+    const invalid = STUDY_LABELS.map(([key]) => key).filter((key) => problems[key]);
+    if (invalid.length > 0) {
+      focusProblems(invalid.map((key) => studyIds[key]));
+      return;
+    }
     submit.mutate();
   }
 
@@ -369,7 +453,7 @@ export function ScholarshipApplyPage() {
         <div className="careers-container job-container job-body">
           {query.isPending && <SkeletonCard lines={5} />}
           {query.isError && (
-            <Alert>{errorMessage(query.error, "This scholarship could not be found.")}</Alert>
+            <Alert>{describeError(query.error, "This scholarship could not be found.")}</Alert>
           )}
 
           {scholarship && result && <Confirmation slug={slug} result={result} />}
@@ -400,7 +484,7 @@ export function ScholarshipApplyPage() {
               </section>
 
               {!scholarship.accepting_applications ? (
-                <Alert>{scholarship.not_accepting_reason ?? "This scholarship isn't accepting applications."}</Alert>
+                <Alert variant="info">{scholarship.not_accepting_reason ?? "This scholarship isn't accepting applications."}</Alert>
               ) : (
                 <section id="apply" className="card apply-card" aria-labelledby="apply-title">
                   <h2 id="apply-title">Apply for {scholarship.title}</h2>
@@ -414,6 +498,7 @@ export function ScholarshipApplyPage() {
                       <p className="muted apply-step-lead">
                         Start with your contact details. We'll send a verification code to your email.
                       </p>
+                      <FormErrorSummary ref={summaryRef} issues={detailIssues} />
                       <FormField id={ids.name} label="Full name" message={detailErrors.full_name}>
                         <input
                           {...fieldAria(ids.name, detailErrors.full_name)}
@@ -454,10 +539,16 @@ export function ScholarshipApplyPage() {
                           <Icon name="check" size={15} /> {details.email.trim()} is verified.
                         </p>
                       )}
-                      {formError && <Alert>{formError}</Alert>}
+                      {shownFormError && <Alert>{shownFormError}</Alert>}
                       <div className="apply-actions apply-actions-end">
-                        <button type="submit" className="btn btn-primary" disabled={busy}>
-                          {busy ? <Spinner label="Please wait…" /> : verified ? "Continue" : "Continue & verify email"}
+                        <button type="submit" className="btn btn-primary" disabled={busy || retryWait.waiting}>
+                          {busy ? (
+                            <Spinner label="Please wait…" />
+                          ) : verified ? (
+                            "Continue"
+                          ) : (
+                            labelWithWait("Continue & verify email", retryWait.remaining)
+                          )}
                           {!busy && <Icon name="arrow-right" size={16} />}
                         </button>
                       </div>
@@ -466,6 +557,7 @@ export function ScholarshipApplyPage() {
 
                   {step === "verify" && (
                     <div className="apply-step-body apply-verify">
+                      {notice && <Alert variant="info">{notice}</Alert>}
                       {deliveryConfirmed ? (
                         <p>
                           We sent a 6-digit code to <strong>{details.email.trim()}</strong>. Enter it below to verify
@@ -497,8 +589,16 @@ export function ScholarshipApplyPage() {
                             className="verify-code-input"
                           />
                         </FormField>
-                        <button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>
-                          {verify.isPending ? <Spinner label="Verifying…" /> : "Verify email"}
+                        <button
+                          type="submit"
+                          className="btn btn-primary"
+                          disabled={busy || code.length !== 6 || retryWait.waiting}
+                        >
+                          {verify.isPending ? (
+                            <Spinner label="Verifying…" />
+                          ) : (
+                            labelWithWait("Verify email", retryWait.remaining)
+                          )}
                         </button>
                       </form>
                       <div className="apply-verify-links">
@@ -506,7 +606,7 @@ export function ScholarshipApplyPage() {
                           type="button"
                           className="btn btn-ghost btn-sm"
                           onClick={() => sendCode.mutate()}
-                          disabled={busy || resendIn > 0}
+                          disabled={busy || resendIn > 0 || retryWait.waiting}
                         >
                           {sendCode.isPending ? (
                             <Spinner label="Sending…" />
@@ -520,7 +620,7 @@ export function ScholarshipApplyPage() {
                           Change email
                         </button>
                       </div>
-                      {formError && <Alert>{formError}</Alert>}
+                      {shownFormError && <Alert>{shownFormError}</Alert>}
                     </div>
                   )}
 
@@ -529,13 +629,14 @@ export function ScholarshipApplyPage() {
                       <p className="verify-status verify-status-ok">
                         <Icon name="check" size={15} /> {details.email.trim()} is verified.
                       </p>
+                      <FormErrorSummary ref={summaryRef} issues={studyIssues} />
                       <div className="field-row">
                         <FormField id={ids.level} label="Current education level" message={shown.education_level}>
                           <select
                             {...fieldAria(ids.level, shown.education_level)}
                             value={studies.education_level}
                             onChange={(e) =>
-                              setStudies({ ...studies, education_level: e.target.value as EducationLevel | "" })
+                              updateStudies({ education_level: e.target.value as EducationLevel | "" })
                             }
                             disabled={busy}
                           >
@@ -551,7 +652,7 @@ export function ScholarshipApplyPage() {
                           <select
                             {...fieldAria(ids.year, shown.study_year)}
                             value={studies.study_year}
-                            onChange={(e) => setStudies({ ...studies, study_year: e.target.value })}
+                            onChange={(e) => updateStudies({ study_year: e.target.value })}
                             disabled={busy}
                           >
                             <option value="">Choose…</option>
@@ -568,7 +669,7 @@ export function ScholarshipApplyPage() {
                           {...fieldAria(ids.inst, shown.institution_name)}
                           maxLength={255}
                           value={studies.institution_name}
-                          onChange={(e) => setStudies({ ...studies, institution_name: e.target.value })}
+                          onChange={(e) => updateStudies({ institution_name: e.target.value })}
                           disabled={busy}
                         />
                       </FormField>
@@ -578,7 +679,7 @@ export function ScholarshipApplyPage() {
                           maxLength={150}
                           placeholder="e.g. Electronics and Communication"
                           value={studies.specialization}
-                          onChange={(e) => setStudies({ ...studies, specialization: e.target.value })}
+                          onChange={(e) => updateStudies({ specialization: e.target.value })}
                           disabled={busy}
                         />
                       </FormField>
@@ -612,25 +713,26 @@ export function ScholarshipApplyPage() {
                             checked={accepted}
                             onChange={(e) => setAccepted(e.target.checked)}
                             aria-invalid={shown.terms ? true : undefined}
+                            aria-describedby={shown.terms ? `${ids.terms}-message` : undefined}
                             disabled={busy}
                           />
                           I have read and accept these terms and commitments.
                         </label>
                         {shown.terms && (
-                          <p className="field-message" role="alert">
+                          <p id={`${ids.terms}-message`} className="field-message" role="alert">
                             {shown.terms}
                           </p>
                         )}
                       </fieldset>
 
-                      {formError && <Alert>{formError}</Alert>}
+                      {shownFormError && <Alert>{shownFormError}</Alert>}
                       <div className="apply-actions">
                         <button type="button" className="btn btn-ghost" onClick={() => setStep("details")} disabled={busy}>
                           <Icon name="arrow-left" size={16} /> Back
                         </button>
                         {/* Disabled until the terms are accepted; the server refuses
                             an application without acceptance as well. */}
-                        <button type="submit" className="btn btn-primary" disabled={busy || !accepted}>
+                        <button type="submit" className="btn btn-primary" disabled={busy || !accepted || retryWait.waiting}>
                           {submit.isPending ? (
                             <Spinner label={progress < 1 ? `Uploading… ${Math.round(progress * 100)}%` : "Submitting…"} />
                           ) : (

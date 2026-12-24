@@ -5,6 +5,7 @@ import { ApiError } from "../../../lib/apiClient";
 import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { useConfirmedDelete } from "../../../shared/hooks/useConfirmedDelete";
 import { SCHOLARSHIP_STATUS_LABELS, type ScholarshipStatus } from "../../../types/scholarship";
@@ -74,7 +75,11 @@ export function ScholarshipsPage() {
       )}
 
       {deletion.error && <Alert>{deletion.error}</Alert>}
-      {listQuery.isPending && <SkeletonTable columns={6} />}
+      {listQuery.isPending && (
+        <PendingPlaceholder what="scholarships">
+          <SkeletonTable columns={6} />
+        </PendingPlaceholder>
+      )}
       {forbidden && <Alert>You do not have permission to view scholarships.</Alert>}
       {listQuery.isError && !forbidden && <Alert>Could not load scholarships.</Alert>}
       {listQuery.isSuccess &&

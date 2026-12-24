@@ -7,7 +7,8 @@ import { useAuth } from "../../auth/AuthContext";
 import { controlCenterApi } from "./api";
 import { useSelectedOrganization } from "./SelectedOrganization";
 import { Toggle } from "./Toggle";
-import { errorMessage, formatDateTime, PageHeader, Pill, QueryState } from "./ui";
+import { formatDateTime, PageHeader, Pill, QueryState } from "./ui";
+import { describeErrorWithWait } from "../../../lib/describeError";
 
 const PAGE_SIZE = 50;
 
@@ -52,7 +53,7 @@ export function UsersPage() {
       showToast(`${user.full_name} is now ${user.is_active ? "active" : "deactivated"}.`, "success");
       refresh();
     },
-    onError: (error) => showToast(errorMessage(error, "The account could not be changed."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "The account could not be changed."), "error"),
   });
   const setRole = useMutation({
     mutationFn: (args: { user: AdminUser; role: string }) =>
@@ -61,7 +62,7 @@ export function UsersPage() {
       showToast(`${user.full_name}'s role is now ${user.roles.join(", ")}.`, "success");
       refresh();
     },
-    onError: (error) => showToast(errorMessage(error, "The role could not be changed."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "The role could not be changed."), "error"),
   });
 
   function submit(event: FormEvent) {

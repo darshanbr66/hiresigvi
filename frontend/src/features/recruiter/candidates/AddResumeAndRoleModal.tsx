@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { Spinner } from "../../../shared/components/Spinner";
@@ -68,7 +68,7 @@ export function AddResumeAndRoleModal({
       onClose();
     },
     onError: (err) => {
-      setError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setError(describeError(err));
     },
   });
 
@@ -115,7 +115,7 @@ export function AddResumeAndRoleModal({
           </select>
         </label>
         {jobsQuery.isSuccess && selectableJobs.length === 0 && (
-          <Alert>Create a job first — there is no open role to apply this candidate to.</Alert>
+          <Alert variant="info">Create a job first — there is no open role to apply this candidate to.</Alert>
         )}
 
         <label className="field">

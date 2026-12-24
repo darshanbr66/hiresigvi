@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { SkeletonLines } from "../../../shared/components/Skeleton";
@@ -63,7 +63,7 @@ export function AttemptReviewPage() {
         "success",
       );
     },
-    onError: (err) => setFormError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setFormError(describeError(err)),
   });
 
   function setDraft(answer: AttemptAnswerView, fields: Partial<Draft>) {
@@ -100,7 +100,7 @@ export function AttemptReviewPage() {
   if (reviewQuery.isError || !reviewQuery.data) {
     return (
       <Alert>
-        {reviewQuery.error instanceof ApiError ? reviewQuery.error.message : "Could not load this attempt."}
+        {describeError(reviewQuery.error, "Could not load this attempt.")}
       </Alert>
     );
   }

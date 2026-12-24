@@ -1,0 +1,581 @@
+/*
+ * Branded error pages (features/errors/): 404, 403, 500, 503 and "a new
+ * version is available". One structure — an illustrated panel carrying the
+ * large status number, then label, heading, explanation, actions and an
+ * optional reference id — with a distinct accent, panel pattern and
+ * illustration per kind.
+ *
+ * Built on the existing tokens: text, buttons and borders use the
+ * surrounding surface's `--color-*` (the dashboard tokens inside the shell,
+ * the careers palette on public pages). The `--ei-*` / `--err-*` values
+ * below exist only for the illustration and the panel, in the ZPHIREX
+ * brand blue (#0092d4, as the wordmark's "Z"); red appears only as a small
+ * status light in the 500 illustration.
+ *
+ * Responsive by container width (`.error-page` is a size container), so
+ * the same page fits a phone, the shell's content area and a full public
+ * page: stacked (illustration first) when narrow, side by side when wide.
+ */
+
+.error-page {
+  --ei-accent: #0092d4;
+  --ei-accent-deep: #0067a0;
+  --ei-accent-light: #63c4ee;
+  --ei-accent-soft: rgb(0 146 212 / 13%);
+  --ei-top: #f5f9fd;
+  --ei-left: #dbe6f1;
+  --ei-right: #c4d4e5;
+  --ei-edge: rgb(24 51 79 / 7%);
+  --ei-ground-top: #eef4fa;
+  --ei-line: #b9cadb;
+  --ei-line-strong: #8ea6bd;
+  --ei-vent: #a7bcd0;
+  --ei-surface: #ffffff;
+  --ei-inner: #b6c9dc;
+  --ei-shadow: rgb(24 51 79 / 11%);
+  --ei-warn: #f2a516;
+  --ei-alert: #ef6f69;
+  --ei-teal: #14b8a6;
+  --err-panel: linear-gradient(160deg, #f8fbfe 0%, #e9f2fa 100%);
+  --err-panel-border: rgb(0 116 168 / 13%);
+  --err-dot: rgb(0 116 168 / 13%);
+  --err-code-from: rgb(0 146 212 / 34%);
+  --err-code-to: rgb(0 146 212 / 4%);
+  --err-eyebrow: #00699a;
+
+  container-type: inline-size;
+  width: 100%;
+}
+
+/* Per-kind accent: all in the brand's blue family, so the pages read as one
+   set while each has its own character. */
+.error-page-forbidden {
+  --ei-accent: #3d6fd6;
+  --ei-accent-deep: #2550b0;
+  --ei-accent-light: #86a9f0;
+  --ei-accent-soft: rgb(61 111 214 / 13%);
+  --err-dot: rgb(61 111 214 / 14%);
+  --err-code-from: rgb(61 111 214 / 32%);
+  --err-code-to: rgb(61 111 214 / 4%);
+  --err-eyebrow: #2550b0;
+}
+
+.error-page-update {
+  --ei-accent: #0a94d6;
+  --ei-accent-light: #5fd0f4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .error-page {
+    --ei-accent: #38b6ec;
+    --ei-accent-deep: #0b7cb5;
+    --ei-accent-light: #82d2f6;
+    --ei-accent-soft: rgb(56 182 236 / 17%);
+    --ei-top: #233446;
+    --ei-left: #1a2839;
+    --ei-right: #132030;
+    --ei-edge: rgb(255 255 255 / 6%);
+    --ei-ground-top: #1c2a3a;
+    --ei-line: #34495f;
+    --ei-line-strong: #4f6882;
+    --ei-vent: #3e546b;
+    --ei-surface: #162231;
+    --ei-inner: #0e1722;
+    --ei-shadow: rgb(0 0 0 / 34%);
+    --err-panel: linear-gradient(160deg, #142232 0%, #0f1a26 100%);
+    --err-panel-border: rgb(76 184 234 / 15%);
+    --err-dot: rgb(130 210 246 / 13%);
+    --err-code-from: rgb(76 184 234 / 38%);
+    --err-code-to: rgb(76 184 234 / 4%);
+    --err-eyebrow: #8ad5f7;
+  }
+  :root:not([data-theme="light"]) .error-page-forbidden {
+    --ei-accent: #6f95ee;
+    --ei-accent-deep: #3a62c4;
+    --ei-accent-light: #a6c0f6;
+    --ei-accent-soft: rgb(111 149 238 / 18%);
+    --err-dot: rgb(166 192 246 / 13%);
+    --err-code-from: rgb(111 149 238 / 38%);
+    --err-code-to: rgb(111 149 238 / 4%);
+    --err-eyebrow: #a9c2f7;
+  }
+}
+
+:root[data-theme="dark"] .error-page {
+  --ei-accent: #38b6ec;
+  --ei-accent-deep: #0b7cb5;
+  --ei-accent-light: #82d2f6;
+  --ei-accent-soft: rgb(56 182 236 / 17%);
+  --ei-top: #233446;
+  --ei-left: #1a2839;
+  --ei-right: #132030;
+  --ei-edge: rgb(255 255 255 / 6%);
+  --ei-ground-top: #1c2a3a;
+  --ei-line: #34495f;
+  --ei-line-strong: #4f6882;
+  --ei-vent: #3e546b;
+  --ei-surface: #162231;
+  --ei-inner: #0e1722;
+  --ei-shadow: rgb(0 0 0 / 34%);
+  --err-panel: linear-gradient(160deg, #142232 0%, #0f1a26 100%);
+  --err-panel-border: rgb(76 184 234 / 15%);
+  --err-dot: rgb(130 210 246 / 13%);
+  --err-code-from: rgb(76 184 234 / 38%);
+  --err-code-to: rgb(76 184 234 / 4%);
+  --err-eyebrow: #8ad5f7;
+}
+
+:root[data-theme="dark"] .error-page-forbidden {
+  --ei-accent: #6f95ee;
+  --ei-accent-deep: #3a62c4;
+  --ei-accent-light: #a6c0f6;
+  --ei-accent-soft: rgb(111 149 238 / 18%);
+  --err-dot: rgb(166 192 246 / 13%);
+  --err-code-from: rgb(111 149 238 / 38%);
+  --err-code-to: rgb(111 149 238 / 4%);
+  --err-eyebrow: #a9c2f7;
+}
+
+/* --- layout --------------------------------------------------------------------- */
+
+.error-layout {
+  display: grid;
+  gap: 1.75rem;
+  align-items: center;
+  max-width: 68rem;
+  margin-inline: auto;
+  animation: error-in var(--dur-slow) var(--ease-out) both;
+}
+
+@container (min-width: 720px) {
+  .error-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: clamp(2rem, 5cqi, 4rem);
+  }
+}
+
+@keyframes error-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* --- the illustrated panel ------------------------------------------------------- */
+
+.error-art {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  overflow: hidden;
+  min-height: 13rem;
+  padding: 3.25rem 1rem 0.5rem;
+  border: 1px solid var(--err-panel-border);
+  border-radius: 20px;
+  background: var(--err-panel);
+  isolation: isolate;
+}
+
+@container (min-width: 720px) {
+  .error-art {
+    order: 1;
+    min-height: 23rem;
+    padding: 4.5rem 1.5rem 1rem;
+  }
+}
+
+/* A pattern per kind, faded towards the panel's edges. */
+.error-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 55%, #000 25%, transparent 78%);
+}
+
+/* 404: a map grid of dots */
+.error-page-not-found .error-art::before {
+  background-image: radial-gradient(var(--err-dot) 1.3px, transparent 1.5px);
+  background-size: 18px 18px;
+}
+
+/* 403: concentric rings, as around a vault */
+.error-page-forbidden .error-art::before {
+  background-image: repeating-radial-gradient(circle at 50% 62%, transparent 0 21px, var(--err-dot) 21px 22.5px);
+}
+
+/* 500: an isometric grid, like a rack floor */
+.error-page-server-error .error-art::before {
+  background-image:
+    repeating-linear-gradient(30deg, var(--err-dot) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(150deg, var(--err-dot) 0 1px, transparent 1px 24px);
+}
+
+/* 503: a warm glow beside the blue — work in progress, not an alarm */
+.error-page-unavailable .error-art::before {
+  mask-image: none;
+  background-image:
+    radial-gradient(circle at 78% 72%, rgb(242 165 22 / 15%), transparent 42%),
+    radial-gradient(circle at 22% 28%, var(--ei-accent-soft), transparent 50%);
+}
+
+/* new version: rays rising from the box */
+.error-page-update .error-art::before {
+  background-image: repeating-conic-gradient(from 0deg at 50% 62%, var(--err-dot) 0deg 2.5deg, transparent 2.5deg 15deg);
+}
+
+.error-code {
+  position: absolute;
+  top: 0.75rem;
+  inset-inline: 0;
+  z-index: -1;
+  font-family: var(--font-display);
+  font-size: clamp(5rem, 1.5rem + 15cqi, 7rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--err-code-from);
+  background: linear-gradient(180deg, var(--err-code-from) 10%, var(--err-code-to) 88%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  user-select: none;
+}
+
+@container (min-width: 720px) {
+  .error-code {
+    top: 1.25rem;
+    font-size: clamp(7rem, 2rem + 12cqi, 10rem);
+  }
+}
+
+.error-illustration {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  height: auto;
+}
+
+@container (min-width: 720px) {
+  .error-illustration {
+    max-width: 30rem;
+  }
+}
+
+/* --- the copy -------------------------------------------------------------------- */
+
+.error-copy {
+  min-width: 0;
+}
+
+.error-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--ei-accent-soft);
+  color: var(--err-eyebrow);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.error-title {
+  margin: 1rem 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 1.2rem + 2.2cqi, 2.6rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+  color: var(--color-text);
+  text-wrap: balance;
+}
+
+/* Focused on arrival so it is announced; it is not interactive. */
+.error-title:focus {
+  outline: none;
+}
+
+.error-description {
+  margin: 0;
+  max-width: 34rem;
+  color: var(--color-text-muted);
+  font-size: clamp(1rem, 0.95rem + 0.3cqi, 1.125rem);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.error-status {
+  margin-top: 1.25rem;
+}
+
+.error-status-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.error-status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ei-warn);
+  box-shadow: 0 0 0 3px rgb(242 165 22 / 22%);
+  animation: error-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes error-pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgb(242 165 22 / 6%);
+  }
+}
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+
+.error-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 1.25rem;
+  font-weight: 600;
+}
+
+/* Phones: full-width, thumb-sized actions. */
+@container (max-width: 440px) {
+  .error-actions .btn {
+    flex: 1 1 100%;
+  }
+}
+
+.error-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 1.5rem;
+  padding: 0.6rem 0.75rem 0.6rem 0.9rem;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-subtle);
+}
+
+.error-reference-label {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.error-reference-value {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  word-break: break-all;
+}
+
+/* --- illustration palette ---------------------------------------------------------- */
+
+.error-illustration .ei-top { fill: var(--ei-top); }
+.error-illustration .ei-left { fill: var(--ei-left); }
+.error-illustration .ei-right { fill: var(--ei-right); }
+.error-illustration .ei-block polygon {
+  stroke: var(--ei-edge);
+  stroke-width: 0.75;
+  stroke-linejoin: round;
+}
+.error-illustration .ei-block-ground .ei-top { fill: var(--ei-ground-top); }
+.error-illustration .ei-block-accent .ei-top { fill: var(--ei-accent-light); }
+.error-illustration .ei-block-accent .ei-left { fill: var(--ei-accent); }
+.error-illustration .ei-block-accent .ei-right { fill: var(--ei-accent-deep); }
+.error-illustration .ei-block-cone .ei-top { fill: #f7c25a; }
+.error-illustration .ei-block-cone .ei-left { fill: #e09412; }
+.error-illustration .ei-block-cone .ei-right { fill: #c27c0a; }
+.error-illustration .ei-inner { fill: var(--ei-inner); }
+.error-illustration .ei-seam {
+  fill: none;
+  stroke: var(--ei-line);
+  stroke-width: 0.75;
+  opacity: 0.55;
+}
+.error-illustration .ei-route {
+  fill: none;
+  stroke: var(--ei-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.5 8;
+}
+.error-illustration .ei-accent { fill: var(--ei-accent); }
+.error-illustration .ei-accent-deep { fill: var(--ei-accent-deep); }
+.error-illustration .ei-accent-soft { fill: var(--ei-accent-soft); }
+.error-illustration .ei-accent-soft-solid { fill: var(--ei-accent-light); opacity: 0.75; }
+.error-illustration .ei-pin { fill: var(--ei-accent); }
+.error-illustration .ei-pole { fill: var(--ei-line-strong); }
+.error-illustration .ei-card {
+  fill: var(--ei-surface);
+  stroke: var(--ei-line);
+  stroke-width: 1;
+}
+.error-illustration .ei-card-line {
+  stroke: var(--ei-line);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.error-illustration .ei-surface { fill: var(--ei-surface); }
+.error-illustration .ei-shadow { fill: var(--ei-shadow); }
+.error-illustration .ei-glyph {
+  fill: var(--ei-accent-deep);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 800;
+}
+.error-illustration .ei-ring {
+  fill: none;
+  stroke: var(--ei-accent);
+  stroke-opacity: 0.35;
+  stroke-width: 1.5;
+}
+.error-illustration .ei-ring-dashed {
+  stroke-dasharray: 3 6;
+  stroke-opacity: 0.25;
+}
+.error-illustration .ei-sheen { fill: #ffffff; opacity: 0.14; }
+.error-illustration .ei-shackle {
+  fill: none;
+  stroke: var(--ei-line-strong);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.error-illustration .ei-vent {
+  stroke: var(--ei-vent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.error-illustration .ei-cycle {
+  fill: none;
+  stroke: var(--ei-accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.error-illustration .ei-warn,
+.error-illustration .ei-cone { fill: var(--ei-warn); }
+.error-illustration .ei-stripe { fill: #fff7e3; }
+.error-illustration .ei-alert { fill: var(--ei-alert); }
+.error-illustration .ei-teal { fill: var(--ei-teal); }
+.error-illustration .ei-stop-light { stop-color: var(--ei-accent-light); }
+.error-illustration .ei-stop-deep { stop-color: var(--ei-accent-deep); }
+
+/* One slow drift on the accent pieces — nothing else moves. */
+.error-illustration .ei-float {
+  animation: error-float 6s ease-in-out infinite;
+}
+
+@keyframes error-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .error-layout,
+  .error-status-dot,
+  .error-illustration .ei-float {
+    animation: none;
+  }
+}
+
+/* Windows high contrast: drop the gradient text so the number stays visible. */
+@media (forced-colors: active) {
+  .error-code {
+    background: none;
+    -webkit-text-fill-color: CanvasText;
+    color: CanvasText;
+  }
+}
+
+/* --- frames ---------------------------------------------------------------------- */
+
+/* Inside the shell: the page area's own padding applies; a little air. */
+.error-frame-shell {
+  padding-block: clamp(0.5rem, 3vw, 2.5rem);
+}
+
+/* Public: the careers look — navy bar, blue-grey page. */
+.error-frame-public {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.error-frame-public .error-title {
+  color: var(--cr-heading);
+}
+
+.error-frame-public .error-description {
+  color: var(--cr-body);
+}
+
+.error-frame-public .error-brand .wordmark {
+  color: #ffffff;
+}
+
+.error-frame-public .error-brand .wordmark-z {
+  color: #4cb8ea;
+}
+
+/* Standalone (staff, outside the shell): neutral page, slim top bar. */
+.error-frame-standalone {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse 60% 40% at 70% 0%, var(--color-primary-soft), transparent 70%),
+    var(--color-bg);
+}
+
+.error-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+  padding: 0.5rem clamp(1rem, 4vw, 2.5rem);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.error-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  width: 100%;
+  padding: clamp(1.5rem, 6vw, 4.5rem) clamp(1rem, 4vw, 2.5rem);
+}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Avatar } from "../../../shared/components/Avatar";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -182,16 +182,14 @@ function MyConversation() {
       void queryClient.invalidateQueries({ queryKey: MINE_KEY });
     },
     onError: (err) =>
-      setError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+      setError(describeError(err)),
   });
 
   if (conversationQuery.isPending) return <SkeletonCard lines={5} />;
   if (conversationQuery.isError) {
     return (
       <Alert>
-        {conversationQuery.error instanceof ApiError
-          ? conversationQuery.error.message
-          : "Could not load your conversation."}
+        {describeError(conversationQuery.error, "Could not load your conversation.")}
       </Alert>
     );
   }
@@ -261,16 +259,14 @@ function AdminInbox() {
       void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY });
     },
     onError: (err) =>
-      setError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+      setError(describeError(err)),
   });
 
   if (conversationsQuery.isPending) return <SkeletonCard lines={5} />;
   if (conversationsQuery.isError) {
     return (
       <Alert>
-        {conversationsQuery.error instanceof ApiError
-          ? conversationsQuery.error.message
-          : "Could not load conversations."}
+        {describeError(conversationsQuery.error, "Could not load conversations.")}
       </Alert>
     );
   }

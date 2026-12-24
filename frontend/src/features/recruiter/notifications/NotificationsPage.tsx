@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -142,7 +142,7 @@ export function NotificationsPage() {
       void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not delete the notification.", "error");
+      showToast(describeError(err, "Could not delete the notification."), "error");
       setPendingDelete(null);
     },
   });
@@ -252,7 +252,7 @@ export function NotificationsPage() {
           {receivedQuery.isPending && <SkeletonList rows={6} />}
           {receivedQuery.isError && (
             <Alert>
-              {receivedQuery.error instanceof ApiError ? receivedQuery.error.message : "Could not load notifications."}
+              {describeError(receivedQuery.error, "Could not load notifications.")}
             </Alert>
           )}
 
@@ -304,7 +304,7 @@ export function NotificationsPage() {
         <>
           {sentQuery.isPending && <SkeletonList rows={6} />}
           {sentQuery.isError && (
-            <Alert>{sentQuery.error instanceof ApiError ? sentQuery.error.message : "Could not load sent messages."}</Alert>
+            <Alert>{describeError(sentQuery.error, "Could not load sent messages.")}</Alert>
           )}
 
           {sentQuery.isSuccess && sentQuery.data.length === 0 && (
@@ -478,7 +478,7 @@ function AnnouncementComposer({
         token,
       ),
     onSuccess: (result) => onSent(result.recipients_notified),
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setError(describeError(err)),
   });
 
   function toggleUser(id: string) {
@@ -611,7 +611,7 @@ function DirectMessageComposer({
   const sendMutation = useMutation({
     mutationFn: () => sendDirectMessage({ recipient_user_id: recipientId, title, message }, token),
     onSuccess: onSent,
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setError(describeError(err)),
   });
 
   function handleSubmit(event: FormEvent) {

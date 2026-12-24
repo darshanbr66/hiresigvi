@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { useId, useState, type FormEvent } from "react";
+import { describeError, describeErrorWithWait, fieldErrorsFrom, otherIssuesMessage } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
+import { FieldError } from "../../../shared/components/FieldError";
+import { FormErrorSummary, type FormIssue } from "../../../shared/components/FormErrorSummary";
+import { useFormErrorFocus } from "../../../shared/hooks/useFormErrorFocus";
+import { labelWithWait, useRetryAfter } from "../../../shared/hooks/useRetryAfter";
+import { fieldAria } from "../../../shared/lib/fieldAria";
 import { Modal } from "../../../shared/components/Modal";
 import { useToast } from "../../../shared/components/ToastContext";
 import { useAuth } from "../../auth/AuthContext";
@@ -17,8 +22,25 @@ import { PasswordResetModal } from "../../auth/PasswordResetModal";
 import { controlCenterApi } from "../controlCenter/api";
 import { useSelectedOrganization } from "../controlCenter/SelectedOrganization";
 import { Toggle } from "../controlCenter/Toggle";
-import { errorMessage } from "../controlCenter/ui";
 import type { OrganizationStats } from "../../../types/controlCenter";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
+
+/** The registration form's fields, by the API's field names. */
+const ORG_FIELDS = {
+  name: "name",
+  slug: "slug",
+  admin_full_name: "admin_full_name",
+  admin_email: "admin_email",
+  admin_password: "admin_password",
+} as const;
+type OrgField = (typeof ORG_FIELDS)[keyof typeof ORG_FIELDS];
+const ORG_FIELD_LABELS: [OrgField, string][] = [
+  ["name", "Organization name"],
+  ["slug", "Slug"],
+  ["admin_full_name", "Admin full name"],
+  ["admin_email", "Admin email"],
+  ["admin_password", "Admin temporary password"],
+];
 
 const ORGANIZATIONS_QUERY_KEY = ["admin", "organizations"];
 const DIRECTORY_QUERY_KEY = ["control-center", "directory"];
@@ -43,7 +65,7 @@ function StatusCell({ org, stats }: { org: OrganizationResponse; stats: Organiza
       void queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: DIRECTORY_QUERY_KEY });
     },
-    onError: (error) => showToast(errorMessage(error, "The status could not be changed."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "The status could not be changed."), "error"),
     onSettled: () => setOptimistic(null),
   });
   return (
@@ -78,7 +100,7 @@ function CareersContactCell({ org }: { org: OrganizationResponse }) {
       setError(null);
       void queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Could not save."),
+    onError: (err) => setError(describeError(err, "Could not save.")),
   });
 
   if (!editing) {
@@ -162,12 +184,10 @@ function OrgAdminsDialog({ org, onClose }: { org: OrganizationResponse; onClose:
 
   return (
     <Modal title={`Org admins — ${org.name}`} onClose={onClose} wide>
-      {adminsQuery.isPending && <p role="status">Loading admins…</p>}
+      {adminsQuery.isPending && <PendingPlaceholder><p role="status">Loading admins…</p></PendingPlaceholder>}
       {adminsQuery.isError && (
         <Alert>
-          {adminsQuery.error instanceof ApiError
-            ? adminsQuery.error.message
-            : "Could not load this organization's admins."}
+          {describeError(adminsQuery.error, "Could not load this organization's admins.")}
         </Alert>
       )}
       {adminsQuery.isSuccess &&
@@ -250,6 +270,25 @@ export function OrganizationsPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [justCreatedSlug, setJustCreatedSlug] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<OrgField, string>>>({});
+  const { summaryRef, focusProblems } = useFormErrorFocus();
+  // Admin changes are rate limited; a 429 says how long to wait.
+  const retryWait = useRetryAfter();
+  const fieldIds: Record<OrgField, string> = {
+    name: useId(),
+    slug: useId(),
+    admin_full_name: useId(),
+    admin_email: useId(),
+    admin_password: useId(),
+  };
+  const formIssues: FormIssue[] = ORG_FIELD_LABELS.flatMap(([key, label]) =>
+    fieldErrors[key] ? [{ fieldId: fieldIds[key], label, message: fieldErrors[key] as string }] : [],
+  );
+  /** Edits a field and drops the server's complaint about it. */
+  function edit(key: OrgField, setter: (value: string) => void, value: string) {
+    setter(value);
+    if (fieldErrors[key]) setFieldErrors(({ [key]: _dropped, ...rest }) => rest);
+  }
   const [adminsOrg, setAdminsOrg] = useState<OrganizationResponse | null>(null);
 
   const createOrgMutation = useMutation({
@@ -272,11 +311,22 @@ export function OrganizationsPage() {
       setAdminEmail("");
       setAdminPassword("");
       setFormError(null);
+      setFieldErrors({});
       void queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY });
     },
     onError: (err) => {
       setJustCreatedSlug(null);
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      retryWait.noteError(err);
+      const { fieldErrors: placed, others } = fieldErrorsFrom(err, ORG_FIELDS);
+      const invalid = ORG_FIELD_LABELS.map(([key]) => key).filter((key) => placed[key]);
+      setFieldErrors(placed);
+      if (invalid.length > 0) {
+        // Each problem under its own field, once.
+        setFormError(otherIssuesMessage(others));
+        focusProblems(invalid.map((key) => fieldIds[key]));
+        return;
+      }
+      setFormError(describeError(err, "Could not create the organization."));
     },
   });
 
@@ -292,12 +342,10 @@ export function OrganizationsPage() {
         <p className="muted">Every tenant on the platform, with live counts. Users are shown as active / total.</p>
       </section>
 
-      {organizationsQuery.isPending && <p role="status">Loading organizations…</p>}
+      {organizationsQuery.isPending && <PendingPlaceholder><p role="status">Loading organizations…</p></PendingPlaceholder>}
       {organizationsQuery.isError && (
         <Alert>
-          {organizationsQuery.error instanceof ApiError
-            ? organizationsQuery.error.message
-            : "Could not load organizations."}
+          {describeError(organizationsQuery.error, "Could not load organizations.")}
         </Alert>
       )}
 
@@ -375,70 +423,99 @@ export function OrganizationsPage() {
           in and invite the rest of their team from the Users page.
         </p>
         <form onSubmit={handleSubmit} noValidate>
+          <FormErrorSummary ref={summaryRef} issues={formIssues} />
           <label className="field">
-            <span>Organization name</span>
+            <span id={`${fieldIds.name}-label`}>Organization name</span>
             <input
+              aria-labelledby={`${fieldIds.name}-label`}
+              {...fieldAria(fieldIds.name, fieldErrors.name)}
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => edit("name", setName, e.target.value)}
               disabled={createOrgMutation.isPending}
             />
+            <FieldError fieldId={fieldIds.name} message={fieldErrors.name} />
           </label>
 
           <label className="field">
-            <span>Slug</span>
+            <span id={`${fieldIds.slug}-label`}>Slug</span>
             <input
+              aria-labelledby={`${fieldIds.slug}-label`}
+              {...fieldAria(fieldIds.slug, fieldErrors.slug, `${fieldIds.slug}-hint`)}
               required
               pattern="^[a-z0-9]+(-[a-z0-9]+)*$"
               placeholder="acme-corp"
               value={slug}
-              onChange={(e) => setSlug(e.target.value)}
+              onChange={(e) => edit("slug", setSlug, e.target.value)}
               disabled={createOrgMutation.isPending}
             />
-            <span className="field-hint">Lowercase letters, digits, and single hyphens only.</span>
+            <FieldError fieldId={fieldIds.slug} message={fieldErrors.slug} />
+            <span id={`${fieldIds.slug}-hint`} className="field-hint">
+              Lowercase letters, digits, and single hyphens only.
+            </span>
           </label>
 
           <label className="field">
-            <span>Admin full name</span>
+            <span id={`${fieldIds.admin_full_name}-label`}>Admin full name</span>
             <input
+              aria-labelledby={`${fieldIds.admin_full_name}-label`}
+              {...fieldAria(fieldIds.admin_full_name, fieldErrors.admin_full_name)}
               required
               value={adminFullName}
-              onChange={(e) => setAdminFullName(e.target.value)}
+              onChange={(e) => edit("admin_full_name", setAdminFullName, e.target.value)}
               disabled={createOrgMutation.isPending}
             />
+            <FieldError fieldId={fieldIds.admin_full_name} message={fieldErrors.admin_full_name} />
           </label>
 
           <label className="field">
-            <span>Admin email</span>
+            <span id={`${fieldIds.admin_email}-label`}>Admin email</span>
             <input
+              aria-labelledby={`${fieldIds.admin_email}-label`}
+              {...fieldAria(fieldIds.admin_email, fieldErrors.admin_email)}
               type="email"
               required
               value={adminEmail}
-              onChange={(e) => setAdminEmail(e.target.value)}
+              onChange={(e) => edit("admin_email", setAdminEmail, e.target.value)}
               disabled={createOrgMutation.isPending}
             />
+            <FieldError fieldId={fieldIds.admin_email} message={fieldErrors.admin_email} />
           </label>
 
           <label className="field">
-            <span>Admin temporary password</span>
+            <span id={`${fieldIds.admin_password}-label`}>Admin temporary password</span>
             <input
+              aria-labelledby={`${fieldIds.admin_password}-label`}
+              {...fieldAria(fieldIds.admin_password, fieldErrors.admin_password, `${fieldIds.admin_password}-hint`)}
               type="password"
               required
               minLength={10}
               value={adminPassword}
-              onChange={(e) => setAdminPassword(e.target.value)}
+              onChange={(e) => edit("admin_password", setAdminPassword, e.target.value)}
               disabled={createOrgMutation.isPending}
             />
-            <span className="field-hint">At least 10 characters.</span>
+            <FieldError fieldId={fieldIds.admin_password} message={fieldErrors.admin_password} />
+            <span id={`${fieldIds.admin_password}-hint`} className="field-hint">
+              At least 10 characters.
+            </span>
           </label>
 
-          {formError && <Alert>{formError}</Alert>}
+          {formError && (
+            <Alert>
+              {formError}
+              {retryWait.notice && ` ${retryWait.notice}`}
+            </Alert>
+          )}
           {justCreatedSlug && (
             <Alert variant="success">Organization "{justCreatedSlug}" created.</Alert>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={createOrgMutation.isPending}>
-            {createOrgMutation.isPending ? "Creating…" : "Create organization"}
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={createOrgMutation.isPending || retryWait.waiting}
+          >
+            {createOrgMutation.isPending ? "Creating…" : labelWithWait("Create organization", retryWait.remaining)}
           </button>
         </form>
       </section>

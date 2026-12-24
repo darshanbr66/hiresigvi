@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -136,7 +136,7 @@ export function DepartmentsHierarchy() {
       void queryClient.invalidateQueries({ queryKey: DEPARTMENTS_KEY });
     },
     onError: (err) => {
-      setDeptFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeptFormError(describeError(err));
     },
   });
 
@@ -150,7 +150,7 @@ export function DepartmentsHierarchy() {
       void queryClient.invalidateQueries({ queryKey: DEPARTMENTS_KEY });
     },
     onError: (err) => {
-      setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeleteError(describeError(err));
     },
   });
 
@@ -197,7 +197,7 @@ export function DepartmentsHierarchy() {
       void queryClient.invalidateQueries({ queryKey: DEPARTMENTS_KEY });
     },
     onError: (err) => {
-      setEmployeeFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setEmployeeFormError(describeError(err));
     },
   });
 
@@ -210,7 +210,7 @@ export function DepartmentsHierarchy() {
       void queryClient.invalidateQueries({ queryKey: DEPARTMENTS_KEY });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not move that employee.", "error");
+      showToast(describeError(err, "Could not move that employee."), "error");
     },
   });
 
@@ -231,7 +231,7 @@ export function DepartmentsHierarchy() {
     onError: (err, _orderedIds, context) => {
       if (context?.previous) queryClient.setQueryData(EMPLOYEES_KEY, context.previous);
       showToast(
-        err instanceof ApiError ? err.message : "Could not save the new order. It was restored.",
+        describeError(err, "Could not save the new order. It was restored."),
         "error",
       );
     },
@@ -249,7 +249,7 @@ export function DepartmentsHierarchy() {
       void queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not update that employee.", "error");
+      showToast(describeError(err, "Could not update that employee."), "error");
     },
   });
 
@@ -267,7 +267,7 @@ export function DepartmentsHierarchy() {
       void queryClient.invalidateQueries({ queryKey: DEPARTMENTS_KEY });
     },
     onError: (err) => {
-      setRemoveError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setRemoveError(describeError(err));
     },
   });
 
@@ -294,9 +294,7 @@ export function DepartmentsHierarchy() {
   if (departmentsQuery.isError) {
     return (
       <Alert>
-        {departmentsQuery.error instanceof ApiError
-          ? departmentsQuery.error.message
-          : "Could not load the department hierarchy."}
+        {describeError(departmentsQuery.error, "Could not load the department hierarchy.")}
       </Alert>
     );
   }

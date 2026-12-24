@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { Alert } from "../../../shared/components/Alert";
 import { Avatar } from "../../../shared/components/Avatar";
@@ -20,6 +20,7 @@ import { AddResumeAndRoleModal } from "./AddResumeAndRoleModal";
 import { CandidateJourney } from "./CandidateJourney";
 import { GrantReapplyModal } from "./GrantReapplyModal";
 import { canGrantReapply as hasReapplyGrantRole } from "./reapplyPermission";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
 
 function formatDay(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -66,7 +67,7 @@ export function CandidateDetailPage() {
       const { blob, filename: serverFilename } = await downloadResume(applicationId, token);
       triggerBlobDownload(blob, serverFilename ?? filename);
     } catch (err) {
-      setDownloadError(err instanceof ApiError ? err.message : "Could not download the resume.");
+      setDownloadError(describeError(err, "Could not download the resume."));
     } finally {
       setDownloadingId(null);
     }
@@ -84,9 +85,7 @@ export function CandidateDetailPage() {
   if (candidateQuery.isError || !candidateQuery.data) {
     return (
       <Alert>
-        {candidateQuery.error instanceof ApiError
-          ? candidateQuery.error.message
-          : "Candidate not found."}
+        {describeError(candidateQuery.error, "Candidate not found.")}
       </Alert>
     );
   }
@@ -214,7 +213,7 @@ export function CandidateDetailPage() {
       <div className="detail-grid">
         <section className="card">
           <h2>Applications</h2>
-          {applicationsQuery.isPending && <p role="status">Loading applications…</p>}
+          {applicationsQuery.isPending && <PendingPlaceholder><p role="status">Loading applications…</p></PendingPlaceholder>}
           {applicationsQuery.isError && <Alert>Could not load applications.</Alert>}
           {downloadError && <Alert>{downloadError}</Alert>}
 

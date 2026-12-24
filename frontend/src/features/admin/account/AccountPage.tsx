@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { PasswordInput } from "../../../shared/components/PasswordInput";
 import { Spinner } from "../../../shared/components/Spinner";
@@ -47,7 +47,7 @@ export function AccountPage() {
         accessToken as string,
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setError(describeError(err));
       setIsSaving(false);
       return;
     }

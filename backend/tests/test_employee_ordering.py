@@ -379,9 +379,12 @@ async def test_a_failure_part_way_leaves_the_previous_order_intact(
 
     # The renumbering has been flushed by the time the audit entry is written.
     monkeypatch.setattr(activity_service, "record_activity", failing_record_activity)
-    with pytest.raises(RuntimeError, match="audit log unavailable"):
-        await _reorder(client, headers, list(reversed(list(ids.values()))))
+    response = await _reorder(client, headers, list(reversed(list(ids.values()))))
     monkeypatch.undo()
+    # Answered as the generic 500 (app/core/middleware.py::UnhandledErrorMiddleware).
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert "audit log unavailable" not in response.text
 
     assert await _listed_names(client, headers, dept) == NAMES
     assert await _stored_orders(db_session, domain) == {"Rajesh": 1, "Yashaswini": 2, "Rajkumar": 3, "Darshan": 4}

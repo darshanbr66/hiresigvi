@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState, type ChangeEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
@@ -101,7 +101,7 @@ export function AssessmentForm({
       }
     },
     onError: (err) => {
-      setImportError(err instanceof ApiError ? err.message : "Could not read that file.");
+      setImportError(describeError(err, "Could not read that file."));
       setPreview(null);
     },
   });
@@ -211,7 +211,7 @@ export function AssessmentForm({
       </div>
 
       {questionsLocked && (
-        <Alert>
+        <Alert variant="info">
           {questionsLockedReason ??
             "Questions can't be changed once this assessment has been sent to a candidate. Create a new assessment instead."}
         </Alert>

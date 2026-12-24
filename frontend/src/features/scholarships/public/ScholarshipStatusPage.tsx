@@ -2,13 +2,14 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { Icon } from "../../../shared/components/Icon";
 import { SkeletonCard } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { APPLICATION_STATUS_LABELS, type ScholarshipApplicationStatus, type ScholarshipTrackingLink } from "../../../types/scholarship";
-import { fieldAria } from "../../careers/apply/fieldAria";
+import { fieldAria } from "../../../shared/lib/fieldAria";
 import { FormField } from "../../careers/apply/formFields";
 import { emailError } from "../../careers/apply/validation";
 import { getPublicOrganization } from "../../careers/api";
@@ -101,7 +102,7 @@ export function ScholarshipStatusPage() {
         </EmptyState>
       )}
       {query.isError && !notFound && (
-        <Alert>{query.error instanceof ApiError ? query.error.message : "Could not load your application."}</Alert>
+        <Alert>{describeError(query.error, "Could not load your application.")}</Alert>
       )}
       {data && (
         <section className="card job-section stack-sm" aria-labelledby="sch-status-title">
@@ -183,7 +184,7 @@ export function ScholarshipFindApplicationPage() {
       setCode("");
       setError(null);
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "We couldn't send the code. Please try again."),
+    onError: (err) => setError(describeError(err, "We couldn't send the code. Please try again.")),
   });
   const verify = useMutation({
     mutationFn: () => verifyTrackingLinkCode(slug, sentTo as string, code.trim()),
@@ -191,7 +192,7 @@ export function ScholarshipFindApplicationPage() {
       setLinks(data.links);
       setError(null);
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "We couldn't verify the code."),
+    onError: (err) => setError(describeError(err, "We couldn't verify the code.")),
   });
 
   function submitEmail(event: FormEvent) {

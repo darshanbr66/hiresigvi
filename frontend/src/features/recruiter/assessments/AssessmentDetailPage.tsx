@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
-import { SkeletonLines } from "../../../shared/components/Skeleton";
+import { Skeleton, SkeletonLines, SkeletonQuestions, SkeletonRegion } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
 import { Modal } from "../../../shared/components/Modal";
@@ -76,7 +77,7 @@ export function AssessmentDetailPage() {
       queryClient.setQueryData(["recruiter", "assessments", assessmentId], updated);
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "assessments"] });
     },
-    onError: (err) => showToast(err instanceof ApiError ? err.message : "Could not change the status.", "error"),
+    onError: (err) => showToast(describeError(err, "Could not change the status."), "error"),
   });
 
   const saveMutation = useMutation({
@@ -104,7 +105,7 @@ export function AssessmentDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "assessments"] });
     },
     onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setFormError(describeError(err));
     },
   });
 
@@ -137,9 +138,7 @@ export function AssessmentDetailPage() {
       )}
       {assessmentQuery.isError && canManage && (
         <Alert>
-          {assessmentQuery.error instanceof ApiError
-            ? assessmentQuery.error.message
-            : "Could not load this assessment."}
+          {describeError(assessmentQuery.error, "Could not load this assessment.")}
         </Alert>
       )}
 
@@ -297,7 +296,12 @@ export function AssessmentDetailPage() {
 
       {showPreview && (
         <Modal title="Candidate preview" onClose={() => setShowPreview(false)} wide>
-          {previewQuery.isPending && <p role="status">Loading…</p>}
+          {previewQuery.isPending && (
+            <SkeletonRegion label="Loading candidate preview" what="the preview" delayed>
+              <Skeleton height="0.85rem" width="45%" />
+              <SkeletonQuestions count={3} />
+            </SkeletonRegion>
+          )}
           {previewQuery.isError && <Alert>Could not load the preview.</Alert>}
           {previewQuery.isSuccess && (
             <div className="stack-sm">

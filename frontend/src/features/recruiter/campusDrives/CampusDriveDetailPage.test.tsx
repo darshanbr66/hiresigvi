@@ -131,6 +131,15 @@ describe("CampusDriveDetailPage — Candidates in this drive", () => {
     expect(screen.getByText("Showing 1–2 of 2 candidates")).toBeInTheDocument();
   });
 
+  it("shows a table-shaped skeleton, not plain text, while the candidates load", async () => {
+    list.mockReturnValue(new Promise(() => {}));
+    renderPage();
+
+    const region = await screen.findByRole("status", { name: "Loading candidates" });
+    expect(region.querySelector(".skeleton-table")).not.toBeNull();
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  });
+
   it("searches by name, email or phone on the server, debounced", async () => {
     renderPage();
     await screen.findByText("Candidate 1");

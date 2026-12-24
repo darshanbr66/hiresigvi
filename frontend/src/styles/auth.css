@@ -121,6 +121,13 @@
   line-height: 1.5;
 }
 
+/* LoginPage: the session is still being restored */
+.signin-checking {
+  margin: -1rem 0 1.5rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
 .signin-form {
   display: flex;
   flex-direction: column;

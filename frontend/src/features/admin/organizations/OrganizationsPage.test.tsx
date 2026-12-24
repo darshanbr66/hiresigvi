@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../lib/apiClient";
+import { friendlyMessage } from "../../../lib/apiErrors";
 import { ToastProvider } from "../../../shared/components/ToastContext";
 import type { OrganizationResponse, UserResponse } from "../../../types/auth";
 import * as authApi from "../../auth/api";
@@ -110,5 +111,60 @@ describe("OrganizationsPage: Org Admin password reset", () => {
     const dialog = await submitReset(await openAdmins());
 
     expect(await dialog.findByText("Organization admin not found.")).toBeInTheDocument();
+  });
+});
+
+describe("OrganizationsPage: register a new organization — errors", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(authApi, "listOrganizations").mockResolvedValue([org]);
+    vi.spyOn(controlCenterApi, "directory").mockResolvedValue([]);
+  });
+
+  function validation(details: { field: string; message: string }[]) {
+    return new ApiError(
+      friendlyMessage({ status: 422, code: "validation_error", message: "Request validation failed.", details }),
+      422,
+      "validation_error",
+      details,
+    );
+  }
+
+  it("shows each problem under its field, with a summary that takes focus", async () => {
+    vi.spyOn(authApi, "createOrganization").mockRejectedValue(
+      validation([
+        { field: "slug", message: "String should match pattern '^[a-z0-9]+(-[a-z0-9]+)*$'" },
+        { field: "admin_password", message: "String should have at least 10 characters" },
+      ]),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Create organization" }));
+
+    const summary = await screen.findByRole("group", { name: "Please fix 2 problems before continuing" });
+    expect(summary).toHaveFocus();
+    const password = screen.getByLabelText("Admin temporary password");
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(password).toHaveAccessibleDescription("Use at least 10 characters. At least 10 characters.");
+    expect(screen.getByLabelText("Slug")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText(/Please check the form/)).not.toBeInTheDocument();
+  });
+
+  it("holds the button for the admin rate limit's wait and says when to retry", async () => {
+    const create = vi.spyOn(authApi, "createOrganization").mockRejectedValue(
+      new ApiError(
+        "Too many administrative changes in a short time. Wait a minute and try again.",
+        429,
+        "admin_rate_limited",
+        [],
+        null,
+        { retryAfterSeconds: 45 },
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Create organization" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("You can try again in 45 seconds.");
+    expect(screen.getByRole("button", { name: /^Create organization \(0:(45|44)\)$/ })).toBeDisabled();
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

@@ -7,7 +7,8 @@ import { useAuth } from "../../auth/AuthContext";
 import { controlCenterApi } from "./api";
 import { EventHistory, IdentitySearch, lifecycleKey, LifecycleTotalsCards, PAGE_SIZE } from "./lifecycleParts";
 import { OrganizationSelector, RequireOrganization } from "./SelectedOrganization";
-import { errorMessage, formatDateTime, humanize, PageHeader, Pill, QueryState } from "./ui";
+import { formatDateTime, humanize, PageHeader, Pill, QueryState } from "./ui";
+import { describeErrorWithWait } from "../../../lib/describeError";
 
 type Tab = "records" | "applications" | "deletions" | "permissions" | "failures" | "cleanup" | "legacy";
 
@@ -108,7 +109,7 @@ function Totals({ organization }: { organization: AdminOrganization }) {
       );
       void queryClient.invalidateQueries({ queryKey: lifecycleKey(organization.id) });
     },
-    onError: (error) => showToast(errorMessage(error, "Backfill failed."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "Backfill failed."), "error"),
   });
   return (
     <section className="stack-sm">
@@ -148,7 +149,7 @@ function CleanupTasks({ organization }: { organization: AdminOrganization }) {
       );
       void queryClient.invalidateQueries({ queryKey: lifecycleKey(organization.id) });
     },
-    onError: (error) => showToast(errorMessage(error, "Retry failed."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "Retry failed."), "error"),
   });
   return (
     <section className="card">

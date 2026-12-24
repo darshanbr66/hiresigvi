@@ -1,0 +1,127 @@
+/* ConnectionBanner (shared/components/ConnectionBanner.tsx): one slim notice,
+   pinned top-centre over every surface, while the API can't be reached.
+   Amber — a temporary condition, not an error the user caused — on the
+   raised surface, so it reads the same on the public site and in the
+   dashboard, light or dark. Above page chrome and toasts, below the startup
+   screen (loading.css). */
+
+.connection-banner-region {
+  position: fixed;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 400;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  pointer-events: none;
+}
+
+.connection-banner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.85rem;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-popover);
+  color: var(--color-text);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  animation: connection-banner-in 0.18s ease-out;
+}
+
+.connection-banner-warn {
+  border-color: color-mix(in srgb, var(--color-warn-text) 35%, var(--color-border));
+}
+
+.connection-banner-ok {
+  padding-right: 0.95rem;
+  border-color: var(--color-success-border, var(--color-border));
+  color: var(--color-success-text);
+}
+
+.connection-banner-ok .connection-banner-text strong {
+  color: var(--color-success-text);
+}
+
+.connection-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-warn-text);
+  flex-shrink: 0;
+}
+
+.connection-banner-text {
+  margin: 0;
+}
+
+.connection-banner-text strong {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.connection-banner-progress {
+  color: var(--color-text-muted);
+}
+
+.connection-banner-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.connection-banner-action:hover:not(:disabled) {
+  background: var(--color-warn-bg);
+}
+
+.connection-banner-action:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.connection-banner-action:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@keyframes connection-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 560px) {
+  .connection-banner {
+    border-radius: var(--radius-md, 8px);
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection-banner {
+    animation: none;
+  }
+}
+
+/* PendingPlaceholder's outage state (shared/components/PendingPlaceholder.tsx):
+   in place of a skeleton that would otherwise wait out the whole outage. */
+.content-unavailable {
+  width: 100%;
+}

@@ -1,18 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError, fieldErrorsFrom, otherIssuesMessage } from "../../../lib/describeError";
 import { ActionsMenu, type ActionsMenuItem } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import type { IconName } from "../../../shared/components/Icon";
 import { Modal } from "../../../shared/components/Modal";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { FieldError } from "../../../shared/components/FieldError";
+import { FormErrorSummary, type FormIssue } from "../../../shared/components/FormErrorSummary";
 import { Pagination } from "../../../shared/components/Pagination";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
 import { useClientPagination } from "../../../shared/hooks/useClientPagination";
+import { useFormErrorFocus } from "../../../shared/hooks/useFormErrorFocus";
+import { fieldAria } from "../../../shared/lib/fieldAria";
 import {
   EMPLOYMENT_TYPE_LABELS,
   EMPLOYMENT_TYPES,
@@ -31,6 +36,26 @@ import {
 } from "./employmentDetails";
 
 const JOBS_QUERY_KEY = ["recruiter", "jobs"];
+
+/** The job form's own fields, by the server's field name — where a
+ * validation error from the API is shown inline. Issues for anything else
+ * (the employment details) stay in the form-level message. */
+const JOB_FORM_FIELDS = {
+  title: "title",
+  department: "department",
+  location: "location",
+  openings_count: "openingsCount",
+  description: "description",
+} as const;
+type JobFormField = (typeof JOB_FORM_FIELDS)[keyof typeof JOB_FORM_FIELDS];
+/** In form order, with the visible labels the error summary uses. */
+const JOB_FORM_LABELS: [JobFormField, string][] = [
+  ["title", "Title"],
+  ["department", "Department"],
+  ["location", "Location"],
+  ["openingsCount", "Number of openings"],
+  ["description", "Job Description"],
+];
 
 const STATUS_BADGE_CLASS: Record<JobStatus, string> = {
   DRAFT: "badge-inactive",
@@ -162,6 +187,31 @@ export function JobsPage() {
   const [form, setForm] = useState<JobFormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [openingsError, setOpeningsError] = useState<string | null>(null);
+  const [serverFieldErrors, setServerFieldErrors] = useState<Partial<Record<JobFormField, string>>>({});
+  const { summaryRef, focusProblems } = useFormErrorFocus();
+  const fieldIds: Record<JobFormField, string> = {
+    title: useId(),
+    department: useId(),
+    location: useId(),
+    openingsCount: useId(),
+    description: useId(),
+  };
+  const fieldErrors: Partial<Record<JobFormField, string>> = {
+    ...serverFieldErrors,
+    ...(openingsError ? { openingsCount: openingsError } : {}),
+  };
+  const formIssues: FormIssue[] = JOB_FORM_LABELS.filter(([key]) => fieldErrors[key]).map(([key, label]) => ({
+    fieldId: fieldIds[key],
+    label,
+    message: fieldErrors[key] as string,
+  }));
+  /** Updates one field and drops the server's complaint about it. */
+  function setField<K extends keyof JobFormState>(key: K, value: JobFormState[K], field?: JobFormField) {
+    setForm((current) => ({ ...current, [key]: value }));
+    if (field && serverFieldErrors[field]) {
+      setServerFieldErrors(({ [field]: _dropped, ...rest }) => rest);
+    }
+  }
   const [pendingClose, setPendingClose] = useState<JobResponse | null>(null);
   // The job whose status just changed: its row flashes and its badge pops once.
   const [flashJobId, setFlashJobId] = useState<string | null>(null);
@@ -174,6 +224,7 @@ export function JobsPage() {
     setForm(EMPTY_FORM);
     setFormError(null);
     setOpeningsError(null);
+    setServerFieldErrors({});
     setShowForm(true);
   }
 
@@ -182,6 +233,7 @@ export function JobsPage() {
     setForm(jobToFormState(job));
     setFormError(null);
     setOpeningsError(null);
+    setServerFieldErrors({});
     setShowForm(true);
   }
 
@@ -213,7 +265,18 @@ export function JobsPage() {
       void queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY });
     },
     onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      const { fieldErrors: placed, others } = fieldErrorsFrom(err, JOB_FORM_FIELDS);
+      const invalid = JOB_FORM_LABELS.map(([key]) => key).filter((key) => placed[key]);
+      if (invalid.length === 0) {
+        setServerFieldErrors({});
+        setFormError(describeError(err, editingJob ? "Could not save the job." : "Could not create the job."));
+        return;
+      }
+      // Each problem under its own field; only what no field shows stays
+      // in the form-level message, so nothing is said twice.
+      setServerFieldErrors(placed);
+      setFormError(otherIssuesMessage(others));
+      focusProblems(invalid.map((key) => fieldIds[key]));
     },
   });
 
@@ -246,7 +309,11 @@ export function JobsPage() {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!validateOpenings(form.openingsCount)) return;
+    if (!validateOpenings(form.openingsCount)) {
+      focusProblems([fieldIds.openingsCount]);
+      return;
+    }
+    setFormError(null);
     saveMutation.mutate();
   }
 
@@ -268,7 +335,7 @@ export function JobsPage() {
       void queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY });
     },
     onError: (err) => {
-      setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeleteError(describeError(err));
     },
   });
 
@@ -351,7 +418,7 @@ export function JobsPage() {
       )}
       {jobsQuery.isError && canManageJobs && (
         <Alert>
-          {jobsQuery.error instanceof ApiError ? jobsQuery.error.message : "Could not load jobs."}
+          {describeError(jobsQuery.error, "Could not load jobs.")}
         </Alert>
       )}
 
@@ -484,33 +551,43 @@ export function JobsPage() {
       {canManageJobs && showForm && (
         <Modal title={editingJob ? `Edit ${editingJob.title}` : "Create a job"} onClose={closeForm}>
           <form onSubmit={handleSubmit}>
+            <FormErrorSummary ref={summaryRef} issues={formIssues} />
             <label className="field">
-              <span>Title</span>
+              <span id={`${fieldIds.title}-label`}>Title</span>
               <input
+                aria-labelledby={`${fieldIds.title}-label`}
+                {...fieldAria(fieldIds.title, fieldErrors.title)}
                 required
                 value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                onChange={(e) => setField("title", e.target.value, "title")}
                 disabled={saveMutation.isPending}
               />
+              <FieldError fieldId={fieldIds.title} message={fieldErrors.title} />
             </label>
 
             <div className="field-row">
               <label className="field">
-                <span>Department</span>
+                <span id={`${fieldIds.department}-label`}>Department</span>
                 <input
+                  aria-labelledby={`${fieldIds.department}-label`}
+                {...fieldAria(fieldIds.department, fieldErrors.department)}
                   value={form.department}
-                  onChange={(e) => setForm({ ...form, department: e.target.value })}
+                  onChange={(e) => setField("department", e.target.value, "department")}
                   disabled={saveMutation.isPending}
                 />
+                <FieldError fieldId={fieldIds.department} message={fieldErrors.department} />
               </label>
 
               <label className="field">
-                <span>Location</span>
+                <span id={`${fieldIds.location}-label`}>Location</span>
                 <input
+                  aria-labelledby={`${fieldIds.location}-label`}
+                {...fieldAria(fieldIds.location, fieldErrors.location)}
                   value={form.location}
-                  onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  onChange={(e) => setField("location", e.target.value, "location")}
                   disabled={saveMutation.isPending}
                 />
+                <FieldError fieldId={fieldIds.location} message={fieldErrors.location} />
               </label>
             </div>
 
@@ -536,27 +613,32 @@ export function JobsPage() {
               </label>
 
               <label className="field">
-                <span>Number of openings</span>
+                <span id={`${fieldIds.openingsCount}-label`}>Number of openings</span>
                 <input
+                  aria-labelledby={`${fieldIds.openingsCount}-label`}
+                  {...fieldAria(
+                    fieldIds.openingsCount,
+                    fieldErrors.openingsCount,
+                    fieldErrors.openingsCount ? undefined : "hint",
+                  )}
                   type="number"
                   min={1}
                   step={1}
                   required
                   value={form.openingsCount}
                   onChange={(e) => {
-                    setForm({ ...form, openingsCount: e.target.value });
+                    setField("openingsCount", e.target.value, "openingsCount");
                     if (openingsError) validateOpenings(e.target.value);
                   }}
                   onBlur={(e) => validateOpenings(e.target.value)}
                   disabled={saveMutation.isPending}
-                  aria-invalid={openingsError ? "true" : undefined}
                 />
-                {openingsError ? (
-                  <span className="field-hint" style={{ color: "var(--color-danger)" }}>
-                    {openingsError}
-                  </span>
+                {fieldErrors.openingsCount ? (
+                  <FieldError fieldId={fieldIds.openingsCount} message={fieldErrors.openingsCount} />
                 ) : (
-                  <span className="field-hint">How many positions are you hiring for this role?</span>
+                  <span id={`${fieldIds.openingsCount}-hint`} className="field-hint">
+                    How many positions are you hiring for this role?
+                  </span>
                 )}
               </label>
             </div>
@@ -572,7 +654,7 @@ export function JobsPage() {
 
             <label className="field">
               <span style={{ display: "flex", alignItems: "center", gap: "0.5rem", justifyContent: "space-between" }}>
-                Job Description
+                <span id={`${fieldIds.description}-label`}>Job Description</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -591,12 +673,15 @@ export function JobsPage() {
                 </button>
               </span>
               <textarea
+                aria-labelledby={`${fieldIds.description}-label`}
+                {...fieldAria(fieldIds.description, fieldErrors.description)}
                 required
                 rows={4}
                 value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                onChange={(e) => setField("description", e.target.value, "description")}
                 disabled={saveMutation.isPending}
               />
+              <FieldError fieldId={fieldIds.description} message={fieldErrors.description} />
               {!form.descriptionVisible && (
                 <span className="field-hint">
                   This description is saved but hidden from the public job page. Toggle "Visible to

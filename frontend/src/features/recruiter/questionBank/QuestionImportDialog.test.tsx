@@ -142,7 +142,8 @@ describe("QuestionImportDialog", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Import 1 question" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't complete this request.");
+    // A generic server failure is worded as what failed (describeError).
+    expect(await screen.findByRole("alert")).toHaveTextContent("The questions weren't imported. Please try again.");
     expect(onImported).not.toHaveBeenCalled();
     expect(screen.getByText(/ready to import/)).toBeInTheDocument();
   });

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { Alert } from "../../shared/components/Alert";
 import { Icon } from "../../shared/components/Icon";
 import type { MonitoringEventCreate } from "../../types/assessment";
@@ -10,6 +10,7 @@ import { MonitoringConsentScreen } from "./MonitoringConsentScreen";
 import { SubmissionSuccess } from "./SubmissionSuccess";
 import { useProctoring } from "./useProctoring";
 import { getAssessmentInvitation, sendMonitoringEvents, startAssessment, submitAssessment } from "./api";
+import { PendingPlaceholder } from "../../shared/components/PendingPlaceholder";
 
 /** Best-effort permission read — a combined audio+video request can't
  * distinguish which device was denied, so both flags fall back together;
@@ -93,12 +94,10 @@ export function AssessmentTakingPage() {
     <div className="public-page assess-page">
       <PublicHeader title={invitationQuery.data?.organization_name ?? "Careers"} />
       <div className="public-shell assess-shell">
-        {invitationQuery.isPending && <p role="status">Loading assessment…</p>}
+        {invitationQuery.isPending && <PendingPlaceholder><p role="status">Loading assessment…</p></PendingPlaceholder>}
         {invitationQuery.isError && (
           <Alert>
-            {invitationQuery.error instanceof ApiError
-              ? invitationQuery.error.message
-              : "This invitation link is no longer valid."}
+            {describeError(invitationQuery.error, "This invitation link is no longer valid.")}
           </Alert>
         )}
 
@@ -139,9 +138,7 @@ export function AssessmentTakingPage() {
                 </section>
                 {startMutation.isError && (
                   <Alert>
-                    {startMutation.error instanceof ApiError
-                      ? startMutation.error.message
-                      : "Could not start the assessment."}
+                    {describeError(startMutation.error, "Could not start the assessment.")}
                   </Alert>
                 )}
                 <MonitoringConsentScreen
@@ -207,9 +204,7 @@ export function AssessmentTakingPage() {
 
                 {submitMutation.isError && (
                   <Alert>
-                    {submitMutation.error instanceof ApiError
-                      ? submitMutation.error.message
-                      : "Could not submit your answers."}
+                    {describeError(submitMutation.error, "Could not submit your answers.")}
                   </Alert>
                 )}
 

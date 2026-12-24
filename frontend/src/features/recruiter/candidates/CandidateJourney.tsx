@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeErrorWithWait } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { SkeletonLines } from "../../../shared/components/Skeleton";
@@ -114,7 +114,7 @@ export function CandidateJourney({ candidateId }: { candidateId: string }) {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "applications"] });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not match the candidate.", "error");
+      showToast(describeErrorWithWait(err, "Could not match the candidate."), "error");
     },
   });
 

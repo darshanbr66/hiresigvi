@@ -647,6 +647,7 @@ async def test_per_client_rate_limit(client: AsyncClient, provider: FakeChatProv
     assert (first.status_code, second.status_code) == (200, 200)
     assert third.status_code == 429
     assert third.json()["error"]["code"] == "rate_limited"
+    assert 1 <= int(third.headers["retry-after"]) <= 60
     assert other_visitor.status_code == 200
     assert len(provider.calls) == 3  # the limited request never reached the model
 
@@ -676,6 +677,16 @@ def test_sliding_window_limiter_expires_old_hits() -> None:
     assert limiter.allow("other", now=20)
     assert limiter.allow("k", now=61)  # the first hit has left the window
     assert not limiter.allow("k", now=62)
+
+
+def test_sliding_window_limiter_reports_when_a_slot_frees() -> None:
+    limiter = SlidingWindowRateLimiter(limit=2, window_seconds=60)
+    limiter.allow("k", now=0)
+    limiter.allow("k", now=10)
+    assert not limiter.allow("k", now=20)
+    assert limiter.retry_after("k", now=20) == 40  # the hit at 0 leaves at 60
+    assert limiter.retry_after("k", now=59.2) == 1  # rounded up, never 0
+    assert limiter.retry_after("unknown", now=20) == 1
 
 
 def test_sliding_window_limiter_memory_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:

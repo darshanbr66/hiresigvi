@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { SkeletonTable } from "../../../shared/components/Skeleton";
@@ -146,18 +147,18 @@ export function ScholarshipEditorPage() {
         const listed = err.data?.problems;
         setProblems(Array.isArray(listed) ? listed.map(String) : []);
       } else {
-        setError("Unable to reach the server.");
+        setError(describeError(err));
       }
     },
   });
 
   if (!isNew && existing.isPending) return <SkeletonTable columns={2} />;
   if (!isNew && existing.isError) {
-    return <Alert>{existing.error instanceof ApiError ? existing.error.message : "Could not load the scholarship."}</Alert>;
+    return <Alert>{describeError(existing.error, "Could not load the scholarship.")}</Alert>;
   }
   if (!form) return null;
   if (existing.data?.status === "ARCHIVED") {
-    return <Alert>An archived scholarship can't be edited.</Alert>;
+    return <Alert variant="info">An archived scholarship can't be edited.</Alert>;
   }
 
   const value = form;

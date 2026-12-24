@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { EducationDocumentsCard } from "./EducationDocumentsCard";
 import { EducationReviewCard } from "./EducationReviewCard";
@@ -158,7 +158,7 @@ export function ApplicationDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "applications"] });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not update the status.", "error");
+      showToast(describeError(err, "Could not update the status."), "error");
     },
   });
 
@@ -170,7 +170,7 @@ export function ApplicationDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "applications"] });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not override the AI decision.", "error");
+      showToast(describeError(err, "Could not override the AI decision."), "error");
     },
   });
 
@@ -213,7 +213,7 @@ export function ApplicationDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "assessments"] });
     },
     onError: (err) => {
-      setRetestError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setRetestError(describeError(err));
     },
   });
 
@@ -273,7 +273,7 @@ export function ApplicationDetailPage() {
       const { blob, filename } = await downloadResume(applicationId, token);
       triggerBlobDownload(blob, filename ?? applicationQuery.data.resume_filename ?? "resume");
     } catch (err) {
-      setDownloadError(err instanceof ApiError ? err.message : "Could not download the resume.");
+      setDownloadError(describeError(err, "Could not download the resume."));
     } finally {
       setDownloading(false);
     }
@@ -294,9 +294,7 @@ export function ApplicationDetailPage() {
   if (applicationQuery.isError || !applicationQuery.data) {
     return (
       <Alert>
-        {applicationQuery.error instanceof ApiError
-          ? applicationQuery.error.message
-          : "Application not found."}
+        {describeError(applicationQuery.error, "Application not found.")}
       </Alert>
     );
   }
@@ -601,9 +599,7 @@ export function ApplicationDetailPage() {
                 </p>
                 {inviteMutation.isError && (
                   <Alert>
-                    {inviteMutation.error instanceof ApiError
-                      ? inviteMutation.error.message
-                      : "Could not assign the assessment."}
+                    {describeError(inviteMutation.error, "Could not assign the assessment.")}
                   </Alert>
                 )}
               </div>

@@ -34,10 +34,12 @@ def mutation_limiter() -> SlidingWindowRateLimiter:
 
 
 async def admin_mutation(user: User = Depends(get_current_super_admin)) -> User:
-    if not mutation_limiter().allow(str(user.id)):
+    limiter = mutation_limiter()
+    if not limiter.allow(str(user.id)):
         raise TooManyRequestsError(
             "Too many administrative changes in a short time. Wait a minute and try again.",
             code="admin_rate_limited",
+            retry_after=limiter.retry_after(str(user.id)),
         )
     return user
 

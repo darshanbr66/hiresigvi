@@ -8,6 +8,7 @@ the reason a global cap sits beside the per-client one. Move to Redis (already
 planned for Arq, CLAUDE.md § 3) if a shared budget is ever needed.
 """
 
+import math
 import time
 from collections import deque
 
@@ -43,6 +44,17 @@ class SlidingWindowRateLimiter:
             return False
         hits.append(now)
         return True
+
+    def retry_after(self, key: str, *, now: float | None = None) -> int:
+        """Whole seconds until `key` has room for one more hit (at least 1),
+        for the `Retry-After` header of the refusal `allow` just caused."""
+        now = time.monotonic() if now is None else now
+        hits = self._hits.get(key)
+        if not hits or len(hits) < self.limit:
+            return 1
+        # The slot frees when the hit `limit` places from the end ages out.
+        frees_at = hits[-self.limit] + self.window
+        return max(1, math.ceil(frees_at - now))
 
     def reset(self) -> None:
         self._hits.clear()

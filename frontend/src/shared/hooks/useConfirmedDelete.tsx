@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useToast } from "../components/ToastContext";
 
@@ -47,7 +47,7 @@ export function useConfirmedDelete<T extends DeletableItem>({
     },
     onError: (err) => {
       setTarget(null);
-      setError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setError(describeError(err));
     },
   });
 

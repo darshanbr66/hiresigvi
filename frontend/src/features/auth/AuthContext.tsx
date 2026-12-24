@@ -9,6 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import { ApiError } from "../../lib/apiClient";
+import {
+  addResumeGate,
+  checkConnectivity,
+  getConnectivity,
+  waitUntilReachable,
+} from "../../lib/connectivity";
 import type { TokenResponse, UserResponse } from "../../types/auth";
 import {
   fetchCurrentUser,
@@ -17,7 +23,13 @@ import {
   refreshSession,
 } from "./api";
 
-type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+/**
+ * `unreachable`: the session couldn't be checked because the API isn't
+ * answering (or is failing with 5xx). Says nothing about the session itself
+ * — the user is *not* signed out; the check continues on its own once the
+ * API is back (or on `retrySession`).
+ */
+type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "unreachable";
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -26,6 +38,8 @@ interface AuthContextValue {
   isSuperAdmin: boolean;
   login: (email: string, password: string) => Promise<UserResponse>;
   logout: () => Promise<void>;
+  /** While `unreachable`: check the session again now. */
+  retrySession: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -36,8 +50,11 @@ const MIN_RENEWAL_DELAY_MS = 5_000;
 /** A failed renewal that wasn't a definitive "session is over" is retried. */
 const RENEWAL_RETRY_MS = 30_000;
 /** Page-load restore: the API may be cold-starting (e.g. a sleeping Render
- * instance answers with a 5xx or drops the connection for a while). */
-const BOOTSTRAP_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 16_000];
+ * instance answers with a 5xx or drops the connection for a while). The
+ * last delay repeats: restoring never gives up into a false sign-out. */
+const BOOTSTRAP_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 16_000, 30_000];
+/** Failed attempts before the outage screen replaces the loading state. */
+const UNREACHABLE_AFTER_ATTEMPTS = 2;
 
 let inflightRefresh: Promise<TokenResponse> | null = null;
 
@@ -65,8 +82,25 @@ function isSessionEnded(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/** A failure that says nothing about the session: no response at all, a
+ * 5xx, or an unexpected client-side failure. Only a 4xx the server answered
+ * with is a verdict on the session. */
+function isServiceFailure(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  return error.status === 0 || error.status >= 500;
+}
+
+/** Waits `ms`, or less if `wake` fires first. */
+function delay(ms: number, wake?: { current: (() => void) | null }): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      if (wake && wake.current === done) wake.current = null;
+      resolve();
+    }
+    if (wake) wake.current = done;
+  });
 }
 
 /**
@@ -122,13 +156,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       clearRenewalTimer();
-      renewalTimer.current = setTimeout(() => void renewRef.current(), RENEWAL_RETRY_MS);
+      // While the API is down, wait for it instead of asking every 30s; and
+      // skip the retry if a renewal on reconnecting (below) already did it.
+      renewalTimer.current = setTimeout(() => {
+        void waitUntilReachable().then(() => {
+          if (expiresAt.current - Date.now() < RENEWAL_LEEWAY_MS) void renewRef.current();
+        });
+      }, RENEWAL_RETRY_MS);
     }
   }, [clearRenewalTimer, endSession, scheduleRenewal]);
 
   useEffect(() => {
     renewRef.current = renew;
   }, [renew]);
+
+  // `retrySession` cuts the current wait short.
+  const bootstrapWake = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,12 +189,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         } catch (error) {
           if (cancelled) return;
-          const retryDelay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];
-          if (isSessionEnded(error) || retryDelay === undefined) {
+          // A 401 is the server saying there is no session; any other
+          // answer it gave (4xx) won't change on retrying. Only an API that
+          // is down or failing keeps the restore going — it must never turn
+          // into a sign-out (the refresh cookie is still there).
+          if (isSessionEnded(error) || !isServiceFailure(error)) {
             setStatus("unauthenticated");
             return;
           }
-          await delay(retryDelay);
+          if (attempt + 1 >= UNREACHABLE_AFTER_ATTEMPTS) setStatus("unreachable");
+          if (getConnectivity().status === "online") {
+            // The API answers its health check (or hasn't been checked yet):
+            // back off before asking again.
+            const index = Math.min(attempt, BOOTSTRAP_RETRY_DELAYS_MS.length - 1);
+            await delay(BOOTSTRAP_RETRY_DELAYS_MS[index], bootstrapWake);
+          } else {
+            // Known down: lib/connectivity.ts re-checks with its own backoff
+            // and says when it's back. No session requests until then.
+            await waitUntilReachable();
+          }
           if (cancelled) return;
         }
       }
@@ -179,7 +235,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [status]);
 
+  // After an outage, renew an access token that expired (or is about to)
+  // meanwhile *before* paused queries resume, so they don't come back with
+  // a 401. The short wait lets React re-render the queries with the new
+  // token before lib/connectivity.ts lets them run.
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    return addResumeGate(async () => {
+      if (expiresAt.current - Date.now() >= RENEWAL_LEEWAY_MS) return;
+      await renewRef.current();
+      await delay(50);
+    });
+  }, [status]);
+
   useEffect(() => clearRenewalTimer, [clearRenewalTimer]);
+
+  const retrySession = useCallback(() => {
+    void checkConnectivity();
+    bootstrapWake.current?.();
+  }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -211,8 +285,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isSuperAdmin: user?.organization_id === null && status === "authenticated",
       login,
       logout,
+      retrySession,
     }),
-    [status, user, accessToken, login, logout],
+    [status, user, accessToken, login, logout, retrySession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

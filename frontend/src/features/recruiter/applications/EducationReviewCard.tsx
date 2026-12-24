@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { downloadAcademicDocument, getApplicationEducation } from "./api";
 
@@ -46,7 +46,7 @@ export function EducationReviewCard({
       const { blob, filename } = await downloadAcademicDocument(applicationId, token);
       triggerBlobDownload(blob, filename ?? query.data?.document?.filename ?? "academic-document");
     } catch (err) {
-      setDownloadError(err instanceof ApiError ? err.message : "Could not download the document.");
+      setDownloadError(describeError(err, "Could not download the document."));
     } finally {
       setDownloading(false);
     }

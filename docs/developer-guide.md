@@ -111,8 +111,16 @@ response has the same envelope:
 ```
 
 Pydantic validation failures become `validation_error` with per-field
-`details`. Unexpected exceptions are logged with the request id and
-returned as a generic `internal_error` — never a stack trace or SQL.
+`details`. Unexpected exceptions are logged once with the request id and
+returned as a generic `internal_error` — never a stack trace or SQL, also
+with `DEBUG=true`. They are answered by `UnhandledErrorMiddleware`
+(`app/core/middleware.py`), the innermost middleware, so the 500 carries the
+CORS headers and `X-Request-ID` like every other response: a browser can read
+it, and the frontend shows a server error rather than "couldn't reach the
+server". (FastAPI's own `Exception` handler runs outside CORS; it remains only
+as the fallback for a failure in the middleware stack.) The exception is not
+re-raised, so the connection stays usable for the client's next request.
+`backend/tests/test_error_responses.py` holds the regression tests.
 
 **Frontend.** `frontend/src/lib/apiClient.ts` is the only place a response
 becomes an error. It throws `ApiError` whose `message` has already been
@@ -126,14 +134,202 @@ normalized by `frontend/src/lib/apiErrors.ts::friendlyMessage`:
 | 401 (not a failed sign-in) | "Your session has expired. Please sign in again." |
 | Framework defaults ("Not Found", "Forbidden"), 5xx, non-JSON bodies | generic, actionable text |
 | Browser couldn't connect | "We couldn't reach the server. Check your connection and try again." |
+| Browser is offline (`navigator.onLine`) | "You're offline. Check your internet connection and try again." |
+| No response within the time limit (read) | "The server is taking too long to respond. Please try again." |
+| No response within the time limit (a change) | "… we can't confirm whether this went through. Check before trying again." |
 | Anything that looks internal (exception names, SQL, file paths) | generic text |
 
 `ApiError` also carries `kind` (validation, auth, permission, not_found,
-conflict, rate_limit, network, server), `fieldIssues` (plain-language
-per-field messages for forms), the original `serverMessage` and the
-`requestId` for support. Pages show errors with `<Alert>`
-(`role="alert"`, announced by screen readers) inline next to the action,
-or a toast for background actions — not both for the same failure.
+conflict, rate_limit, network, offline, timeout, server), `isConnectivityFailure`
+(no response, a timeout, or a 502/503/504 *without* the API envelope — i.e.
+from a proxy, not one the API wrote such as `maintenance_mode`),
+`fieldIssues` (plain-language per-field messages for forms), the original
+`serverMessage` (diagnostics only — never rendered) and the `requestId` for
+support. UI code turns a caught error into words with
+`lib/describeError.ts::describeError(error, fallback)` — never
+`err.message` of a non-`ApiError` (a fault in browser code), never a
+hand-written `instanceof ApiError ? … : …` ternary. The fallback says what
+failed ("Could not save the job."); it is also used in place of the generic
+5xx wording. Pages show a failure in **one** place: an `<Alert>` next to the
+action, or a toast for a background action — not both (see *Alerts, toasts
+and form errors* below).
+
+**Alerts, toasts and form errors.**
+
+`<Alert>` (`shared/components/Alert.tsx`) has four variants, chosen by what
+the message *means*: `error` — something failed or was refused (the only red
+one, and the only `role="alert"`); `warning` — nothing failed, but going on
+has a consequence (a permanent delete, a selection over a download limit, a
+checklist before publishing); `info` — a neutral fact (read-only access,
+"not accepting applications", why an action is unavailable, "a code was
+sent moments ago"); `success` — a change went through. Each has its own
+icon, so meaning never rests on colour; `title`, `action` and `onRetry` are
+optional. Light/dark via the status tokens; forced colours supported.
+
+Toasts (`shared/components/ToastContext.tsx`, `showToast(message, variant,
+title?)`): success leaves after 5 s, info 6 s, warning 8 s; an **error
+stays until dismissed**. Hovering or focusing a toast pauses it. The same
+message again restarts the one already showing instead of stacking — a
+trailing rate-limit wait ("You can try again in 53 seconds.",
+`withoutRetryWait`) doesn't count as a difference, and the toast showing
+takes the newer wait; at most
+three show at once — a new one replaces the oldest *timed* toast, never an
+error (extra errors wait). Errors are announced assertively, the rest
+politely, from live regions that are always mounted (the assertive one is
+not `role="alert"`, so an empty alert never sits on every page). The entry
+animation is off under reduced motion. `NotificationToaster` folds a
+backlog into "N earlier notifications" plus the latest two, within the
+three-toast limit.
+
+Forms:
+
+- Each control with a problem gets an inline message, `aria-invalid` and
+  `aria-describedby` (`shared/lib/fieldAria.ts`). Public forms render the
+  message through `FormField`; staff (dashboard) forms through
+  `<FieldError>`, with `aria-labelledby` on the label text so the message
+  doesn't join the control's name.
+- A server validation error goes under the right fields:
+  `fieldErrorsFrom(error, {serverField: formKey})` places what the form
+  shows; `otherIssuesMessage(others)` is the form-level message for the
+  rest — so each problem is said once. Server field paths are never shown
+  raw.
+- With two or more problems, `<FormErrorSummary>` lists them as links that
+  focus each field. `useFormErrorFocus().focusProblems(ids)` runs after
+  every failed submit: focus goes to the single invalid field, or to the
+  summary. The summary is a focusable labelled group, not a second live
+  region.
+- Wired so far: sign-in (shared `Alert`), job create/edit, the candidate
+  application (job / campus drive / program), the scholarship application,
+  and the super-admin "Register a new organization" form. Validation rules
+  themselves are unchanged.
+
+**Rate limits (`429` and `Retry-After`).** `TooManyRequestsError(...,
+retry_after=seconds)` sends the standard `Retry-After` header (exposed to
+the browser through CORS) wherever the wait is known: the public intake
+limiter (codes, drafts, apply, document checks), the Zodi chat limiter, the
+super-admin change limiter, email-code resend/hourly caps, and the
+resume-download capacity limit (60 s). `SlidingWindowRateLimiter.retry_after`
+computes when the oldest hit leaves the window. Limits that end on an
+action rather than a time ("request a new code", a download already in
+progress, the AI provider being busy) send no header. The limits themselves
+are unchanged. The client reads it into `ApiError.retryAfterSeconds`
+(`parseRetryAfter`: seconds or an HTTP date, ignored if implausible).
+`shared/hooks/useRetryAfter` disables the action for the wait, counts down
+in its label (`labelWithWait`: "Submit application (0:42)") and adds "You
+can try again in 42 seconds." to the message once (a live region that
+changed every second would be read out every second). Nothing is retried
+automatically. Where the failure is a toast with nothing to disable (control
+center changes), `describeErrorWithWait` puts the wait in the message.
+
+**Time limits** (`apiClient.ts::REQUEST_TIMEOUT_MS`, measured until the
+response starts): reads 30s, changes 60s, downloads 120s, AI work
+(`/ai/`, screening, education re-check) 180s, multipart uploads 300s. The
+session endpoints (`/auth/refresh|login|logout`) have none: abandoning a
+refresh the server still completes would lose the rotated cookie and revoke
+the session family.
+
+**Connectivity** (`frontend/src/lib/connectivity.ts`). A connectivity
+failure from the API client triggers one probe of `GET /healthz`; only if
+that fails is the API "unreachable" (a slow or failing endpoint alone never
+is). While unreachable it re-probes with backoff (2s, 4s, 8s, 15s, then
+every 30s, jittered), not while the tab is hidden, and at once on "Retry
+now", tab focus or the browser coming back online. TanStack Query's
+`onlineManager` follows this state, so queries and polling **pause** — the
+data on screen stays, no per-query error is shown — and resume on recovery.
+`<ConnectionBanner>` (mounted once in `App.tsx`, every surface) is the single
+notice: amber, polite live region, "Retry now", then a brief "Back online".
+
+A paused query that has **no data yet** would leave its loading placeholder
+up for the whole outage, so every loading placeholder goes through
+`<PendingPlaceholder what="…">` (`shared/components/PendingPlaceholder.tsx`;
+the composite skeletons in `Skeleton.tsx`, `RouteFallback` and the control
+center's `QueryState` already do). While the API is reachable it renders the
+skeleton or "Loading…" text unchanged; during an outage the first one on the
+screen becomes "‹What› can't load right now — it will load automatically as
+soon as the connection is back" with Retry, and the others render nothing —
+one notice per screen, worded differently from the banner. Data already on
+screen is never replaced. New loading states: wrap the placeholder, don't
+check connectivity in the page. `quiet` makes one step aside without the
+notice (e.g. a skeleton inside a coloured hero).
+
+Forms don't repeat the banner either: the sign-in form drops its inline
+"couldn't reach the server" while the API is unreachable (or being checked),
+and after it comes back, but always shows real answers such as wrong
+credentials (`features/auth/LoginPage.tsx`).
+
+**Retries** (`lib/queryClient.ts`). Queries: never after a 4xx (so the 403s
+pages use to detect permissions and the 404s that hide other tenants'
+records are answered once); up to 3 after a connectivity failure; up to 2
+after a 5xx, except `service_unavailable`/`maintenance_mode`. Mutations:
+never retried and `networkMode: "always"` — a change attempted during an
+outage fails at once and is **never replayed automatically** when the
+connection returns.
+
+**Session during an outage** (`features/auth/AuthContext.tsx`). Restoring
+the session on page load only ends in "signed out" on a 401 (or another
+4xx) from the server. While the API is down or failing it keeps trying —
+backing off, and waiting for the connectivity check rather than polling —
+and `ProtectedRoute` shows the 503 page ("ZPHIREX is temporarily
+unavailable", "You're still signed in", Retry Now) instead of the sign-in
+page. After an outage, an access token that expired meanwhile is renewed
+before paused queries resume.
+
+**Loading states.** A page or section with no data yet shows a skeleton
+shaped like its content (`shared/components/Skeleton.tsx`), never bare
+"Loading…" text. Wrap a section's shapes in `SkeletonRegion label="Loading
+…" what="…"`: one polite status for screen readers (the shapes are
+`aria-hidden`), and the outage state from `PendingPlaceholder` for free.
+`delayed` keeps the skeleton invisible for its first 250 ms (CSS only, space
+reserved), so a dialog or secondary section that loads quickly doesn't
+flash; don't use it for a page's main loading state. Skeleton shimmer is off
+under `prefers-reduced-motion`. While the session is restored on page load
+(after the startup screen, which covers the first ~6 s), `ProtectedRoute`
+shows `app/SessionSkeleton` — the shell's sidebar, top bar and a page of
+cards — never the sign-in page or an error; the sign-in page itself notes
+"Checking whether you're already signed in…" while that is pending.
+`StillWorking` adds a quiet "Still working…" line once a request has run for
+~8 s (`useStillWorking`, `STILL_WORKING_AFTER_MS`), with no percentage or
+estimate. Use it only where a long wait is genuinely possible: session
+restore (untimed, a cold-starting API), AI workspace chat and match
+analysis, and the resume ZIP export. For a query, make it active only while
+the request is actually in flight (`fetchStatus === "fetching"`), so a query
+paused by an outage doesn't claim to be working.
+
+**Error pages and boundaries** (`frontend/src/features/errors/`). One
+layout (`ErrorPage.tsx`: illustrated panel with the large status number,
+label, heading, explanation, actions, optional reference id) in three
+frames — `public` (careers look, ZPHIREX wordmark, no staff navigation),
+`shell` (inside the recruiter / control-center content area, sidebar kept)
+and `standalone` (staff, when the shell can't be shown). Every error page
+renders `<meta name="robots" content="noindex">` (an SPA serves its 404
+with HTTP 200), focuses its heading on arrival and sets the tab title.
+Styles: `styles/errors.css` (light/dark, container-query responsive,
+reduced motion, forced colours); illustrations: inline SVG in
+`ErrorIllustration.tsx`, no images or libraries.
+
+| Page | Where it appears |
+|---|---|
+| 404 `NotFoundPage` | an unknown address: public catch-all route, and `*` inside `/recruiter` and `/admin` (in the shell); an unknown organization slug on the careers page (the API's 404) |
+| 403 `AccessDeniedPage` | a page the account can't use at all: Activities (403), Email and AI Workspace (role), Program settings (403) — in the shell |
+| 500 `ServerErrorPage` | a rendering failure caught by an error boundary; shows a reference id only for a backend request id that passes `safeReferenceId` |
+| 503 `ServiceUnavailablePage` | the session can't be checked (`ProtectedRoute`), or a page's code can't load during an outage; uses `lib/connectivity.ts` (countdown, Retry Now) and takes over from the ConnectionBanner while shown (`shared/hooks/connectionNotice.ts`) |
+| `NewVersionPage` | a lazy chunk failed while online (a deployment replaced the files): Reload |
+
+Not every 403/404 is a page: a record that doesn't exist or belongs to
+another organization keeps the page's own in-place not-found (same
+wording either way, docs/security.md), and a 403 that hides part of a page
+stays local. Sign-in and role redirects in `ProtectedRoute` happen before a
+shell's 404 is reached.
+
+Boundaries: `AppErrorBoundary` (App.tsx, around the auth provider and
+routes; public or standalone frame by address) and `ShellErrorBoundary`
+(AppShell, around the page area, so the navigation survives). Both reset
+when the path changes; "Try Again" re-renders. A chunk failure shows "A new
+version of ZPHIREX is available" with Reload, which records the time in
+`sessionStorage`; a chunk failure within 60 s of that reload is shown as
+the 500 instead, so the page can't loop. The error's message and stack are
+never displayed. `SigviBoundary` (the assistant widget) is unchanged and
+catches its own failures first.
 
 ## 6. Theme and design tokens
 

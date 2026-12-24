@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState, type ChangeEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
@@ -15,10 +15,6 @@ import {
 import { downloadImportTemplate, importQuestions, previewImport } from "./api";
 
 const ACCEPT = ".pdf,.docx,.xlsx,.csv";
-
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
-}
 
 /** Importable = parsed cleanly; duplicates start unticked so they're a choice. */
 function initialSelection(preview: BankImportPreview): boolean[] {
@@ -74,7 +70,7 @@ export function QuestionImportDialog({
       setSelected(initialSelection(result));
       setError(null);
     },
-    onError: (err) => setError(errorText(err, "We couldn't read that file. Please try again.")),
+    onError: (err) => setError(describeError(err, "We couldn't read that file. Please try again.")),
   });
 
   const importMutation = useMutation({
@@ -91,13 +87,13 @@ export function QuestionImportDialog({
       return importQuestions({ items, status: publish ? "PUBLISHED" : "DRAFT" }, accessToken);
     },
     onSuccess: (result) => onImported(result.imported, result.categories_created, result.status),
-    onError: (err) => setError(errorText(err, "The questions weren't imported. Please try again.")),
+    onError: (err) => setError(describeError(err, "The questions weren't imported. Please try again.")),
   });
 
   const templateMutation = useMutation({
     mutationFn: () => downloadImportTemplate(accessToken),
     onSuccess: ({ blob, filename }) => triggerBlobDownload(blob, filename ?? "question-bank-import-template.csv"),
-    onError: (err) => setError(errorText(err, "We couldn't download the template. Please try again.")),
+    onError: (err) => setError(describeError(err, "We couldn't download the template. Please try again.")),
   });
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {

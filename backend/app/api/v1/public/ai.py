@@ -49,6 +49,17 @@ async def chat(
     provider: ChatProvider = Depends(get_chat_provider),
     limiters: SigviRateLimiters = Depends(get_sigvi_rate_limiters),
 ) -> ChatResponse:
-    if not limiters.per_client.allow(_client_key(request)) or not limiters.everyone.allow("*"):
-        raise TooManyRequestsError(RATE_LIMITED_MESSAGE, code="rate_limited")
+    key = _client_key(request)
+    if not limiters.per_client.allow(key):
+        raise TooManyRequestsError(
+            RATE_LIMITED_MESSAGE,
+            code="rate_limited",
+            retry_after=limiters.per_client.retry_after(key),
+        )
+    if not limiters.everyone.allow("*"):
+        raise TooManyRequestsError(
+            RATE_LIMITED_MESSAGE,
+            code="rate_limited",
+            retry_after=limiters.everyone.retry_after("*"),
+        )
     return await sigvi_service.answer_chat(db, provider, payload)

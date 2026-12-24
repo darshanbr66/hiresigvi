@@ -7,7 +7,8 @@ import { useAuth } from "../../auth/AuthContext";
 import { controlCenterApi } from "./api";
 import { EventHistory, IdentityDialog, lifecycleKey, PermissionPill } from "./lifecycleParts";
 import { OrganizationSelector, RequireOrganization } from "./SelectedOrganization";
-import { errorMessage, formatDateTime, PageHeader, Pill, QueryState, type PillTone } from "./ui";
+import { formatDateTime, PageHeader, Pill, QueryState, type PillTone } from "./ui";
+import { describeErrorWithWait } from "../../../lib/describeError";
 
 const ELIGIBILITY: Record<LegacyEligibility, { tone: PillTone; label: string; hint: string }> = {
   eligible: { tone: "blue", label: "Eligible", hint: "Can be granted a return." },
@@ -83,7 +84,7 @@ function LegacyCandidates({ organization }: { organization: AdminOrganization })
       setPending(null);
       void queryClient.invalidateQueries({ queryKey: lifecycleKey(organization.id) });
     },
-    onError: (error) => showToast(errorMessage(error, "The change could not be made."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "The change could not be made."), "error"),
   });
 
   return (

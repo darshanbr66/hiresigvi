@@ -253,10 +253,14 @@ describe("Internships view", () => {
   });
 
   it("shows the API's own error message when it gives one", async () => {
-    vi.spyOn(careersApi, "listOpenJobs").mockRejectedValue(new ApiError("Organization not found", 404, "not_found"));
+    // (A 404 here means the organization doesn't exist: the page-level 404,
+    // tested in CareersPage.test.)
+    vi.spyOn(careersApi, "listOpenJobs").mockRejectedValue(
+      new ApiError("Listings are being updated. Please check back soon.", 409, "conflict"),
+    );
     renderAt("/org/zodiac-patent?view=internships");
 
-    expect(await screen.findByText("Organization not found")).toBeInTheDocument();
+    expect(await screen.findByText("Listings are being updated. Please check back soon.")).toBeInTheDocument();
   });
 });
 

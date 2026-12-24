@@ -122,10 +122,12 @@ describe("NotificationToaster", () => {
 
     renderToaster();
 
-    expect(await screen.findByText("2 earlier notifications.")).toBeInTheDocument();
-    // The five most recent are shown; the two oldest are folded away.
-    expect(screen.getAllByText(/^Candidate \d has started\.$/)).toHaveLength(5);
-    expect(screen.queryByText("Candidate 1 has started.")).not.toBeInTheDocument();
+    expect(await screen.findByText("5 earlier notifications.")).toBeInTheDocument();
+    // The two most recent are shown beside the summary — three toasts, the
+    // stack's limit; the five oldest are folded away.
+    expect(screen.getAllByText(/^Candidate \d has started\.$/)).toHaveLength(2);
+    expect(screen.queryByText("Candidate 5 has started.")).not.toBeInTheDocument();
+    expect(screen.getByText("Candidate 6 has started.")).toBeInTheDocument();
     expect(screen.getByText("Candidate 7 has started.")).toBeInTheDocument();
   });
 

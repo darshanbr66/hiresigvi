@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { SkeletonLines } from "../../../shared/components/Skeleton";
@@ -25,6 +26,7 @@ import {
   textToRules,
   type StudyYearRuleText,
 } from "./policyRules";
+import { AccessDeniedPage } from "../../errors/ErrorPages";
 
 interface SettingsForm {
   durations: string;
@@ -101,13 +103,13 @@ export function ProgramSettingsPage() {
       setError(null);
       showToast("Default program settings saved. They apply to programs created from now on.", "success");
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setError(describeError(err)),
   });
 
   if (query.isPending) return <SkeletonLines count={8} />;
   if (query.isError) {
-    const forbidden = query.error instanceof ApiError && query.error.status === 403;
-    return <Alert>{forbidden ? "You do not have permission to view program settings." : "Could not load program settings."}</Alert>;
+    if (query.error instanceof ApiError && query.error.status === 403) return <AccessDeniedPage />;
+    return <Alert>Could not load program settings.</Alert>;
   }
   const settings = query.data;
   const f = form ?? toForm(settings);
@@ -169,7 +171,7 @@ export function ProgramSettingsPage() {
         </div>
       </div>
       {!settings.can_edit && (
-        <Alert>Only organization administrators can change these settings. You can view them.</Alert>
+        <Alert variant="info">Only organization administrators can change these settings. You can view them.</Alert>
       )}
 
       <form onSubmit={submit} className="stack-lg">

@@ -3,11 +3,14 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import "../../../styles/ai.css";
 import { ApiError } from "../../../lib/apiClient";
+import { retryWaitText } from "../../../lib/apiErrors";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { Icon, type IconName } from "../../../shared/components/Icon";
 import { SkeletonCard } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
+import { StillWorking } from "../../../shared/components/StillWorking";
 import { useToast } from "../../../shared/components/ToastContext";
 import type { InternalAIQueryResponse } from "../../../types/internalAi";
 import { useAuth } from "../../auth/AuthContext";
@@ -20,6 +23,7 @@ import { MatchResultCard } from "./MatchResultCard";
 import { PickerModal } from "./PickerModal";
 import { PipelineStatsPanel } from "./PipelineStatsPanel";
 import { normalizeMatchCard, normalizeMatchResponse } from "./presentation";
+import { AccessDeniedPage } from "../../errors/ErrorPages";
 
 type ConversationTurn =
   | { role: "user"; content: string }
@@ -40,15 +44,20 @@ const QUICK_ACTIONS: { key: "find" | "analyze" | "compare" | "ask"; icon: IconNa
   { key: "ask", icon: "search", title: "Ask AI about recruitment data", description: "Ask a natural-language question about your pipeline." },
 ];
 
+/** The AI workspace's own wording for refusals that mean something
+ * specific here; everything else (validation, connection, timeouts, code
+ * faults) is described like any other failure. */
 function friendlyAiError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403) return "You do not have permission to use the internal AI.";
     if (error.status === 404) return "That candidate or job could not be found.";
-    if (error.status === 429) return "The AI assistant is getting a lot of requests. Please try again shortly.";
+    if (error.status === 429) {
+      const wait = error.retryAfterSeconds !== null ? ` ${retryWaitText(error.retryAfterSeconds)}` : "";
+      return `The AI assistant is getting a lot of requests. Please try again shortly.${wait}`;
+    }
     if (error.status >= 500) return "The AI assistant is temporarily unavailable. Please try again in a moment.";
-    return error.message;
   }
-  return "Could not reach the server.";
+  return describeError(error, "The AI assistant couldn't complete this request.");
 }
 
 /**
@@ -203,6 +212,9 @@ export function AiWorkspacePage() {
     else document.getElementById("ai-chat-input")?.focus();
   }
 
+  // UX only: the API checks `internal_ai.use` on every call.
+  if (!canUseAi) return <AccessDeniedPage />;
+
   const showHome = !jobId && !candidateId;
   const comparisonRows = jobMatchQuery.data?.filter((match) => selectedCompareIds.has(match.candidate_id)) ?? [];
 
@@ -226,10 +238,6 @@ export function AiWorkspacePage() {
       </div>
 
       <AiDisclaimer />
-
-      {!canUseAi && (
-        <Alert>You do not have permission to use the internal AI. Ask an organization admin for access.</Alert>
-      )}
 
       {canUseAi && showHome && (
         <>
@@ -283,6 +291,7 @@ export function AiWorkspacePage() {
                 {chatMutation.isPending && (
                   <div className="ai-turn ai-turn-assistant">
                     <Spinner label="Thinking…" />
+                    <StillWorking active>Still working… AI answers can take up to a minute.</StillWorking>
                   </div>
                 )}
               </div>
@@ -339,6 +348,9 @@ export function AiWorkspacePage() {
             <div className="stack-lg" style={{ gap: "1rem" }}>
               <SkeletonCard lines={3} />
               <SkeletonCard lines={3} />
+              <StillWorking active={jobMatchQuery.fetchStatus === "fetching"}>
+                Still working… matching every applicant can take a little while.
+              </StillWorking>
             </div>
           )}
 
@@ -438,7 +450,14 @@ export function AiWorkspacePage() {
                 </EmptyState>
               )}
 
-              {effectiveAnalysisJobId && candidateMatchQuery.isPending && <SkeletonCard lines={4} />}
+              {effectiveAnalysisJobId && candidateMatchQuery.isPending && (
+                <>
+                  <SkeletonCard lines={4} />
+                  <StillWorking active={candidateMatchQuery.fetchStatus === "fetching"}>
+                    Still working… the AI analysis can take a little while.
+                  </StillWorking>
+                </>
+              )}
               {effectiveAnalysisJobId && candidateMatchQuery.isError && (
                 <Alert>{friendlyAiError(candidateMatchQuery.error)}</Alert>
               )}

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../lib/apiClient";
 import type {
@@ -84,7 +85,9 @@ function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <EmailPage />
+      <MemoryRouter>
+        <EmailPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -317,7 +320,9 @@ describe("EmailPage (general email)", () => {
     for (const role of ["HIRING_MANAGER", "INTERVIEWER"]) {
       mockRoles = [role];
       const view = renderPage();
-      expect(await screen.findByText("You do not have permission to send email.")).toBeInTheDocument();
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "You don't have access to this page." }),
+      ).toBeInTheDocument();
       expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
       expect(screen.queryByLabelText(/^To/)).not.toBeInTheDocument();
       view.unmount();

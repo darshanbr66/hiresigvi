@@ -628,6 +628,8 @@ async def test_the_server_wide_cap_on_running_downloads(
     response = await _download(client, org, _ids(a))
     assert response.status_code == 429
     assert response.json()["error"]["code"] == "export_busy"
+    # The client keeps the download button disabled for this long.
+    assert response.headers["retry-after"] == "60"
 
 
 async def test_the_zip_is_streamed_resume_by_resume(

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Avatar } from "../../../shared/components/Avatar";
 import { Spinner } from "../../../shared/components/Spinner";
@@ -75,9 +75,7 @@ export function ReapplyPermissionPanel() {
       {validation && <Alert>{validation}</Alert>}
       {searchQuery.isError && (
         <Alert>
-          {searchQuery.error instanceof ApiError
-            ? searchQuery.error.message
-            : "Unable to reach the server."}
+          {describeError(searchQuery.error)}
         </Alert>
       )}
       {searchQuery.isSuccess && searchQuery.data.length === 0 && (

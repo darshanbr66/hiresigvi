@@ -173,6 +173,8 @@ describe("ScholarshipApplyPage", () => {
     vi.spyOn(api, "requestScholarshipEmailCode").mockRejectedValue(
       new ApiError("Please wait 42 seconds before requesting a new code.", 429, "otp_resend_throttled", [], null, {
         serverMessage: "Please wait 42 seconds before requesting a new code.",
+        // The API's Retry-After header, as apiClient reads it.
+        retryAfterSeconds: 42,
       }),
     );
     renderAt("/org/acme/scholarship/apply/sch-1", applyRoute);
@@ -183,7 +185,11 @@ describe("ScholarshipApplyPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Continue & verify email/ }));
 
     expect(await screen.findByLabelText(/Verification code/)).toBeInTheDocument();
-    expect(screen.getByText(/A code was sent to this address moments ago/)).toBeInTheDocument();
+    // Not a failure: an informational note, not a red alert.
+    const note = screen.getByText(/A code was sent to this address moments ago/).closest(".alert");
+    expect(note).toHaveClass("alert-info");
+    expect(note).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Resend code in 4[12]s/ })).toBeDisabled();
   });
 

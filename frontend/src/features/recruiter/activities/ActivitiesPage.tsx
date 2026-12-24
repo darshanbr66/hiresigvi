@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -16,6 +17,7 @@ import {
   deleteSelectedActivities,
   listActivities,
 } from "./api";
+import { AccessDeniedPage } from "../../errors/ErrorPages";
 
 const ACTIVITIES_QUERY_KEY = ["recruiter", "activities"];
 
@@ -206,7 +208,7 @@ export function ActivitiesPage() {
   function onBulkError(error: unknown) {
     setPendingBulk(null);
     showToast(
-      error instanceof ApiError ? error.message : "Could not delete the activities.",
+      describeError(error, "Could not delete the activities."),
       "error",
     );
   }
@@ -234,7 +236,7 @@ export function ActivitiesPage() {
     onError: (err) => {
       setPendingDelete(null);
       showToast(
-        err instanceof ApiError ? err.message : "Could not delete the activity entry.",
+        describeError(err, "Could not delete the activity entry."),
         "error",
       );
     },
@@ -251,6 +253,8 @@ export function ActivitiesPage() {
   }, [activitiesQuery.data]);
 
   const canView = !(activitiesQuery.error instanceof ApiError && activitiesQuery.error.status === 403);
+  // The whole page is the activity log: no access to it, no page.
+  if (!canView) return <AccessDeniedPage />;
 
   return (
     <div className="stack-lg">
@@ -265,14 +269,9 @@ export function ActivitiesPage() {
       </div>
 
       {activitiesQuery.isPending && <SkeletonTable columns={canDelete ? 8 : 7} />}
-      {activitiesQuery.isError && !canView && (
-        <Alert>You do not have permission to view the activity log.</Alert>
-      )}
-      {activitiesQuery.isError && canView && (
+      {activitiesQuery.isError && (
         <Alert>
-          {activitiesQuery.error instanceof ApiError
-            ? activitiesQuery.error.message
-            : "Could not load the activity log."}
+          {describeError(activitiesQuery.error, "Could not load the activity log.")}
         </Alert>
       )}
 

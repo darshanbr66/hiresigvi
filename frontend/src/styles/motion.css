@@ -276,3 +276,90 @@
   background: var(--color-primary-soft);
   box-shadow: inset 3px 0 0 var(--color-primary);
 }
+
+/* --- P4 loading states ---------------------------------------------------- */
+
+/* A secondary section's skeleton stays invisible for its first 250ms (its
+   space is still reserved), so content that arrives quickly replaces it
+   without a flash. The base state is visible: the animation only hides the
+   start, so anything that disables animations shows the skeleton at once.
+   An opacity step, not motion — kept under reduced motion too. */
+.loading-delayed {
+  animation: loading-delayed-in 1ms linear 250ms backwards;
+}
+
+@keyframes loading-delayed-in {
+  from,
+  to {
+    opacity: 0;
+  }
+}
+
+/* "Still working…" (shared/components/StillWorking.tsx): quiet, muted,
+   no spinner of its own. Takes no space until it has something to say. */
+.still-working {
+  margin: 0.75rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.still-working:empty {
+  margin: 0;
+}
+
+.skeleton-question-options {
+  display: grid;
+  gap: 0.45rem;
+  padding-left: 1.25rem;
+}
+
+.skeleton-detail-block + .skeleton-detail-block {
+  margin-top: 0.75rem;
+}
+
+.skeleton-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Session-restore skeleton (app/SessionSkeleton.tsx): the shell's own
+   sidebar / top bar / content boxes with placeholder shapes inside. */
+.session-skeleton-brand {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 0.5rem;
+}
+
+.session-skeleton-nav {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 1.25rem;
+}
+
+.session-skeleton-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+}
+
+.sidebar-collapsed .session-skeleton-brand,
+.sidebar-collapsed .session-skeleton-link {
+  justify-content: center;
+  padding: 0;
+}
+
+.session-skeleton-heading {
+  display: grid;
+  gap: 0.35rem;
+}
+
+@media (max-width: 720px) {
+  /* the real top bar shows only the title on phones */
+  .session-skeleton-heading > :first-child {
+    display: none;
+  }
+}

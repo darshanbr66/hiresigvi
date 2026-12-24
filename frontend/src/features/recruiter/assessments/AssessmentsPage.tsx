@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { Modal } from "../../../shared/components/Modal";
@@ -55,7 +56,7 @@ export function AssessmentsPage() {
       void queryClient.invalidateQueries({ queryKey: ASSESSMENTS_QUERY_KEY });
     },
     onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setFormError(describeError(err));
     },
   });
 
@@ -86,7 +87,7 @@ export function AssessmentsPage() {
       void queryClient.invalidateQueries({ queryKey: ASSESSMENTS_QUERY_KEY });
     },
     onError: (err) => {
-      setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeleteError(describeError(err));
     },
   });
 

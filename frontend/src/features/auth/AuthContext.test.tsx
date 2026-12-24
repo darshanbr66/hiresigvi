@@ -1,5 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/apiClient";
 import type { TokenResponse, UserResponse } from "../../types/auth";
@@ -97,12 +97,75 @@ describe("AuthProvider session persistence", () => {
     expect(screen.getByTestId("status")).toHaveTextContent("loading");
 
     await flush(2_000);
-    expect(screen.getByTestId("status")).toHaveTextContent("loading");
+    // A second failure shows the outage state — still not a sign-out.
+    expect(screen.getByTestId("status")).toHaveTextContent("unreachable");
+    expect(screen.getByTestId("token")).toHaveTextContent("none");
     await flush(4_000);
 
     expect(refresh).toHaveBeenCalledTimes(3);
     expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
     expect(screen.getByTestId("token")).toHaveTextContent("token-after-retry");
+  });
+
+  it("never turns a long outage into a sign-out, and backs off while it lasts", async () => {
+    const down = new ApiError("We couldn't reach the server.", 0, "network_error");
+    const refresh = vi.spyOn(authApi, "refreshSession").mockRejectedValue(down);
+
+    renderProvider();
+    // Far past the old 30-second give-up point.
+    await flush(5 * 60_000);
+
+    expect(screen.getByTestId("status")).toHaveTextContent("unreachable");
+    // 2s, 4s, 8s, 16s, then every 30s: about a dozen tries in five minutes,
+    // not a request every few seconds.
+    expect(refresh.mock.calls.length).toBeGreaterThan(4);
+    expect(refresh.mock.calls.length).toBeLessThan(15);
+
+    refresh.mockResolvedValue(tokens("token-after-outage"));
+    await flush(30_000);
+    expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
+    expect(screen.getByTestId("token")).toHaveTextContent("token-after-outage");
+  });
+
+  it("checks again at once on retrySession instead of waiting out the backoff", async () => {
+    const refresh = vi
+      .spyOn(authApi, "refreshSession")
+      .mockRejectedValue(new ApiError("Service Unavailable", 503, "unknown_error"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
+    const retry = { current: () => {} };
+    function RetryHandle() {
+      const { retrySession } = useAuth();
+      useEffect(() => {
+        retry.current = retrySession;
+      }, [retrySession]);
+      return null;
+    }
+    render(
+      <AuthProvider>
+        <StatusProbe />
+        <RetryHandle />
+      </AuthProvider>,
+    );
+    await flush(2_000 + 4_000 + 8_000);
+    const callsBefore = refresh.mock.calls.length;
+    expect(screen.getByTestId("status")).toHaveTextContent("unreachable");
+
+    refresh.mockResolvedValue(tokens("token-now"));
+    act(() => retry.current());
+    await flush();
+
+    expect(refresh.mock.calls.length).toBe(callsBefore + 1);
+    expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
+    vi.unstubAllGlobals();
+  });
+
+  it("treats another 4xx from refresh as signed out (the server answered)", async () => {
+    vi.spyOn(authApi, "refreshSession").mockRejectedValue(new ApiError("Forbidden", 403, "forbidden"));
+
+    renderProvider();
+    await flush();
+
+    expect(screen.getByTestId("status")).toHaveTextContent("unauthenticated");
   });
 
   it("renews the access token before it expires", async () => {

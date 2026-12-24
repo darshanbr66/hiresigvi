@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { useToast } from "../../../shared/components/ToastContext";
+import { MAX_VISIBLE_TOASTS, useToast } from "../../../shared/components/ToastContext";
 import { useAuth } from "../../auth/AuthContext";
 import { listUnreadNotifications } from "./api";
 
@@ -9,8 +9,9 @@ import { listUnreadNotifications } from "./api";
 export const NOTIFICATION_POLL_INTERVAL_MS = 30_000;
 
 /** A recruiter who was away can return to a backlog; show the latest few as
- * individual toasts and fold the rest into one summary line. */
-const MAX_INDIVIDUAL_TOASTS = 5;
+ * individual toasts and fold the rest into one summary line. Summary plus
+ * individual toasts fit the toast stack's limit, so none pushes another out. */
+const MAX_INDIVIDUAL_TOASTS = MAX_VISIBLE_TOASTS - 1;
 
 /**
  * Turns the signed-in user's unread server-side notifications (assessment

@@ -469,6 +469,27 @@ describe("error state and retry", () => {
     expect(await screen.findByText("Hello from Zodi.")).toBeInTheDocument();
     expect(send).toHaveBeenCalledTimes(3);
   });
+
+  it("when rate limited, says when to try again and keeps Retry and Send off meanwhile — never resends on its own", async () => {
+    send.mockRejectedValueOnce(
+      new ApiError("You're sending messages quickly. Please wait a moment.", 429, "rate_limited", [], null, {
+        retryAfterSeconds: 20,
+      }),
+    );
+    renderWidget();
+    openPanel();
+    type("hello");
+    pressEnter();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("You're sending messages quickly. Please wait a moment. You can try again in 20 seconds.");
+    expect(screen.getByRole("button", { name: /^Retry \(0:(20|19)\)$/ })).toBeDisabled();
+
+    type("another question");
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    pressEnter();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("clearing the conversation", () => {

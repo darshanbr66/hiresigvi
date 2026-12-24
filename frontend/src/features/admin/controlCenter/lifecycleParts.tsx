@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { describeErrorWithWait } from "../../../lib/describeError";
 import { MetricCard } from "../../../shared/components/MetricCard";
 import { Modal } from "../../../shared/components/Modal";
 import { Pagination } from "../../../shared/components/Pagination";
@@ -15,7 +16,6 @@ import { useAuth } from "../../auth/AuthContext";
 import { controlCenterApi } from "./api";
 import {
   dayBound,
-  errorMessage,
   formatDateTime,
   humanize,
   PERMISSION_LABEL,
@@ -278,7 +278,7 @@ export function IdentityDialog({
       );
       void queryClient.invalidateQueries({ queryKey: lifecycleKey(organization.id) });
     },
-    onError: (error) => showToast(errorMessage(error, "The change could not be made."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "The change could not be made."), "error"),
   });
 
   const identity = detail.data?.identity;

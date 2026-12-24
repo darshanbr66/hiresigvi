@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
@@ -30,6 +30,7 @@ import { FundingSection } from "./FundingSection";
 import { InternshipSection } from "./InternshipSection";
 import { Block, Row, StateBadge, type SectionProps } from "./panelParts";
 import { TrainingSection } from "./TrainingSection";
+import { SkeletonDetailBlocks, SkeletonRegion } from "../../../shared/components/Skeleton";
 
 const IN_REVIEW = ["APPLIED", "AI_SCREENED_OUT", "UNDER_REVIEW"];
 const EVIDENCE: { value: AffiliationMethod; label: string }[] = [
@@ -75,7 +76,7 @@ export function EnrollmentPanel({
     setError(null);
     showToast(message, "success");
   }
-  const failed = (err: unknown) => setError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+  const failed = (err: unknown) => setError(describeError(err));
 
   const action = useMutation({
     mutationFn: ({ path, payload }: { path: string; payload: Record<string, unknown>; message: string }) =>
@@ -95,7 +96,7 @@ export function EnrollmentPanel({
   const upload = useMutation({
     mutationFn: (file: File) => uploadAgreementDocument(program.id, enrollmentId, file, token),
     onSuccess: (next) => updated(next, "Signed agreement attached."),
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Could not upload the file."),
+    onError: (err) => setError(describeError(err, "Could not upload the file.")),
   });
 
   async function download() {
@@ -103,7 +104,7 @@ export function EnrollmentPanel({
       const { blob, filename } = await downloadAgreementDocument(program.id, enrollmentId, token);
       triggerBlobDownload(blob, filename ?? "agreement.pdf");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not download the file.");
+      setError(describeError(err, "Could not download the file."));
     }
   }
 
@@ -115,7 +116,11 @@ export function EnrollmentPanel({
 
   return (
     <Modal title={e ? `${e.candidate_full_name} — ${program.title}` : "Participant"} onClose={onClose} wide>
-      {enrollmentQuery.isPending && <p role="status">Loading…</p>}
+      {enrollmentQuery.isPending && (
+        <SkeletonRegion label="Loading participant" what="this participant" delayed>
+          <SkeletonDetailBlocks blocks={[4, 3, 2]} />
+        </SkeletonRegion>
+      )}
       {enrollmentQuery.isError && <Alert>Could not load this participant.</Alert>}
       {e && (() => {
         const section: SectionProps = { e, program, busy, can, run };

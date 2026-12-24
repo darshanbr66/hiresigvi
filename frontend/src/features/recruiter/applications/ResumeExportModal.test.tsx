@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../lib/apiClient";
 import * as downloadBlob from "../../../lib/downloadBlob";
@@ -95,6 +95,25 @@ describe("ResumeExportModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("says it is still preparing a slow export after ~8 seconds, without an estimate", async () => {
+    vi.spyOn(api, "previewResumeExport").mockResolvedValue(preview());
+    vi.spyOn(api, "downloadResumeExport").mockReturnValue(new Promise(() => {}));
+    renderModal();
+    const button = await screen.findByRole("button", { name: "Download ZIP (2 resumes)" });
+    vi.useFakeTimers();
+    fireEvent.click(button);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7_000);
+    });
+    expect(screen.getByText("Preparing download…")).toBeInTheDocument();
+    expect(screen.queryByText(/Still preparing the download/)).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(screen.getByText(/Still preparing the download/)).toBeInTheDocument();
+  });
+
   it("downloads a single resume as itself", async () => {
     vi.spyOn(api, "previewResumeExport").mockResolvedValue(
       preview({ matching_applications: 1, resumes_available: 1, resumes_missing: 0, delivery: "single" }),
@@ -172,6 +191,34 @@ describe("ResumeExportModal", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Download ZIP (2 resumes)" }));
     expect(await screen.findByText("You already have a resume download in progress.")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("when the server is busy, says when to retry and keeps the button off until then", async () => {
+    vi.spyOn(api, "previewResumeExport").mockResolvedValue(preview());
+    const download = vi.spyOn(api, "downloadResumeExport").mockRejectedValue(
+      new ApiError("Too many resume downloads are running right now. Try again in a minute.", 429, "export_busy", [], null, {
+        retryAfterSeconds: 60,
+      }),
+    );
+    renderModal();
+    fireEvent.click(await screen.findByRole("button", { name: "Download ZIP (2 resumes)" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Try again in a minute\. You can try again in 1 minute\./);
+    expect(screen.getByRole("button", { name: /^Download ZIP \(2 resumes\) \((1:00|0:59)\)$/ })).toBeDisabled();
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks what isn't a failure as information or a warning, not an error", async () => {
+    const spy = vi.spyOn(api, "previewResumeExport").mockResolvedValue(
+      preview({ matching_applications: 0, resumes_available: 0, resumes_missing: 0, delivery: "none" }),
+    );
+    renderModal();
+    expect((await screen.findByText("No applications match this selection.")).closest(".alert")).toHaveClass("alert-info");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    spy.mockResolvedValue(preview({ resumes_available: 140, exceeds_file_limit: true, exceeds_limits: true }));
+    renderModal();
+    expect((await screen.findByText(/This selection has 140 resumes/)).closest(".alert")).toHaveClass("alert-warning");
   });
 
   it("shows a failed preview", async () => {

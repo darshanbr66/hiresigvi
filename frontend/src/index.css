@@ -146,8 +146,7 @@ a {
 }
 
 /* Public / auth pages, which render outside the app shell */
-.public-home,
-.page-loading {
+.public-home {
   max-width: 720px;
   margin: 0 auto;
   padding: 2rem 1rem;
@@ -155,11 +154,6 @@ a {
 
 .public-home-links {
   margin-top: 1.5rem;
-}
-
-.page-loading {
-  text-align: center;
-  color: var(--color-text-muted);
 }
 
 .auth-shell {
@@ -561,23 +555,100 @@ fieldset.field legend {
   text-decoration: underline;
 }
 
+/* Alerts (shared/components/Alert.tsx). Only .alert-error is red; the icon
+   shape differs per variant too, so meaning never rests on colour alone. */
 .alert {
+  --alert-accent: currentColor;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
   padding: 0.65rem 0.85rem;
   border-radius: 8px;
   font-size: 0.85rem;
+  line-height: 1.5;
   border: 1px solid transparent;
+  overflow-wrap: anywhere;
+}
+
+.alert-icon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--alert-accent);
+}
+
+.alert-body {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.alert-title {
+  margin: 0 0 0.15rem;
+  font-weight: 600;
+}
+
+.alert-message > :first-child {
+  margin-top: 0;
+}
+
+.alert-message > :last-child {
+  margin-bottom: 0;
+}
+
+.alert-message ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.alert-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.alert-action .btn {
+  color: inherit;
+  border-color: currentColor;
 }
 
 .alert-error {
+  --alert-accent: var(--color-danger-text);
   background: var(--color-danger-bg);
   color: var(--color-danger-text);
   border-color: var(--color-danger-border);
 }
 
+.alert-warning {
+  --alert-accent: var(--color-warn-text);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  border-color: var(--color-warn-border);
+}
+
+.alert-info {
+  --alert-accent: var(--color-info-text);
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+  border-color: var(--color-info-border);
+}
+
 .alert-success {
+  --alert-accent: var(--color-success-text);
   background: var(--color-success-bg);
   color: var(--color-success-text);
   border-color: var(--color-success-border);
+}
+
+@media (forced-colors: active) {
+  .alert {
+    border-color: CanvasText;
+  }
+
+  .alert-icon {
+    color: CanvasText;
+  }
 }
 
 /* Cards / stats */
@@ -954,7 +1025,8 @@ fieldset.field legend {
   }
 }
 
-/* Toast notifications */
+/* Toast notifications (shared/components/ToastContext.tsx). Two always-
+   mounted live regions (polite, then assertive for errors) stack as one. */
 .toast-stack {
   position: fixed;
   bottom: 1.25rem;
@@ -962,65 +1034,64 @@ fieldset.field legend {
   z-index: 100;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
   max-width: min(360px, calc(100vw - 2.5rem));
+  pointer-events: none;
+}
+
+.toast-region {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.toast-region:not(:empty) + .toast-region:not(:empty) {
+  margin-top: 0.6rem;
 }
 
 .toast {
+  --toast-accent: var(--color-primary);
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.75rem 0.9rem;
+  gap: 0.65rem;
+  padding: 0.75rem 0.5rem 0.75rem 0.85rem;
   border-radius: 10px;
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
+  border-left: 3px solid var(--toast-accent);
   box-shadow: var(--shadow-popover);
   font-size: 0.85rem;
   color: var(--color-text);
+  pointer-events: auto;
   animation: toast-in 0.2s ease-out;
 }
 
 .toast-success {
-  border-color: var(--color-success-border);
-}
-
-.toast-success::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--color-success-text);
-  flex-shrink: 0;
-  margin-top: 0.4rem;
+  --toast-accent: var(--color-success-text);
 }
 
 .toast-error {
-  border-color: var(--color-danger-border);
+  --toast-accent: var(--color-danger-text);
 }
 
-.toast-error::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--color-danger-text);
+.toast-warning {
+  --toast-accent: var(--color-warn-text);
+}
+
+.toast-info {
+  --toast-accent: var(--color-info-text);
+}
+
+.toast-icon {
   flex-shrink: 0;
-  margin-top: 0.4rem;
+  margin-top: 0.05rem;
+  color: var(--toast-accent);
 }
 
-.toast-info::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--color-primary);
-  flex-shrink: 0;
-  margin-top: 0.4rem;
-}
-
-.toast span {
+.toast-body {
   flex: 1;
+  min-width: 0;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .toast-title {
@@ -1029,14 +1100,28 @@ fieldset.field legend {
 }
 
 .toast-close {
-  background: none;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.2rem 0 -0.2rem 0;
+  padding: 0;
   border: none;
+  border-radius: 6px;
+  background: none;
   color: var(--color-text-muted);
   cursor: pointer;
-  font-size: 1rem;
-  line-height: 1;
-  padding: 0;
-  flex-shrink: 0;
+}
+
+.toast-close:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--color-text);
+}
+
+.toast-close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 @keyframes toast-in {
@@ -1047,6 +1132,22 @@ fieldset.field legend {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .toast {
+    border-color: CanvasText;
+  }
+
+  .toast-icon {
+    color: CanvasText;
   }
 }
 
@@ -1618,4 +1719,34 @@ a,
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+
+/* FormErrorSummary: an error alert that takes focus after a failed submit
+   and links to each invalid field. */
+.form-error-summary:focus-visible,
+.form-error-summary:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.form-error-summary a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.form-error-summary a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* FieldError: the inline message under a staff-form control. Sits inside
+   the label.field column, so it needs no outer margin of its own. */
+.field > .field-error {
+  margin: 0;
+}
+
+.field input[aria-invalid="true"],
+.field select[aria-invalid="true"],
+.field textarea[aria-invalid="true"] {
+  border-color: var(--color-danger-text);
 }

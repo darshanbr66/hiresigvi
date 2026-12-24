@@ -512,6 +512,7 @@ def claim_export_slot(user_id: uuid.UUID) -> None:
         raise TooManyRequestsError(
             "Too many resume downloads are running right now. Try again in a minute.",
             code="export_busy",
+            retry_after=60,
         )
     _active_exports.add(user_id)
 

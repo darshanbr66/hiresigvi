@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { LoginPage } from "../features/auth/LoginPage";
+import { NotFoundPage } from "../features/errors/ErrorPages";
 import {
   LEGACY_SCHOLARSHIP_SEGMENT,
   SCHOLARSHIP_SEGMENT,
@@ -218,6 +219,8 @@ export function AppRoutes() {
           <Route path="activities" element={<ActivitiesPage />} />
           <Route path="email" element={<EmailPage />} />
           <Route path="talk-to-admin" element={<TalkToAdminPage />} />
+          {/* Unknown recruiter address: a 404 inside the shell. */}
+          <Route path="*" element={<NotFoundPage area="recruiter" />} />
         </Route>
 
         <Route
@@ -242,9 +245,14 @@ export function AppRoutes() {
           <Route path="jobs" element={<BackgroundJobsPage />} />
           <Route path="email" element={<EmailAdminPage />} />
           <Route path="account" element={<AdminAccountPage />} />
+          {/* Unknown control-center address: a 404 inside the shell. */}
+          <Route path="*" element={<NotFoundPage area="admin" />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Any other address: the public 404 (not a redirect home, which
+            hid broken links). Sign-in and role redirects happen above, in
+            ProtectedRoute, before a shell's own 404 is reached. */}
+        <Route path="*" element={<NotFoundPage area="public" />} />
       </Routes>
       {/* lets the startup screen go once real route content has committed */}
       <AppReady />

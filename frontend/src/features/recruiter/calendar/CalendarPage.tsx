@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -257,7 +257,7 @@ export function CalendarPage() {
       setShowForm(false);
       void queryClient.invalidateQueries({ queryKey: CALENDAR_QUERY_KEY });
     },
-    onError: (err) => setFormError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setFormError(describeError(err)),
   });
 
   const deleteMutation = useMutation({
@@ -373,7 +373,7 @@ export function CalendarPage() {
 
       {eventsQuery.isPending && <SkeletonList rows={4} />}
       {eventsQuery.isError && (
-        <Alert>{eventsQuery.error instanceof ApiError ? eventsQuery.error.message : "Could not load events."}</Alert>
+        <Alert>{describeError(eventsQuery.error, "Could not load events.")}</Alert>
       )}
 
       {eventsQuery.isSuccess && events.length === 0 && (

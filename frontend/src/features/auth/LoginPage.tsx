@@ -1,12 +1,29 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, type Location } from "react-router-dom";
 import { ApiError } from "../../lib/apiClient";
+import type { ConnectivityState } from "../../lib/connectivity";
+import { describeError } from "../../lib/describeError";
+import { useConnectivity } from "../../shared/hooks/useConnectivity";
+import { Alert } from "../../shared/components/Alert";
 import { HoldBrandLoading } from "../../shared/components/BrandLoading";
 import { Icon } from "../../shared/components/Icon";
 import { Spinner } from "../../shared/components/Spinner";
 import { Wordmark } from "../../shared/components/Wordmark";
 import { ThemeToggle } from "../theme/ThemeToggle";
 import { useAuth } from "./AuthContext";
+
+interface SignInError {
+  message: string;
+  /** No answer from the API (network, offline, gateway) — not a verdict on
+   * the credentials. */
+  connectivity: boolean;
+  at: number;
+}
+
+function coveredByBanner(error: SignInError, connection: ConnectivityState): boolean {
+  if (connection.status !== "online" || connection.checking) return true;
+  return connection.recoveredAt !== null && connection.recoveredAt >= error.at;
+}
 
 /**
  * One login form for every staff principal (ORG_ADMIN, RECRUITER,
@@ -21,8 +38,16 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SignInError | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const connection = useConnectivity();
+  // A failure to reach the API is already reported by the ConnectionBanner
+  // (lib/connectivity.ts checks it at once), so it isn't repeated in red
+  // here — while the API is unreachable, while that check runs, and after
+  // the connection has come back (the failure is stale by then). Wrong
+  // credentials, a locked account, a server error: always shown.
+  const shownError =
+    error !== null && error.connectivity && coveredByBanner(error, connection) ? null : error?.message ?? null;
 
   if (status === "authenticated") {
     return (
@@ -43,7 +68,11 @@ export function LoginPage() {
       const fallback = user.organization_id === null ? "/admin" : "/recruiter";
       navigate(from?.pathname ?? fallback, { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setError({
+        message: describeError(err, "We couldn't sign you in. Please try again."),
+        connectivity: err instanceof ApiError && err.isConnectivityFailure,
+        at: Date.now(),
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -74,6 +103,15 @@ export function LoginPage() {
           <p className="signin-lead">
             For recruiters, hiring managers, interviewers and organization admins.
           </p>
+          {/* Past the startup screen while the session is still being
+              restored (a slow or cold-starting API): say so, so a signed-in
+              user isn't left wondering why they see the form. The form stays
+              usable for everyone who isn't signed in. */}
+          {status === "loading" && (
+            <p className="signin-checking" role="status">
+              Checking whether you're already signed in…
+            </p>
+          )}
 
           <form onSubmit={handleSubmit} className="signin-form">
             <label className="field">
@@ -100,11 +138,7 @@ export function LoginPage() {
               />
             </label>
 
-            {error && (
-              <p className="alert alert-error" role="alert">
-                {error}
-              </p>
-            )}
+            {shownError && <Alert>{shownError}</Alert>}
 
             <button
               type="submit"

@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
@@ -28,6 +28,8 @@ import {
 } from "../applications/applicationFilters";
 import { ApplicationListControls, type FilterField } from "../applications/ApplicationListControls";
 import { getCampusDrive, getCampusDriveFunnel, regenerateCampusDriveLink, updateCampusDrive } from "./api";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
+import { SkeletonRegion, SkeletonTable } from "../../../shared/components/Skeleton";
 
 /** What a recruiter can narrow a drive's candidates by. A drive has one job and
  * its own source, so those filters would be noise here. */
@@ -167,7 +169,7 @@ export function CampusDriveDetailPage() {
       void queryClient.invalidateQueries({ queryKey: driveQueryKey });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not update the drive.", "error");
+      showToast(describeError(err, "Could not update the drive."), "error");
     },
   });
 
@@ -195,7 +197,7 @@ export function CampusDriveDetailPage() {
       void queryClient.invalidateQueries({ queryKey: driveQueryKey });
     },
     onError: (err) => {
-      setEditError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setEditError(describeError(err));
     },
   });
 
@@ -219,7 +221,7 @@ export function CampusDriveDetailPage() {
       void queryClient.invalidateQueries({ queryKey: driveQueryKey });
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Could not regenerate the link.", "error");
+      showToast(describeError(err, "Could not regenerate the link."), "error");
     },
   });
 
@@ -232,11 +234,11 @@ export function CampusDriveDetailPage() {
     }
   }
 
-  if (driveQuery.isPending) return <p role="status">Loading campus drive…</p>;
+  if (driveQuery.isPending) return (<PendingPlaceholder><p role="status">Loading campus drive…</p></PendingPlaceholder>);
   if (driveQuery.isError || !driveQuery.data) {
     return (
       <Alert>
-        {driveQuery.error instanceof ApiError ? driveQuery.error.message : "Campus drive not found."}
+        {describeError(driveQuery.error, "Campus drive not found.")}
       </Alert>
     );
   }
@@ -347,7 +349,7 @@ export function CampusDriveDetailPage() {
 
       <section className="card">
         <h2>Hiring funnel</h2>
-        {funnelQuery.isPending && <p role="status">Loading funnel…</p>}
+        {funnelQuery.isPending && <PendingPlaceholder><p role="status">Loading funnel…</p></PendingPlaceholder>}
         {funnelQuery.isSuccess && (
           <div className="funnel-grid">
             {[
@@ -369,12 +371,14 @@ export function CampusDriveDetailPage() {
 
       <section className="card">
         <h2>Candidates in this drive</h2>
-        {applicationsQuery.isPending && <p role="status">Loading…</p>}
+        {applicationsQuery.isPending && (
+          <SkeletonRegion label="Loading candidates" what="this drive's candidates" delayed>
+            <SkeletonTable columns={4} rows={4} />
+          </SkeletonRegion>
+        )}
         {applicationsQuery.isError && (
           <Alert>
-            {applicationsQuery.error instanceof ApiError
-              ? applicationsQuery.error.message
-              : "Could not load this drive's candidates."}
+            {describeError(applicationsQuery.error, "Could not load this drive's candidates.")}
           </Alert>
         )}
         {/* Nothing to search until the drive has at least one candidate. */}

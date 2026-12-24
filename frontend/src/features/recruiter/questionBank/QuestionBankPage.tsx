@@ -1,11 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { Modal } from "../../../shared/components/Modal";
 import { Pagination } from "../../../shared/components/Pagination";
-import { SkeletonTable } from "../../../shared/components/Skeleton";
+import { SkeletonQuestions, SkeletonRegion, SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
 import { QUESTION_TYPE_LABELS, type QuestionCreate, type QuestionType } from "../../../types/assessment";
@@ -257,7 +258,7 @@ export function QuestionBankPage() {
       setEditor(null);
       invalidate();
     },
-    onError: (err) => setEditorError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setEditorError(describeError(err)),
   });
 
   const bulkStatusMutation = useMutation({
@@ -271,7 +272,7 @@ export function QuestionBankPage() {
       setSelected(new Set());
       invalidate();
     },
-    onError: (err) => showToast(err instanceof ApiError ? err.message : "Could not change the status.", "error"),
+    onError: (err) => showToast(describeError(err, "Could not change the status."), "error"),
   });
 
   const statusMutation = useMutation({
@@ -280,7 +281,7 @@ export function QuestionBankPage() {
       showToast(`Question is now ${BANK_STATUS_LABELS[saved.status].toLowerCase()}.`, "success");
       invalidate();
     },
-    onError: (err) => showToast(err instanceof ApiError ? err.message : "Could not change the status.", "error"),
+    onError: (err) => showToast(describeError(err, "Could not change the status."), "error"),
   });
 
   function openNew() {
@@ -301,7 +302,7 @@ export function QuestionBankPage() {
         publish: item.status === "PUBLISHED",
       });
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : "Could not load the question.", "error");
+      showToast(describeError(err, "Could not load the question."), "error");
     }
   }
 
@@ -572,7 +573,7 @@ export function QuestionBankPage() {
         >
           <form onSubmit={submitEditor} className="stack-sm">
             {editor.item && editor.item.assessment_usage_count > 0 && (
-              <Alert>
+              <Alert variant="info">
                 Used in {editor.item.assessment_usage_count} test(s). Saving content changes creates a
                 new version; those tests keep the version they already have.
               </Alert>
@@ -691,7 +692,11 @@ function QuestionPreview({ itemId, accessToken, onClose }: { itemId: string; acc
   });
   return (
     <Modal title="Candidate preview" onClose={onClose}>
-      {previewQuery.isPending && <p role="status">Loading…</p>}
+      {previewQuery.isPending && (
+        <SkeletonRegion label="Loading candidate preview" what="the preview" delayed>
+          <SkeletonQuestions count={1} options={4} />
+        </SkeletonRegion>
+      )}
       {previewQuery.isError && <Alert>Could not load the preview.</Alert>}
       {previewQuery.isSuccess && (
         <div className="stack-sm">
@@ -743,7 +748,7 @@ function CategoryManager({
       void queryClient.invalidateQueries({ queryKey: [...BANK_KEY, "categories"] });
       onChanged();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setError(describeError(err)),
   });
   const toggleMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) => updateCategory(id, { is_active: active }, accessToken),
@@ -751,7 +756,7 @@ function CategoryManager({
       void queryClient.invalidateQueries({ queryKey: [...BANK_KEY, "categories"] });
       onChanged();
     },
-    onError: (err) => showToast(err instanceof ApiError ? err.message : "Could not update.", "error"),
+    onError: (err) => showToast(describeError(err, "Could not update."), "error"),
   });
 
   return (

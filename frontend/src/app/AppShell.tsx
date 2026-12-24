@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { ShellErrorBoundary } from "../features/errors/ErrorBoundary";
 import { ThemeToggle } from "../features/theme/ThemeToggle";
 import { Avatar } from "../shared/components/Avatar";
 import { Icon, type IconName } from "../shared/components/Icon";
@@ -8,16 +9,8 @@ import { PageTransition } from "../shared/components/PageTransition";
 import { RouteFallback } from "../shared/components/RouteFallback";
 import { Wordmark } from "../shared/components/Wordmark";
 import { useMediaQuery } from "../shared/hooks/useMediaQuery";
+import { SIDEBAR_COLLAPSED_KEY, readStoredCollapsed } from "./sidebarPreference";
 
-const SIDEBAR_COLLAPSED_KEY = "ai-recruitment-sidebar-collapsed";
-
-function readStoredCollapsed(): boolean {
-  try {
-    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
 
 interface TooltipState {
   label: string;
@@ -378,9 +371,13 @@ export function AppShell({
 
         <main id="main-content" className="content" tabIndex={-1}>
           <PageTransition>
-            <Suspense fallback={<RouteFallback />}>
-              <Outlet />
-            </Suspense>
+            {/* A page that fails to render (or whose code can't load) shows
+                the error here, with the navigation still in place. */}
+            <ShellErrorBoundary>
+              <Suspense fallback={<RouteFallback />}>
+                <Outlet />
+              </Suspense>
+            </ShellErrorBoundary>
           </PageTransition>
         </main>
 

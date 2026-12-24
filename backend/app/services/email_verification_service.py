@@ -23,6 +23,7 @@ token only as its SHA-256 (the same scheme as assessment invitation tokens).
 
 import hashlib
 import hmac
+import math
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -146,6 +147,7 @@ async def request_code(
                 "A verification code was just requested for this email. Please wait a "
                 "moment and try again.",
                 code="otp_resend_throttled",
+                retry_after=settings.email_otp_resend_cooldown_seconds,
             ) from exc
 
     cooldown = timedelta(seconds=settings.email_otp_resend_cooldown_seconds)
@@ -154,6 +156,7 @@ async def request_code(
         raise TooManyRequestsError(
             f"Please wait {wait} seconds before requesting a new code.",
             code="otp_resend_throttled",
+            retry_after=wait,
         )
 
     window_start = row.send_window_started_at
@@ -161,10 +164,12 @@ async def request_code(
         row.send_window_started_at = now
         row.sends_in_window = 0
     if row.sends_in_window >= settings.email_otp_max_sends_per_hour:
+        window_ends = _as_aware(row.send_window_started_at or now) + _SEND_WINDOW
         raise TooManyRequestsError(
             "Too many verification codes have been requested for this email address. "
             "Please try again later.",
             code="otp_send_limit",
+            retry_after=math.ceil((window_ends - now).total_seconds()),
         )
 
     code = _generate_code()

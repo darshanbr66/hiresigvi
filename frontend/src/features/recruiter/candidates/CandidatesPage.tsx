@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
@@ -238,7 +239,7 @@ export function CandidatesPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "applications"] });
     },
     onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setFormError(describeError(err));
     },
   });
 
@@ -272,7 +273,7 @@ export function CandidatesPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "applications"] });
     },
     onError: (err) => {
-      setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeleteError(describeError(err));
     },
   });
 
@@ -339,9 +340,7 @@ export function CandidatesPage() {
       )}
       {candidatesQuery.isError && canManageCandidates && (
         <Alert>
-          {candidatesQuery.error instanceof ApiError
-            ? candidatesQuery.error.message
-            : "Could not load candidates."}
+          {describeError(candidatesQuery.error, "Could not load candidates.")}
         </Alert>
       )}
 

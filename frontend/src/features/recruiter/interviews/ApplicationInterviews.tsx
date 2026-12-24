@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { SkeletonLines } from "../../../shared/components/Skeleton";
 import { useToast } from "../../../shared/components/ToastContext";
@@ -61,7 +62,7 @@ export function ApplicationInterviews({
     setError(null);
     showToast(message, "success");
   };
-  const fail = (err: unknown) => setError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+  const fail = (err: unknown) => setError(describeError(err));
   const schedule = useMutation({
     mutationFn: () =>
       scheduleInterview(applicationId, {

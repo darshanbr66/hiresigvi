@@ -167,6 +167,7 @@ async def test_admin_changes_are_rate_limited_per_account(
 
     assert refused.status_code == 429
     assert refused.json()["error"]["code"] == "admin_rate_limited"
+    assert 1 <= int(refused.headers["retry-after"]) <= 60
     assert get_platform_flag(BACKGROUND_PROCESSING) is True  # the refused change did nothing
     # Reads are not budgeted.
     assert (await client.get(f"{ADMIN}/settings", headers=ctx["sa"])).status_code == 200

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { Modal } from "../../../shared/components/Modal";
@@ -110,7 +111,7 @@ export function InstitutionsPage() {
       setEditing(null);
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
     },
-    onError: (err) => setFormError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setFormError(describeError(err)),
   });
 
   const activeMutation = useMutation({
@@ -120,7 +121,7 @@ export function InstitutionsPage() {
       showToast(`${saved.name} is now ${saved.is_active ? "active" : "inactive"}.`, "success");
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
     },
-    onError: (err) => showToast(err instanceof ApiError ? err.message : "Could not update.", "error"),
+    onError: (err) => showToast(describeError(err, "Could not update."), "error"),
   });
 
   function open(target: InstitutionResponse | "new") {

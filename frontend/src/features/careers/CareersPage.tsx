@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { Alert } from "../../shared/components/Alert";
 import { EmptyState } from "../../shared/components/EmptyState";
 import { Icon } from "../../shared/components/Icon";
+import { PendingPlaceholder } from "../../shared/components/PendingPlaceholder";
 import { Skeleton } from "../../shared/components/Skeleton";
 import type { PublicJobSummary } from "../../types/careers";
 import type { PublicProgramSummary } from "../../types/program";
@@ -14,6 +16,7 @@ import { InternshipsHero, InternshipsListing } from "./internships/InternshipsVi
 import { CAREERS_TABS, jobsForView, parseCareersView, showsProgramsInView, type CareersView } from "./careersView";
 import { jobCardChips } from "./jobFacts";
 import { displayNameFromSlug } from "./orgName";
+import { NotFoundPage } from "../errors/ErrorPages";
 
 /** Hero copy per view; `all` is the page with no `view`. */
 const VIEW_HERO: Record<CareersView | "all", { title: string; text: string; empty: string }> = {
@@ -99,17 +102,23 @@ function ProgramCard({ program }: { program: PublicProgramSummary }) {
   );
 }
 
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 function CardSkeletons({ label }: { label: string }) {
   return (
-    <div className="opening-grid" role="status" aria-label={label}>
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="opening-card opening-card-skeleton" aria-hidden="true">
-          <Skeleton height="0.7rem" width="25%" />
-          <Skeleton height="1.15rem" width="60%" />
-          <Skeleton height="0.85rem" width="80%" />
-        </div>
-      ))}
-    </div>
+    <PendingPlaceholder what="these opportunities">
+      <div className="opening-grid" role="status" aria-label={label}>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="opening-card opening-card-skeleton" aria-hidden="true">
+            <Skeleton height="0.7rem" width="25%" />
+            <Skeleton height="1.15rem" width="60%" />
+            <Skeleton height="0.85rem" width="80%" />
+          </div>
+        ))}
+      </div>
+    </PendingPlaceholder>
   );
 }
 
@@ -168,6 +177,12 @@ export function CareersPage() {
 
   const internshipsView = view === "internships";
 
+  // No such organization (the API answers 404 for an unknown slug): the
+  // public 404, never a careers page with a name made up from the address.
+  if (isNotFound(organizationQuery.error) || isNotFound(jobsQuery.error)) {
+    return <NotFoundPage area="public" />;
+  }
+
   return (
     <div className="public-page careers-page">
       <PublicHeader title={orgName} />
@@ -212,17 +227,13 @@ export function CareersPage() {
 
           {jobsFailed && (
             <Alert>
-              {jobsQuery.error instanceof ApiError
-                ? jobsQuery.error.message
-                : internshipsView
-                  ? INTERNSHIP_COPY.loadError
-                  : "Could not load open roles."}
+              {describeError(jobsQuery.error, internshipsView ? INTERNSHIP_COPY.loadError : "Could not load open roles.")}
             </Alert>
           )}
 
           {programsFailed && (
             <Alert>
-              {programsQuery.error instanceof ApiError ? programsQuery.error.message : "Could not load programs."}
+              {describeError(programsQuery.error, "Could not load programs.")}
             </Alert>
           )}
 

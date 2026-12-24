@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { Alert } from "../../shared/components/Alert";
 import { PublicHeader } from "../public/PublicHeader";
 import {
@@ -12,6 +12,7 @@ import {
 } from "../../types/program";
 import { getPublicProgram } from "./api";
 import { JobApplicationForm } from "./JobApplicationForm";
+import { PendingPlaceholder } from "../../shared/components/PendingPlaceholder";
 
 const EMPTY_DECLARATION: ProgramDeclaration = {
   education_level: "",
@@ -133,10 +134,10 @@ export function ProgramApplyPage() {
     <div className="public-page">
       <PublicHeader title={program?.organization_name ?? "Careers"} />
       <div className="public-shell">
-        {programQuery.isPending && <p role="status">Loading program details…</p>}
+        {programQuery.isPending && <PendingPlaceholder><p role="status">Loading program details…</p></PendingPlaceholder>}
         {programQuery.isError && (
           <Alert>
-            {programQuery.error instanceof ApiError ? programQuery.error.message : "This program could not be found."}
+            {describeError(programQuery.error, "This program could not be found.")}
           </Alert>
         )}
         {data?.kind === "unavailable" && (
@@ -266,7 +267,7 @@ export function ProgramApplyPage() {
             )}
 
             {!program.accepting_applications ? (
-              <Alert>{program.not_accepting_reason ?? "This program is not currently accepting applications."}</Alert>
+              <Alert variant="info">{program.not_accepting_reason ?? "This program is not currently accepting applications."}</Alert>
             ) : (
               <>
                 <Section title="Your current education">

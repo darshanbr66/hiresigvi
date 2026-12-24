@@ -39,7 +39,11 @@ import {
   EMPTY_EDUCATION,
   type EducationValues,
 } from "./apply/educationValues";
-import { fieldAria } from "./apply/fieldAria";
+import { fieldAria } from "../../shared/lib/fieldAria";
+import { describeError, fieldErrorsFrom, otherIssuesMessage } from "../../lib/describeError";
+import { FormErrorSummary, type FormIssue } from "../../shared/components/FormErrorSummary";
+import { useFormErrorFocus } from "../../shared/hooks/useFormErrorFocus";
+import { labelWithWait, useRetryAfter } from "../../shared/hooks/useRetryAfter";
 import { FormField } from "./apply/formFields";
 import { PhoneInput } from "./apply/PhoneInput";
 import { collectSystemInfo } from "./apply/systemInfo";
@@ -112,6 +116,48 @@ const EMPTY_VALUES: Values = {
 };
 
 type FieldErrors = Partial<Record<keyof Values, string>>;
+
+/** The fields that can hold a message, in form order, with the visible
+ * labels the error summary uses. */
+const FIELD_LABELS: [keyof Values, string][] = [
+  ["full_name", "Full name"],
+  ["email", "Email address"],
+  ["phone", "Mobile number"],
+  ["date_of_birth", "Date of birth"],
+  ["place_of_birth", "Place of birth"],
+  ["languages", "Languages"],
+  ["candidate_type", "I am a…"],
+  ["years_experience", "Total experience (years)"],
+  ["notice_period_days", "Notice period (days)"],
+  ["current_title", "Current job title"],
+  ["current_company", "Current company"],
+  ["current_location", "Current location"],
+  ["preferred_location", "Preferred location"],
+  ["linkedin_url", "LinkedIn profile"],
+  ["github_url", "GitHub profile"],
+  ["qualification", "Highest qualification"],
+  ["tenth_marks_percentage", "10th marks"],
+];
+
+/** The server's field names (ApplicantBackground, the contact details) for
+ * this form's fields, so its validation errors show under the right one. */
+const SERVER_FIELDS: Readonly<Record<string, keyof Values>> = {
+  full_name: "full_name",
+  email: "email",
+  phone: "phone",
+  date_of_birth: "date_of_birth",
+  place_of_birth: "place_of_birth",
+  languages: "languages",
+  candidate_type: "candidate_type",
+  years_experience: "years_experience",
+  notice_period_days: "notice_period_days",
+  current_title: "current_title",
+  current_company: "current_company",
+  location: "current_location",
+  preferred_location: "preferred_location",
+  linkedin_url: "linkedin_url",
+  github_url: "github_url",
+};
 
 /** Shown — and Continue disabled — when the early check (or the server, at
  * any later step) says this email or mobile number has already applied. */
@@ -210,13 +256,6 @@ function toBackground(values: Values): ApplicantBackground {
   };
 }
 
-function errorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    const issue = err.fieldIssues[0];
-    return err.code === "validation_error" && issue ? `${issue.field}: ${issue.message}` : err.message;
-  }
-  return fallback;
-}
 
 /**
  * The self-service application as a progressive, step-by-step flow:
@@ -302,7 +341,61 @@ export function JobApplicationForm(
     marks: useId(),
     marksCard: useId(),
     resume: useId(),
+    languages: useId(),
   };
+  const fieldIdFor: Record<keyof Values, string | undefined> = {
+    full_name: ids.name,
+    email: ids.email,
+    phone: ids.phone,
+    date_of_birth: ids.dob,
+    place_of_birth: ids.pob,
+    languages: ids.languages,
+    candidate_type: ids.type,
+    years_experience: ids.years,
+    notice_period_days: ids.notice,
+    immediate_joiner: undefined,
+    current_title: ids.jobTitle,
+    current_company: ids.company,
+    current_location: ids.current,
+    preferred_location: ids.preferred,
+    qualification: ids.qualification,
+    linkedin_url: ids.linkedin,
+    github_url: ids.github,
+    tenth_marks_percentage: ids.marks,
+  };
+  const formIssues: FormIssue[] = FIELD_LABELS.flatMap(([key, label]) => {
+    const message = errors[key];
+    const fieldId = fieldIdFor[key];
+    return message && fieldId ? [{ fieldId, label, message }] : [];
+  });
+  /** Focus after a failed step: the one invalid field, or the summary. */
+  const { summaryRef, focusProblems } = useFormErrorFocus();
+  function focusInvalid(next: FieldErrors) {
+    const invalid = FIELD_LABELS.flatMap(([key]) => (next[key] && fieldIdFor[key] ? [fieldIdFor[key] as string] : []));
+    if (invalid.length > 0) focusProblems(invalid);
+  }
+  // A 429 with Retry-After from any step: the step's action stays disabled
+  // for the wait, and the message says when to try again. Nothing is resent
+  // automatically.
+  const retryWait = useRetryAfter();
+  const shownFormError = [formError, retryWait.notice].filter(Boolean).join(" ") || null;
+
+  /** A failed server call: the message, and the wait if rate limited. With
+   * `placeFields`, validation errors go under the fields of the step on
+   * screen, and only what no field shows stays in the step's message. */
+  function showRequestError(err: unknown, fallback: string, placeFields = false) {
+    retryWait.noteError(err);
+    if (placeFields) {
+      const { fieldErrors: placed, others } = fieldErrorsFrom(err, SERVER_FIELDS);
+      if (Object.keys(placed).length > 0) {
+        setErrors((current) => ({ ...current, ...placed }));
+        setFormError(otherIssuesMessage(others));
+        focusInvalid(placed);
+        return;
+      }
+    }
+    setFormError(describeError(err, fallback));
+  }
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusedStep = useRef(step);
 
@@ -477,7 +570,7 @@ export function JobApplicationForm(
     },
     onError: (err) => {
       if (!handleRequestError(err)) {
-        setFormError(errorMessage(err, "We couldn't save your details. Please try again."));
+        showRequestError(err, "We couldn't save your details. Please try again.");
       }
     },
   });
@@ -502,10 +595,11 @@ export function JobApplicationForm(
       // A cooldown still running from an earlier send: the code already sent
       // is still valid, so the candidate can go on and enter it.
       if (err instanceof ApiError && err.code === "otp_resend_throttled" && codeSentTo === normalizedEmail) {
+        if (err.retryAfterSeconds !== null) setResendIn(err.retryAfterSeconds);
         if (step !== "verify") goTo("verify");
         return;
       }
-      setFormError(errorMessage(err, "We couldn't send the code. Please try again."));
+      showRequestError(err, "We couldn't send the code. Please try again.", step === "details");
     },
   });
 
@@ -527,7 +621,7 @@ export function JobApplicationForm(
     },
     onError: (err) => {
       if (handleAlreadyApplied(err) || handleConflict(err)) return;
-      setFormError(errorMessage(err, "We couldn't verify the code."));
+      showRequestError(err, "We couldn't verify the code.");
     },
   });
 
@@ -542,7 +636,7 @@ export function JobApplicationForm(
     },
     onError: (err) => {
       if (!handleRequestError(err)) {
-        setFormError(errorMessage(err, "We couldn't save your details. Please try again."));
+        showRequestError(err, "We couldn't save your details. Please try again.", true);
       }
     },
   });
@@ -591,7 +685,7 @@ export function JobApplicationForm(
           return;
         }
       }
-      setFormError(errorMessage(err, "Unable to submit your application. Please try again."));
+      showRequestError(err, "Unable to submit your application. Please try again.");
     },
   });
 
@@ -628,7 +722,10 @@ export function JobApplicationForm(
     if (emailProblem) next.email = emailProblem;
     if (phoneProblem) next.phone = phoneProblem;
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      focusInvalid(next);
+      return;
+    }
     if (emailIsVerified && verification) {
       // Back here to fix a typo: the email is still verified — refresh the
       // draft with the corrected name/mobile and carry on.
@@ -672,6 +769,7 @@ export function JobApplicationForm(
       if (marks) next.tenth_marks_percentage = marks;
     }
     setErrors(next);
+    focusInvalid(next);
     return Object.keys(next).length === 0 && !(!base && marksCardProblem);
   }
 
@@ -730,6 +828,7 @@ export function JobApplicationForm(
           <p className="muted apply-step-lead">
             Start with your contact details. We'll send a verification code to your email.
           </p>
+          <FormErrorSummary ref={summaryRef} issues={formIssues} />
           <FormField id={ids.name} label="Full name" message={errors.full_name}>
             <input
               {...fieldAria(ids.name, errors.full_name)}
@@ -781,15 +880,15 @@ export function JobApplicationForm(
               <Icon name="check" size={15} /> {values.email.trim()} is verified.
             </p>
           )}
-          {formError && <Alert>{formError}</Alert>}
+          {shownFormError && <Alert>{shownFormError}</Alert>}
           <div className="apply-actions apply-actions-end">
-            <button type="submit" className="btn btn-primary" disabled={alreadyApplied || busy}>
+            <button type="submit" className="btn btn-primary" disabled={alreadyApplied || busy || retryWait.waiting}>
               {busy ? (
                 <Spinner label="Please wait…" />
               ) : emailIsVerified ? (
-                "Continue"
+                labelWithWait("Continue", retryWait.remaining)
               ) : (
-                "Continue & verify email"
+                labelWithWait("Continue & verify email", retryWait.remaining)
               )}
               {!busy && <Icon name="arrow-right" size={16} />}
             </button>
@@ -836,11 +935,15 @@ export function JobApplicationForm(
                   className="verify-code-input"
                 />
               </FormField>
-              <button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={busy || code.length !== 6 || retryWait.waiting}
+              >
                 {verifyMutation.isPending || startDraftMutation.isPending ? (
                   <Spinner label="Verifying…" />
                 ) : (
-                  "Verify email"
+                  labelWithWait("Verify email", retryWait.remaining)
                 )}
               </button>
             </form>
@@ -850,7 +953,7 @@ export function JobApplicationForm(
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => sendCodeMutation.mutate()}
-              disabled={busy || resendIn > 0}
+              disabled={busy || resendIn > 0 || retryWait.waiting}
             >
               {sendCodeMutation.isPending ? (
                 <Spinner label="Sending…" />
@@ -868,7 +971,7 @@ export function JobApplicationForm(
               Change email
             </button>
           </div>
-          {formError && <Alert>{formError}</Alert>}
+          {shownFormError && <Alert>{shownFormError}</Alert>}
           <div className="apply-actions">
             <button type="button" className="btn btn-ghost" onClick={() => goTo("details")} disabled={busy}>
               <Icon name="arrow-left" size={16} /> Back
@@ -882,6 +985,7 @@ export function JobApplicationForm(
           <p className="verify-status verify-status-ok">
             <Icon name="check" size={15} /> Email verified: {verification?.email}
           </p>
+          <FormErrorSummary ref={summaryRef} issues={formIssues} />
           <fieldset className="apply-fieldset">
             <legend>About you</legend>
             <div className="field-row">
@@ -907,7 +1011,7 @@ export function JobApplicationForm(
                 />
               </FormField>
             </div>
-            <LanguagesInput value={values.languages} onChange={(next) => set("languages", next)} />
+            <LanguagesInput id={ids.languages} value={values.languages} onChange={(next) => set("languages", next)} />
             {errors.languages && (
               <p className="field-message" role="alert">
                 {errors.languages}
@@ -1105,12 +1209,12 @@ export function JobApplicationForm(
             </fieldset>
           )}
 
-          {formError && <Alert>{formError}</Alert>}
+          {shownFormError && <Alert>{shownFormError}</Alert>}
           <div className="apply-actions">
             <button type="button" className="btn btn-ghost" onClick={() => goTo("details")} disabled={busy}>
               <Icon name="arrow-left" size={16} /> Back
             </button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" disabled={busy || retryWait.waiting}>
               {backgroundMutation.isPending ? <Spinner label="Saving…" /> : "Continue"}
               {!backgroundMutation.isPending && <Icon name="arrow-right" size={16} />}
             </button>
@@ -1174,7 +1278,7 @@ export function JobApplicationForm(
               Ready — your resume is uploaded when you submit your application.
             </p>
           )}
-          {formError && <Alert>{formError}</Alert>}
+          {shownFormError && <Alert>{shownFormError}</Alert>}
           <div className="apply-actions">
             <button
               type="button"
@@ -1214,9 +1318,9 @@ export function JobApplicationForm(
               </span>
             </div>
           )}
-          {formError && <Alert>{formError}</Alert>}
+          {shownFormError && <Alert>{shownFormError}</Alert>}
           {props.program && !props.program.ready && (
-            <Alert>Complete the program details above and accept the program terms to submit.</Alert>
+            <Alert variant="info">Complete the program details above and accept the program terms to submit.</Alert>
           )}
           <div className="apply-actions">
             <button type="button" className="btn btn-ghost" onClick={() => goTo("resume")} disabled={busy}>
@@ -1232,13 +1336,18 @@ export function JobApplicationForm(
               }}
               disabled={
                 busy ||
+                retryWait.waiting ||
                 !emailIsVerified ||
                 !resume ||
                 (base !== null && !draft?.education_check.can_continue) ||
                 (props.program !== undefined && !props.program.ready)
               }
             >
-              {submitMutation.isPending ? <Spinner label="Submitting…" /> : "Submit application"}
+              {submitMutation.isPending ? (
+                <Spinner label="Submitting…" />
+              ) : (
+                labelWithWait("Submit application", retryWait.remaining)
+              )}
             </button>
           </div>
         </ReviewStep>

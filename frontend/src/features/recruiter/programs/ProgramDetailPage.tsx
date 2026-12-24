@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
-import { SkeletonLines } from "../../../shared/components/Skeleton";
+import { SkeletonLines, SkeletonRegion, SkeletonTable } from "../../../shared/components/Skeleton";
 import { Spinner } from "../../../shared/components/Spinner";
 import { useToast } from "../../../shared/components/ToastContext";
 import { useConfirmedDelete } from "../../../shared/hooks/useConfirmedDelete";
@@ -35,6 +36,7 @@ import { formatMoney } from "./finance";
 import { StateBadge } from "./panelParts";
 import { ProgramForm, programToFormValue, toProgramPayload, type ProgramFormValue } from "./ProgramForm";
 import { PROGRAM_STATUS_BADGE } from "./presentation";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
 
 const ACTION_LABELS: Record<ProgramStatus, string> = {
   DRAFT: "Back to draft",
@@ -167,7 +169,7 @@ export function ProgramDetailPage() {
       setEditing(null);
       showToast("Program saved.", "success");
     },
-    onError: (err) => setFormError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setFormError(describeError(err)),
   });
 
   const statusMutation = useMutation({
@@ -182,7 +184,7 @@ export function ProgramDetailPage() {
     onError: (err) => {
       setConfirming(null);
       const problems = err instanceof ApiError && Array.isArray(err.data?.problems) ? (err.data!.problems as string[]) : [];
-      setStatusError({ message: err instanceof ApiError ? err.message : "Unable to reach the server.", problems });
+      setStatusError({ message: describeError(err), problems });
     },
   });
 
@@ -198,7 +200,7 @@ export function ProgramDetailPage() {
   if (programQuery.isPending) return <SkeletonLines count={8} />;
   if (programQuery.isError || !programQuery.data) {
     return (
-      <Alert>{programQuery.error instanceof ApiError ? programQuery.error.message : "Program not found."}</Alert>
+      <Alert>{describeError(programQuery.error, "Program not found.")}</Alert>
     );
   }
   const program = programQuery.data;
@@ -387,7 +389,7 @@ export function ProgramDetailPage() {
           </div>
           {showVersions && (
             <div aria-label="Configuration history">
-              {versionsQuery.isPending && <p role="status">Loading history…</p>}
+              {versionsQuery.isPending && <PendingPlaceholder><p role="status">Loading history…</p></PendingPlaceholder>}
               {versionsQuery.isError && <Alert>Could not load the configuration history.</Alert>}
               {versionsQuery.isSuccess && (
                 <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
@@ -453,7 +455,11 @@ export function ProgramDetailPage() {
             </select>
           </label>
         </div>
-        {enrollmentsQuery.isPending && <p role="status">Loading…</p>}
+        {enrollmentsQuery.isPending && (
+          <SkeletonRegion label="Loading participants" what="participants" delayed>
+            <SkeletonTable columns={8} rows={4} />
+          </SkeletonRegion>
+        )}
         {enrollmentsQuery.isError && <Alert>Could not load participants.</Alert>}
         {enrollmentsQuery.isSuccess && enrollmentsQuery.data.length === 0 && (
           <p className="muted">No applications yet.</p>

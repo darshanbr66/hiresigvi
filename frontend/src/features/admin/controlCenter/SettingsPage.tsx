@@ -6,7 +6,8 @@ import { useAuth } from "../../auth/AuthContext";
 import { controlCenterApi } from "./api";
 import { OrganizationSelector, useSelectedOrganization } from "./SelectedOrganization";
 import { Toggle } from "./Toggle";
-import { errorMessage, formatDateTime, PageHeader, Pill, QueryState } from "./ui";
+import { formatDateTime, PageHeader, Pill, QueryState } from "./ui";
+import { describeErrorWithWait } from "../../../lib/describeError";
 
 /** Each switch changes the moment it is clicked: the new state shows at
  * once, is persisted (and audited) by the backend, and is put back if the
@@ -45,7 +46,7 @@ export function SettingsPage() {
     },
     onError: (error, setting, context) => {
       queryClient.setQueryData(queryKey, context?.previous);
-      showToast(errorMessage(error, "The change could not be saved."), "error", `${setting.label} not changed`);
+      showToast(describeErrorWithWait(error, "The change could not be saved."), "error", `${setting.label} not changed`);
     },
     onSuccess: (saved) => {
       queryClient.setQueryData<Setting[]>(queryKey, (current) => current?.map((s) => (s.key === saved.key ? saved : s)));

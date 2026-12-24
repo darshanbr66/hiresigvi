@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { ASSIGNABLE_ROLES, type AssignableRole, type UserResponse } from "../../../types/auth";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -60,7 +61,7 @@ export function UsersPage() {
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY });
     },
     onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setFormError(describeError(err));
     },
   });
 
@@ -83,7 +84,7 @@ export function UsersPage() {
     },
     onError: (err) => {
       showToast(
-        err instanceof ApiError ? err.message : "Could not change that team member's role.",
+        describeError(err, "Could not change that team member's role."),
         "error",
       );
     },
@@ -104,7 +105,7 @@ export function UsersPage() {
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY });
     },
     onError: (err) => {
-      setDeactivateError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeactivateError(describeError(err));
     },
   });
 
@@ -117,7 +118,7 @@ export function UsersPage() {
     },
     onError: (err) => {
       showToast(
-        err instanceof ApiError ? err.message : "Could not reactivate that team member.",
+        describeError(err, "Could not reactivate that team member."),
         "error",
       );
       setPendingReactivate(null);
@@ -138,7 +139,7 @@ export function UsersPage() {
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY });
     },
     onError: (err) => {
-      setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeleteError(describeError(err));
     },
   });
 
@@ -233,9 +234,7 @@ export function UsersPage() {
 
       {activeTab === "accounts" && usersQuery.isError && canManageUsers && (
         <Alert>
-          {usersQuery.error instanceof ApiError
-            ? usersQuery.error.message
-            : "Could not load team members."}
+          {describeError(usersQuery.error, "Could not load team members.")}
         </Alert>
       )}
 
@@ -497,7 +496,7 @@ export function UsersPage() {
               <br />
               <strong>Email:</strong> {pendingDelete.email}
             </p>
-            <Alert>
+            <Alert variant="warning" title="This can't be undone">
               This permanently removes {pendingDelete.full_name}'s account and cannot be undone.
               They can never sign in with it again.
             </Alert>

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Icon } from "../../../shared/components/Icon";
 import { Spinner } from "../../../shared/components/Spinner";
@@ -17,7 +17,7 @@ import {
   toDetails,
   type EducationValues,
 } from "./educationValues";
-import { fieldAria } from "./fieldAria";
+import { fieldAria } from "../../../shared/lib/fieldAria";
 import { FormField } from "./formFields";
 import {
   completionYearError,
@@ -155,7 +155,7 @@ export function EducationStep({
   function fail(err: unknown, fallback: string) {
     setPhase({ kind: "idle" });
     if (onRequestError(err)) return;
-    setFormError(err instanceof ApiError ? err.message : fallback);
+    setFormError(describeError(err, fallback));
   }
 
   async function saveDetails(): Promise<DraftView | null> {
@@ -287,7 +287,7 @@ export function EducationStep({
     // server would refuse any selection, so there's nothing to choose.
     return (
       <div className="apply-step-body">
-        <Alert>{options.summary}</Alert>
+        <Alert variant="info">{options.summary}</Alert>
         <div className="apply-actions">
           <button type="button" className="btn btn-ghost" onClick={onBack}>
             <Icon name="arrow-left" size={16} /> Back

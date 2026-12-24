@@ -43,6 +43,10 @@ class AppError(Exception):
         # caller — never internal detail.
         self.data = data
 
+    def response_headers(self) -> dict[str, str] | None:
+        """Extra HTTP headers for this error's response."""
+        return None
+
 
 class NotFoundError(AppError):
     status_code = status.HTTP_404_NOT_FOUND
@@ -82,10 +86,31 @@ class ServiceUnavailableError(AppError):
 
 class TooManyRequestsError(AppError):
     """The caller (or the upstream provider on their behalf) is being rate
-    limited; retrying shortly is the right response."""
+    limited; retrying shortly is the right response.
+
+    `retry_after` (whole seconds), when the limit knows it, is sent as the
+    standard `Retry-After` header so the client can say when to try again
+    and keep the action disabled until then. Left out when the wait isn't
+    a matter of time (e.g. "request a new code")."""
 
     status_code = status.HTTP_429_TOO_MANY_REQUESTS
     code = "rate_limited"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        data: dict[str, Any] | None = None,
+        retry_after: int | None = None,
+    ) -> None:
+        super().__init__(message, code=code, data=data)
+        self.retry_after = max(1, int(retry_after)) if retry_after is not None else None
+
+    def response_headers(self) -> dict[str, str] | None:
+        if self.retry_after is None:
+            return None
+        return {"Retry-After": str(self.retry_after)}
 
 
 class GatewayTimeoutError(AppError):
@@ -169,7 +194,9 @@ def _violated_constraint(exc: IntegrityError) -> str | None:
     return name if isinstance(name, str) else None
 
 
-def _unexpected_error_response(exc: Exception) -> JSONResponse:
+def unexpected_error_response(exc: Exception) -> JSONResponse:
+    """The generic 500: details to the log (with the request id), never to
+    the client. Used by app/core/middleware.py::UnhandledErrorMiddleware too."""
     logger.exception("Unhandled exception", extra={"extra_fields": {"error": str(exc)}})
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -183,6 +210,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=_error_body(exc.code, exc.message, data=exc.data),
+            headers=exc.response_headers(),
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -209,11 +237,13 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_integrity_error(_: Request, exc: IntegrityError) -> JSONResponse:
         explained = _EXPLAINED_CONSTRAINTS.get(_violated_constraint(exc) or "")
         if explained is None:
-            return _unexpected_error_response(exc)
+            return unexpected_error_response(exc)
         status_code, code, message = explained
         logger.info("Refused by a database constraint", extra={"extra_fields": {"code": code}})
         return JSONResponse(status_code=status_code, content=_error_body(code, message))
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
-        return _unexpected_error_response(exc)
+        # Only reached for a failure in the middleware stack itself; anything
+        # raised by the app is answered by UnhandledErrorMiddleware, inside CORS.
+        return unexpected_error_response(exc)

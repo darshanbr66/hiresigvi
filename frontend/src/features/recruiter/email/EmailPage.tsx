@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert } from "../../../shared/components/Alert";
 import { useAuth } from "../../auth/AuthContext";
 import { EmailComposer } from "./EmailComposer";
+import { AccessDeniedPage } from "../../errors/ErrorPages";
 
 /**
  * General email: a professional, templated message to any address, sent from
@@ -21,6 +22,8 @@ export function EmailPage() {
   // successful send) return it to a clean, empty state.
   const [composerKey, setComposerKey] = useState(0);
   const [lastSent, setLastSent] = useState<string | null>(null);
+  // UX only: the API checks `application.email.send` on every call.
+  if (!canSend) return <AccessDeniedPage />;
 
   return (
     <div className="stack-lg">
@@ -35,11 +38,9 @@ export function EmailPage() {
         </div>
       </div>
 
-      {!canSend && <Alert>You do not have permission to send email.</Alert>}
-
       {lastSent && <Alert variant="success">{lastSent}</Alert>}
 
-      {canSend && accessToken !== null && (
+      {accessToken !== null && (
         <section className="card email-page-card">
           <EmailComposer
             key={composerKey}

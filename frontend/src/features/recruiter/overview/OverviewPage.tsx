@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { BarList } from "../../../shared/components/BarList";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -79,7 +79,7 @@ export function OverviewPage() {
 
       {reportQuery.isError && (
         <Alert>
-          {reportQuery.error instanceof ApiError ? reportQuery.error.message : "Could not load your overview."}
+          {describeError(reportQuery.error, "Could not load your overview.")}
         </Alert>
       )}
 

@@ -11,7 +11,11 @@ from app.core.calendar_reminders import start_reminder_loop, stop_reminder_loop
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
-from app.core.middleware import MaintenanceModeMiddleware, RequestContextMiddleware
+from app.core.middleware import (
+    MaintenanceModeMiddleware,
+    RequestContextMiddleware,
+    UnhandledErrorMiddleware,
+)
 from app.core.runtime_settings import refresh_platform_flags
 from app.db.mongo import connect_mongo, connect_mongo_for_legacy_reads, disconnect_mongo
 
@@ -75,6 +79,9 @@ def create_app() -> FastAPI:
         lifespan=_lifespan,
     )
 
+    # Innermost first: an uncaught exception becomes the standard 500
+    # envelope here, inside CORS and the request log (app/core/middleware.py).
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(MaintenanceModeMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
@@ -86,12 +93,14 @@ def create_app() -> FastAPI:
         # The Applications list reports its filtered total here; a
         # cross-origin browser can only read a response header that is exposed.
         # The bulk resume download names its file (Content-Disposition) and
-        # reports how many resumes it holds in the X-Export-* headers.
+        # reports how many resumes it holds in the X-Export-* headers. A 429
+        # says when the caller may retry in Retry-After.
         expose_headers=[
             "X-Total-Count",
             "Content-Disposition",
             "X-Export-File-Count",
             "X-Export-Missing-Count",
+            "Retry-After",
         ],
     )
 

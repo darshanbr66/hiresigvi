@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { Modal } from "../../../shared/components/Modal";
@@ -164,7 +165,7 @@ export function CampusDrivesPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "institutions"] });
     },
     onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setFormError(describeError(err));
     },
   });
 
@@ -183,7 +184,7 @@ export function CampusDrivesPage() {
       void queryClient.invalidateQueries({ queryKey: DRIVES_QUERY_KEY });
     },
     onError: (err) => {
-      setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeleteError(describeError(err));
     },
   });
 

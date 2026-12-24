@@ -6,6 +6,9 @@ import { ToastProvider } from "../../../shared/components/ToastContext";
 import type { JobResponse } from "../../../types/recruitment";
 import { JobsPage } from "./JobsPage";
 import * as jobsApi from "./api";
+import { ApiError } from "../../../lib/apiClient";
+import { friendlyMessage } from "../../../lib/apiErrors";
+import { DEFAULT_ERROR_MESSAGE } from "../../../lib/describeError";
 
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({ accessToken: "test-token" }),
@@ -123,7 +126,10 @@ describe("JobsPage delete flow", () => {
     });
     fireEvent.submit(dialog.querySelector("form")!);
 
-    await screen.findByText("Unable to reach the server.");
+    // A failure in the browser code itself isn't a connection problem, and
+    // its own text is never shown.
+    await screen.findByText(DEFAULT_ERROR_MESSAGE);
+    expect(screen.queryByText("network down")).not.toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Delete job" })).toBeInTheDocument();
   });
 });
@@ -311,5 +317,91 @@ describe("JobsPage pagination", () => {
     expect(screen.getByText("No jobs match these filters")).toBeInTheDocument();
     expect(document.querySelector(".jobs-table")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Pagination" })).not.toBeInTheDocument();
+  });
+});
+
+describe("JobsPage form errors", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function openCreate() {
+    vi.spyOn(jobsApi, "listJobs").mockResolvedValue([]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Create your first job" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create a job" });
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Data Intern" } });
+    fireEvent.change(dialog.querySelector("textarea[required]")!, { target: { value: "Learn things." } });
+    return dialog;
+  }
+
+  function validationError(details: { field: string; message: string }[]) {
+    return new ApiError(
+      friendlyMessage({ status: 422, code: "validation_error", message: "Request validation failed.", details }),
+      422,
+      "validation_error",
+      details,
+    );
+  }
+
+  it("puts the server's field problems under their fields, with a summary that takes focus", async () => {
+    const dialog = await openCreate();
+    vi.spyOn(jobsApi, "createJob").mockRejectedValue(
+      validationError([
+        { field: "title", message: "String should have at most 200 characters" },
+        { field: "openings_count", message: "Input should be less than or equal to 500" },
+      ]),
+    );
+    fireEvent.submit(dialog.querySelector("form")!);
+
+    const summary = await within(dialog).findByRole("group", { name: "Please fix 2 problems before continuing" });
+    expect(summary).toHaveFocus();
+    const title = within(dialog).getByLabelText("Title");
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    expect(title).toHaveAccessibleDescription("Use at most 200 characters.");
+    expect(within(dialog).getByLabelText("Number of openings")).toHaveAccessibleDescription("Enter 500 or less.");
+    // Said once per field: no form-level copy of the same problems.
+    expect(within(dialog).queryByText(/Please check the form/)).not.toBeInTheDocument();
+
+    // Editing a field clears its message.
+    fireEvent.change(title, { target: { value: "Data Intern II" } });
+    expect(title).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("focuses the one field the server refused", async () => {
+    const dialog = await openCreate();
+    vi.spyOn(jobsApi, "createJob").mockRejectedValue(
+      validationError([{ field: "title", message: "String should have at most 200 characters" }]),
+    );
+    fireEvent.submit(dialog.querySelector("form")!);
+
+    const title = within(dialog).getByLabelText("Title");
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(within(dialog).queryByRole("group", { name: /Please fix/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps problems with fields the form doesn't show in one form-level message", async () => {
+    const dialog = await openCreate();
+    vi.spyOn(jobsApi, "createJob").mockRejectedValue(
+      validationError([{ field: "employment_details.duration_months", message: "Field required" }]),
+    );
+    fireEvent.submit(dialog.querySelector("form")!);
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Employment details, duration months: This field is required.",
+    );
+  });
+
+  it("marks an invalid number of openings and focuses it before sending anything", async () => {
+    const dialog = await openCreate();
+    const create = vi.spyOn(jobsApi, "createJob");
+    const openings = within(dialog).getByLabelText("Number of openings");
+    fireEvent.change(openings, { target: { value: "0" } });
+    fireEvent.submit(dialog.querySelector("form")!);
+
+    await waitFor(() => expect(openings).toHaveFocus());
+    expect(openings).toHaveAttribute("aria-invalid", "true");
+    expect(openings).toHaveAccessibleDescription("Number of openings must be a positive whole number.");
+    expect(create).not.toHaveBeenCalled();
   });
 });

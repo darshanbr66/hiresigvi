@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Icon } from "../../../shared/components/Icon";
 import { Spinner } from "../../../shared/components/Spinner";
@@ -52,10 +52,6 @@ function parseAddresses(text: string): string[] {
 
 function invalidAddresses(addresses: string[]): string[] {
   return addresses.filter((address) => !EMAIL_PATTERN.test(address));
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
 }
 
 function TemplateFieldInput({
@@ -198,7 +194,7 @@ export function EmailComposer({
         setBody(composed.body);
         setMissingRequired(composed.missing_required);
       } catch (error) {
-        if (!cancelled) setComposeError(errorMessage(error, "Could not load the template."));
+        if (!cancelled) setComposeError(describeError(error, "Could not load the template."));
       } finally {
         if (!cancelled) setComposing(false);
       }
@@ -408,7 +404,7 @@ export function EmailComposer({
             </p>
           )}
           {templatesQuery.isError && (
-            <Alert>{errorMessage(templatesQuery.error, "Could not load the email templates.")}</Alert>
+            <Alert>{describeError(templatesQuery.error, "Could not load the email templates.")}</Alert>
           )}
 
           {template && templateFields.length > 0 && (
@@ -480,7 +476,7 @@ export function EmailComposer({
 
           {recipientError && <Alert>{recipientError}</Alert>}
           {previewMutation.isError && (
-            <Alert>{errorMessage(previewMutation.error, "Could not preview the email.")}</Alert>
+            <Alert>{describeError(previewMutation.error, "Could not preview the email.")}</Alert>
           )}
 
           <div className="btn-group" style={{ marginTop: "1rem" }}>
@@ -542,7 +538,7 @@ export function EmailComposer({
             }}
           />
           {sendMutation.isError && (
-            <Alert>{errorMessage(sendMutation.error, "The email could not be sent.")}</Alert>
+            <Alert>{describeError(sendMutation.error, "The email could not be sent.")}</Alert>
           )}
           <div className="btn-group" style={{ marginTop: "1rem" }}>
             <button

@@ -8,17 +8,82 @@
  * `credentials: "include"` on every call so the recruiter refresh-token
  * cookie (httpOnly, set by the backend) is sent/received automatically —
  * see docs/architecture.md § 4.
+ *
+ * Every call has a time limit (`timeoutFor`), and a failure that may mean
+ * the API as a whole is down is reported to lib/connectivity.ts, which
+ * checks and decides (docs/developer-guide.md § Error handling).
  */
 
+import { API_BASE_URL } from "./apiConfig";
 import {
+  MUTATION_TIMEOUT_MESSAGE,
+  NETWORK_ERROR_CODE,
   NETWORK_MESSAGE,
+  OFFLINE_ERROR_CODE,
+  OFFLINE_MESSAGE,
+  TIMEOUT_ERROR_CODE,
+  TIMEOUT_MESSAGE,
+  UNKNOWN_ERROR_CODE,
   friendlyMessage,
   humanizeDetails,
-  kindForStatus,
+  isConnectivityFailure,
+  kindFor,
+  parseRetryAfter,
   type ApiErrorKind,
 } from "./apiErrors";
+import { reportApiReachable, reportConnectivityProblem } from "./connectivity";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+/** Time limits, by what a call does. A limit only bounds the wait for the
+ * response to start; a download already under way is never cut off. */
+export const REQUEST_TIMEOUT_MS = {
+  /** GET and read-only POSTs (searches). */
+  read: 30_000,
+  /** Creates, updates, deletes. */
+  write: 60_000,
+  /** File downloads/exports, which the server may assemble first. */
+  download: 120_000,
+  /** AI work: screening, the AI workspace, the Zodi assistant, education
+   * document checks. The backend's own provider limits (45s, with
+   * fallbacks to further providers) add up to well over a minute. */
+  ai: 180_000,
+  /** Multipart uploads; the public application submit also screens. */
+  upload: 300_000,
+} as const;
+
+/**
+ * The session endpoints have no client time limit. Every refresh rotates the
+ * refresh-token cookie, and presenting an already-rotated token revokes the
+ * whole session family (features/auth/AuthContext.tsx). Abandoning a refresh
+ * the server may still complete could lose the new cookie and sign the user
+ * out everywhere, so these wait for the server's answer however long it takes.
+ */
+const UNTIMED_PATHS = /\/auth\/(refresh|login|logout)$/;
+const AI_PATHS = /\/ai\/|\/screening$|\/education\/recheck$/;
+
+type CallKind = "read" | "write" | "download" | "upload";
+
+export function timeoutFor(path: string, kind: CallKind): number | null {
+  const bare = path.split("?")[0];
+  if (UNTIMED_PATHS.test(bare)) return null;
+  if (kind === "upload") return REQUEST_TIMEOUT_MS.upload;
+  if (AI_PATHS.test(bare)) return REQUEST_TIMEOUT_MS.ai;
+  if (kind === "download") return REQUEST_TIMEOUT_MS.download;
+  return kind === "write" ? REQUEST_TIMEOUT_MS.write : REQUEST_TIMEOUT_MS.read;
+}
+
+function browserOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+/** The error for a request that got no response. */
+function noResponseError(timedOut: boolean, kind: CallKind): ApiError {
+  if (browserOffline()) return new ApiError(OFFLINE_MESSAGE, 0, OFFLINE_ERROR_CODE);
+  if (timedOut) {
+    const message = kind === "write" || kind === "upload" ? MUTATION_TIMEOUT_MESSAGE : TIMEOUT_MESSAGE;
+    return new ApiError(message, 0, TIMEOUT_ERROR_CODE);
+  }
+  return new ApiError(NETWORK_MESSAGE, 0, NETWORK_ERROR_CODE);
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -33,6 +98,9 @@ export class ApiError extends Error {
   readonly serverMessage: string;
   /** The backend's request id, for support/log correlation. */
   readonly requestId: string | null;
+  /** For a 429: whole seconds until a retry may succeed, from the
+   * response's `Retry-After` header (`null` when it didn't say). */
+  readonly retryAfterSeconds: number | null;
 
   constructor(
     message: string,
@@ -40,7 +108,7 @@ export class ApiError extends Error {
     code: string,
     details: { field: string; message: string }[] = [],
     data: Record<string, unknown> | null = null,
-    extra: { serverMessage?: string; requestId?: string | null } = {},
+    extra: { serverMessage?: string; requestId?: string | null; retryAfterSeconds?: number | null } = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -50,11 +118,19 @@ export class ApiError extends Error {
     this.data = data;
     this.serverMessage = extra.serverMessage ?? message;
     this.requestId = extra.requestId ?? null;
+    this.retryAfterSeconds = extra.retryAfterSeconds ?? null;
   }
 
   /** What kind of failure this is (validation, auth, permission, …). */
   get kind(): ApiErrorKind {
-    return kindForStatus(this.status);
+    return kindFor(this.status, this.code);
+  }
+
+  /** True when this may mean the API as a whole is unavailable (no
+   * response, a timeout, a gateway error with no API envelope) rather than
+   * the API refusing this one request. */
+  get isConnectivityFailure(): boolean {
+    return isConnectivityFailure(this.status, this.code);
   }
 
   /** Field-level problems from a validation error, in plain wording. */
@@ -78,19 +154,47 @@ interface RequestOptions {
   body?: unknown;
 }
 
-/** `fetch`, with a failure to connect reported as an ApiError (status 0)
- * instead of the browser's raw "Failed to fetch". */
-async function send(path: string, init: RequestInit): Promise<Response> {
+/** `fetch` with a time limit. A request that gets no response becomes an
+ * ApiError with status 0 (offline, timeout or network) instead of the
+ * browser's raw "Failed to fetch", and is reported to the connectivity
+ * check. */
+async function send(path: string, init: RequestInit, kind: CallKind): Promise<Response> {
+  const limit = timeoutFor(path, kind);
+  const controller = limit === null ? null : new AbortController();
+  let timedOut = false;
+  const timer =
+    controller === null
+      ? null
+      : setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, limit as number);
   try {
-    return await fetch(`${API_BASE_URL}${path}`, { credentials: "include", ...init });
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      credentials: "include",
+      ...init,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (response.ok) reportApiReachable();
+    return response;
   } catch {
-    throw new ApiError(NETWORK_MESSAGE, 0, "network_error");
+    reportConnectivityProblem();
+    throw noResponseError(timedOut, kind);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 
 /** The one place a non-2xx response becomes an ApiError. */
 async function toApiError(response: Response): Promise<ApiError> {
-  let code = "unknown_error";
+  const error = await parseApiError(response);
+  if (error.isConnectivityFailure) reportConnectivityProblem();
+  else reportApiReachable();
+  return error;
+}
+
+async function parseApiError(response: Response): Promise<ApiError> {
+  let code = UNKNOWN_ERROR_CODE;
   let serverMessage = "";
   let details: { field: string; message: string }[] = [];
   let data: Record<string, unknown> | null = null;
@@ -106,7 +210,8 @@ async function toApiError(response: Response): Promise<ApiError> {
     // Non-JSON error body (e.g. a proxy's HTML page) — never shown as-is.
   }
   const message = friendlyMessage({ status: response.status, code, message: serverMessage, details });
-  return new ApiError(message, response.status, code, details, data, { serverMessage, requestId });
+  const retryAfterSeconds = response.status === 429 ? parseRetryAfter(response.headers.get("Retry-After")) : null;
+  return new ApiError(message, response.status, code, details, data, { serverMessage, requestId, retryAfterSeconds });
 }
 
 function authHeaders(accessToken?: string): Record<string, string> {
@@ -119,11 +224,15 @@ async function request<T>(path: string, method: string, options?: RequestOptions
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await send(path, {
-    method,
-    headers,
-    body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const response = await send(
+    path,
+    {
+      method,
+      headers,
+      body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
+    },
+    method === "GET" ? "read" : "write",
+  );
 
   if (!response.ok) {
     throw await toApiError(response);
@@ -137,7 +246,7 @@ async function request<T>(path: string, method: string, options?: RequestOptions
 }
 
 async function requestForm<T>(path: string, formData: FormData, accessToken?: string): Promise<T> {
-  const response = await send(path, { method: "POST", headers: authHeaders(accessToken), body: formData });
+  const response = await send(path, { method: "POST", headers: authHeaders(accessToken), body: formData }, "upload");
   if (!response.ok) {
     throw await toApiError(response);
   }
@@ -159,16 +268,24 @@ function requestFormWithProgress<T>(
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
     };
-    xhr.onerror = () => reject(new ApiError(NETWORK_MESSAGE, 0, "network_error"));
+    const limit = timeoutFor(path, "upload");
+    if (limit !== null) xhr.timeout = limit;
+    const noResponse = (timedOut: boolean) => {
+      reportConnectivityProblem();
+      reject(noResponseError(timedOut, "upload"));
+    };
+    xhr.onerror = () => noResponse(false);
+    xhr.ontimeout = () => noResponse(true);
     xhr.onload = () => {
-      const response = new Response(xhr.responseText || null, {
-        status: xhr.status,
-        headers: { "Content-Type": "application/json" },
-      });
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const retryAfter = xhr.getResponseHeader("Retry-After");
+      if (retryAfter) headers["Retry-After"] = retryAfter;
+      const response = new Response(xhr.responseText || null, { status: xhr.status, headers });
       if (!response.ok) {
         toApiError(response).then(reject, reject);
         return;
       }
+      reportApiReachable();
       onProgress(1);
       response.json().then((body) => resolve(body as T), reject);
     };
@@ -204,6 +321,7 @@ async function requestBlob(
   const response = await send(
     path,
     body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) },
+    "download",
   );
 
   if (!response.ok) {
@@ -228,6 +346,7 @@ async function requestPage<T>(path: string, accessToken: string, body?: unknown)
   const response = await send(
     path,
     body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) },
+    "read",
   );
 
   if (!response.ok) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
+import { useRetryAfter } from "../../shared/hooks/useRetryAfter";
 import { SIGVI_HISTORY_TURNS, type SigviJobCard, type SigviSource } from "../../types/sigvi";
 import { sendChatMessage } from "./api";
 
@@ -32,6 +33,9 @@ export function useSigviChat({ organizationSlug }: { organizationSlug?: string }
   const [turns, setTurnsState] = useState<ChatTurn[]>([]);
   const [status, setStatus] = useState<ChatStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  // Rate limited with a Retry-After: Send and Retry stay off for the wait.
+  // The failed message is never resent on its own.
+  const { waiting, remaining, notice: waitNotice, noteError, clear: clearWait } = useRetryAfter();
 
   // The turns as of *now*, kept in step with state so `send`/`retry` read the
   // latest without depending on a render (and without side effects inside a
@@ -87,13 +91,14 @@ export function useSigviChat({ organizationSlug }: { organizationSlug?: string }
         setStatus("idle");
       } catch (caught) {
         if (mine !== generation.current) return;
-        setError(caught instanceof ApiError ? caught.message : NETWORK_ERROR);
+        noteError(caught);
+        setError(describeError(caught, NETWORK_ERROR));
         setStatus("error");
       } finally {
         if (mine === generation.current) inFlight.current = false;
       }
     },
-    [organizationSlug, setTurns],
+    [organizationSlug, setTurns, noteError],
   );
 
   const send = useCallback(
@@ -125,7 +130,8 @@ export function useSigviChat({ organizationSlug }: { organizationSlug?: string }
     setTurns([]);
     setStatus("idle");
     setError(null);
-  }, [setTurns]);
+    clearWait();
+  }, [setTurns, clearWait]);
 
-  return { turns, status, error, send, retry, clear };
+  return { turns, status, error, send, retry, clear, waiting, remaining, waitNotice };
 }

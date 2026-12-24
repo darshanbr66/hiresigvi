@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../lib/apiClient";
+import { NETWORK_ERROR_CODE, NETWORK_MESSAGE } from "../../../lib/apiErrors";
 import { ToastProvider } from "../../../shared/components/ToastContext";
 import type { UserResponse } from "../../../types/auth";
 import * as authApi from "../../auth/api";
@@ -281,13 +282,14 @@ describe("UsersPage: deleting a deactivated account", () => {
 
   it("shows a generic error when the server can't be reached", async () => {
     vi.spyOn(authApi, "listUsers").mockResolvedValue(roster());
-    vi.spyOn(authApi, "deleteUser").mockRejectedValue(new TypeError("Failed to fetch"));
+    // What apiClient throws when fetch itself fails (lib/apiClient.ts).
+    vi.spyOn(authApi, "deleteUser").mockRejectedValue(new ApiError(NETWORK_MESSAGE, 0, NETWORK_ERROR_CODE));
     renderPage();
     const { dialog } = await openDeleteDialog();
 
     fireEvent.click(dialog.getByRole("checkbox", { name: "I understand this cannot be undone" }));
     fireEvent.click(dialog.getByRole("button", { name: "Delete permanently" }));
-    expect(await dialog.findByText("Unable to reach the server.")).toBeInTheDocument();
+    expect(await dialog.findByText(NETWORK_MESSAGE)).toBeInTheDocument();
   });
 });
 

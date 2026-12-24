@@ -290,6 +290,7 @@ async def test_wrong_code_counts_attempts_then_locks(
     third = await client.post(url, json={"email": "eve@example.com", "code": wrong})
     assert third.status_code == 429
     assert third.json()["error"]["code"] == "otp_locked"
+    assert "retry-after" not in third.headers  # waiting won't help: a new code will
 
     # Even the right code is useless once locked.
     right = await client.post(url, json={"email": "eve@example.com", "code": code})
@@ -320,6 +321,7 @@ async def test_resend_is_throttled_and_capped_per_hour(
     immediate, code = await request_code(client, ctx["slug"], "gus@example.com")
     assert immediate.status_code == 429
     assert immediate.json()["error"]["code"] == "otp_resend_throttled"
+    assert int(immediate.headers["retry-after"]) >= 1
     assert code is None  # nothing was sent
 
     otp_settings(email_otp_resend_cooldown_seconds=0, email_otp_max_sends_per_hour=2)
@@ -328,6 +330,7 @@ async def test_resend_is_throttled_and_capped_per_hour(
     capped, _ = await request_code(client, ctx["slug"], "gus@example.com")
     assert capped.status_code == 429
     assert capped.json()["error"]["code"] == "otp_send_limit"
+    assert 1 <= int(capped.headers["retry-after"]) <= 3600
 
 
 async def test_code_is_never_stored_in_plaintext(
@@ -351,12 +354,12 @@ async def test_per_ip_rate_limit_on_code_requests(
     client: AsyncClient, super_admin: User
 ) -> None:
     ctx = await _bootstrap_org_with_open_job(client, _slug("ip-limit"))
-    statuses = [
-        (await request_code(client, ctx["slug"], f"u{i}@example.com"))[0].status_code
-        for i in range(11)
-    ]
+    responses = [(await request_code(client, ctx["slug"], f"u{i}@example.com"))[0] for i in range(11)]
+    statuses = [r.status_code for r in responses]
     assert statuses[:10] == [202] * 10
     assert statuses[10] == 429
+    # The per-IP window is 10 minutes: the refusal says how long is left.
+    assert 1 <= int(responses[10].headers["retry-after"]) <= 600
 
 
 # --- C. duplicate candidate ----------------------------------------------------

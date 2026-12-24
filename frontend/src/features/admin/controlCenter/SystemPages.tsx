@@ -6,7 +6,8 @@ import { useToast } from "../../../shared/components/ToastContext";
 import { useAuth } from "../../auth/AuthContext";
 import { controlCenterApi } from "./api";
 import { useSelectedOrganization } from "./SelectedOrganization";
-import { errorMessage, formatBytes, formatDateTime, formatRelative, humanize, KeyValue, PageHeader, Pill, QueryState, type PillTone } from "./ui";
+import { formatBytes, formatDateTime, formatRelative, humanize, KeyValue, PageHeader, Pill, QueryState, type PillTone } from "./ui";
+import { describeErrorWithWait } from "../../../lib/describeError";
 
 const yesNo = (value: boolean | null, yes = "Yes", no = "No") =>
   value === null ? <Pill tone="grey">Unknown</Pill> : value ? <Pill tone="green">{yes}</Pill> : <Pill tone="red">{no}</Pill>;
@@ -266,7 +267,7 @@ export function JobsPage() {
         job?.last_outcome === "success" ? "success" : "error",
       );
     },
-    onError: (error) => showToast(errorMessage(error, "The job could not be run."), "error"),
+    onError: (error) => showToast(describeErrorWithWait(error, "The job could not be run."), "error"),
   });
   const j = jobs.data;
   return (

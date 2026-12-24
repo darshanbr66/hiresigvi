@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { Alert } from "../../shared/components/Alert";
 import { PublicHeader } from "../public/PublicHeader";
 import { getCampusDriveByToken } from "./api";
 import { JobApplicationForm } from "./JobApplicationForm";
 import { JobDescription } from "./JobText";
+import { PendingPlaceholder } from "../../shared/components/PendingPlaceholder";
 
 /** A campus drive's public link. Applying uses the same form and the same
  * candidate identity rules as the careers site (email one-time code, every
@@ -22,12 +23,10 @@ export function CampusDriveApplyPage() {
     <div className="public-page">
       <PublicHeader title={driveQuery.data?.kind === "drive" ? driveQuery.data.organization_name : "Careers"} />
       <div className="public-shell">
-        {driveQuery.isPending && <p role="status">Loading drive details…</p>}
+        {driveQuery.isPending && <PendingPlaceholder><p role="status">Loading drive details…</p></PendingPlaceholder>}
         {driveQuery.isError && (
           <Alert>
-            {driveQuery.error instanceof ApiError
-              ? driveQuery.error.message
-              : "This campus drive link is no longer valid."}
+            {describeError(driveQuery.error, "This campus drive link is no longer valid.")}
           </Alert>
         )}
 
@@ -69,7 +68,7 @@ export function CampusDriveApplyPage() {
             </section>
 
             {driveQuery.data.status !== "ACTIVE" ? (
-              <Alert>This campus drive is not currently accepting applications.</Alert>
+              <Alert variant="info">This campus drive is not currently accepting applications.</Alert>
             ) : (
               <>
                 {driveQuery.data.has_assessment && (

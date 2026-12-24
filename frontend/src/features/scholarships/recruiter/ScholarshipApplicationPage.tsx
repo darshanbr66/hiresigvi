@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
@@ -88,14 +88,14 @@ export function ScholarshipApplicationPage() {
       showToast(`Status updated to ${APPLICATION_STATUS_LABELS[saved.status]}.`, "success");
       setNextStatus("");
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setError(describeError(err)),
   });
 
   const download = useMutation({
     mutationFn: () => downloadScholarshipResume(scholarshipId, applicationId, token),
     onSuccess: ({ blob, filename }) =>
       triggerBlobDownload(blob, filename ?? query.data?.resume_filename ?? "resume.pdf"),
-    onError: (err) => setDownloadError(err instanceof ApiError ? err.message : "Could not download the resume."),
+    onError: (err) => setDownloadError(describeError(err, "Could not download the resume.")),
   });
 
   const back = (
@@ -111,7 +111,7 @@ export function ScholarshipApplicationPage() {
     return (
       <div className="stack-lg">
         {back}
-        <Alert>{query.error instanceof ApiError ? query.error.message : "Could not load the application."}</Alert>
+        <Alert>{describeError(query.error, "Could not load the application.")}</Alert>
       </div>
     );
   }
@@ -264,7 +264,7 @@ export function ScholarshipApplicationRedirect() {
         <p>
           <BackLink to="/recruiter/scholarships">Back to scholarships</BackLink>
         </p>
-        <Alert>{query.error instanceof ApiError ? query.error.message : "Could not load the application."}</Alert>
+        <Alert>{describeError(query.error, "Could not load the application.")}</Alert>
       </div>
     );
   }

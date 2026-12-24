@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { SkeletonLines } from "../../../shared/components/Skeleton";
@@ -105,7 +105,7 @@ export function BankQuestionPicker({
         }),
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not load the selected questions.");
+      setError(describeError(err, "Could not load the selected questions."));
     } finally {
       setAdding(false);
     }

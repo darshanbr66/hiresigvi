@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { Spinner } from "../../../shared/components/Spinner";
@@ -19,6 +19,7 @@ import {
   removeRosterEntry,
   reviewAffiliation,
 } from "./api";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
 
 const STATUS_BADGE: Record<AffiliationStatus, string> = {
   PENDING: "badge-warn",
@@ -90,7 +91,7 @@ export function AffiliationVerificationPanel({
       void queryClient.invalidateQueries({ queryKey: verificationsKey });
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "campus-drives", drive.id, "funnel"] });
     },
-    onError: (err) => setReviewError(err instanceof ApiError ? err.message : "Unable to reach the server."),
+    onError: (err) => setReviewError(describeError(err)),
   });
 
   const rosterMutation = useMutation({
@@ -102,13 +103,13 @@ export function AffiliationVerificationPanel({
       void queryClient.invalidateQueries({ queryKey: verificationsKey });
     },
     onError: (err) =>
-      showToast(err instanceof ApiError ? err.message : "Could not add the student list.", "error"),
+      showToast(describeError(err, "Could not add the student list."), "error"),
   });
 
   const removeMutation = useMutation({
     mutationFn: (entryId: string) => removeRosterEntry(drive.id, entryId, accessToken),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: rosterKey }),
-    onError: (err) => showToast(err instanceof ApiError ? err.message : "Could not remove the entry.", "error"),
+    onError: (err) => showToast(describeError(err, "Could not remove the entry."), "error"),
   });
 
   function openReview(record: AffiliationVerificationResponse, status: AffiliationStatus) {
@@ -138,7 +139,7 @@ export function AffiliationVerificationPanel({
         {drive.institution_name}.
       </p>
 
-      {verificationsQuery.isPending && <p role="status">Loading verifications…</p>}
+      {verificationsQuery.isPending && <PendingPlaceholder><p role="status">Loading verifications…</p></PendingPlaceholder>}
       {verificationsQuery.isError && <Alert>Could not load verification records.</Alert>}
       {verificationsQuery.isSuccess && records.length === 0 && (
         <p className="muted">No applications to verify yet.</p>

@@ -15,6 +15,7 @@ import { SigviWelcome } from "./SigviWelcome";
 import { rememberTeaserDismissed } from "./teaserStorage";
 import { useSigviChat, type ChatTurn } from "./useSigviChat";
 import { ZodiMascot } from "./ZodiMascot";
+import { labelWithWait } from "../../shared/hooks/useRetryAfter";
 
 const MOBILE_QUERY = "(max-width: 640px)";
 const COUNTER_FROM = Math.floor(SIGVI_MAX_MESSAGE_CHARS * 0.8);
@@ -66,7 +67,9 @@ export function SigviWidget({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [teaserDismissed, setTeaserDismissed] = useState(false);
-  const { turns, status, error, send, retry, clear } = useSigviChat({ organizationSlug });
+  const { turns, status, error, send, retry, clear, waiting, remaining, waitNotice } = useSigviChat({
+    organizationSlug,
+  });
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const reducedMotion = useReducedMotion();
 
@@ -177,7 +180,7 @@ export function SigviWidget({
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (pending || draft.trim() === "") return;
+    if (pending || waiting || draft.trim() === "") return;
     send(draft);
     setDraft("");
   };
@@ -257,7 +260,7 @@ export function SigviWidget({
           aria-relevant="additions"
           tabIndex={0}
         >
-          <SigviWelcome onPick={send} disabled={pending} showSuggestions={turns.length === 0} />
+          <SigviWelcome onPick={send} disabled={pending || waiting} showSuggestions={turns.length === 0} />
 
           {turns.map((turn) =>
             turn.role === "user" ? (
@@ -285,9 +288,12 @@ export function SigviWidget({
 
           {status === "error" && error && (
             <div className="sigvi-error" role="alert">
-              <p>{error}</p>
-              <button type="button" className="sigvi-retry" onClick={retry}>
-                Retry
+              <p>
+                {error}
+                {waitNotice && ` ${waitNotice}`}
+              </p>
+              <button type="button" className="sigvi-retry" onClick={retry} disabled={waiting}>
+                {labelWithWait("Retry", remaining)}
               </button>
             </div>
           )}
@@ -316,7 +322,7 @@ export function SigviWidget({
               type="submit"
               className="sigvi-send"
               aria-label="Send message"
-              disabled={pending || draft.trim() === ""}
+              disabled={pending || waiting || draft.trim() === ""}
             >
               <Icon name="send" size={18} />
             </button>

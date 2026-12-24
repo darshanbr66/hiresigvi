@@ -1,11 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
 import { Spinner } from "../../../shared/components/Spinner";
+import { StillWorking } from "../../../shared/components/StillWorking";
 import { useToast } from "../../../shared/components/ToastContext";
+import { labelWithWait, useRetryAfter } from "../../../shared/hooks/useRetryAfter";
 import type { ApplicationFilters } from "./applicationFilters";
 import { downloadResumeExport, previewResumeExport } from "./api";
 import {
@@ -47,6 +50,9 @@ export function ResumeExportModal({
   const today = localIsoDate(new Date());
   const [range, setRange] = useState({ from: today, to: today });
   const [error, setError] = useState<string | null>(null);
+  // "Too many downloads running" says how long to wait: the button stays
+  // off until then. Nothing is downloaded again on its own.
+  const retryWait = useRetryAfter();
 
   const rangeProblem =
     source.kind !== "custom"
@@ -98,7 +104,8 @@ export function ResumeExportModal({
         void previewQuery.refetch();
         return;
       }
-      setError(err instanceof ApiError ? err.message : "Could not download the resumes.");
+      retryWait.noteError(err);
+      setError(describeError(err, "Could not download the resumes."));
     },
   });
 
@@ -113,7 +120,8 @@ export function ResumeExportModal({
     !previewQuery.isFetching &&
     !nothingToDownload &&
     !preview.exceeds_limits &&
-    !busy;
+    !busy &&
+    !retryWait.waiting;
 
   const title = source.kind === "fixed" ? source.title : "Download resumes — custom range";
 
@@ -165,9 +173,7 @@ export function ResumeExportModal({
         {previewQuery.isFetching && !preview && <Spinner label="Counting resumes…" />}
         {previewQuery.isError && (
           <Alert>
-            {previewQuery.error instanceof ApiError
-              ? previewQuery.error.message
-              : "Could not count the resumes."}
+            {describeError(previewQuery.error, "Could not count the resumes.")}
           </Alert>
         )}
 
@@ -201,14 +207,14 @@ export function ResumeExportModal({
                   : ""}
             </p>
             {nothingToDownload && (
-              <Alert>
+              <Alert variant="info">
                 {preview.matching_applications === 0
                   ? "No applications match this selection."
                   : "None of these applications has a resume to download."}
               </Alert>
             )}
             {preview.exceeds_limits && (
-              <Alert>
+              <Alert variant="warning">
                 {preview.exceeds_file_limit
                   ? `This selection has ${preview.resumes_available} resumes; one download can hold ${preview.limits.max_files}.`
                   : `These resumes total ${formatBytes(preview.total_size_bytes)}; one download can hold ${formatBytes(preview.limits.max_bytes)}.`}{" "}
@@ -218,7 +224,12 @@ export function ResumeExportModal({
           </>
         )}
 
-        {error && <Alert>{error}</Alert>}
+        {error && (
+          <Alert>
+            {error}
+            {retryWait.notice && ` ${retryWait.notice}`}
+          </Alert>
+        )}
 
         <div className="btn-group">
           <button
@@ -233,15 +244,16 @@ export function ResumeExportModal({
             {busy ? (
               <Spinner label="Preparing download…" />
             ) : preview?.delivery === "zip" ? (
-              `Download ZIP (${preview.resumes_available} resumes)`
+              labelWithWait(`Download ZIP (${preview.resumes_available} resumes)`, retryWait.remaining)
             ) : (
-              "Download resume"
+              labelWithWait("Download resume", retryWait.remaining)
             )}
           </button>
           <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>
             Cancel
           </button>
         </div>
+        <StillWorking active={busy}>Still preparing the download… large exports can take a minute.</StillWorking>
       </div>
     </Modal>
   );

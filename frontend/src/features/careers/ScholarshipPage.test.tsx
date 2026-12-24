@@ -1,10 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes, LegacyScholarshipRedirect } from "../../app/routes";
 import { ApiError } from "../../lib/apiClient";
+import {
+  getConnectivity,
+  reportConnectivityProblem,
+  resetConnectivityForTests,
+  startConnectivity,
+} from "../../lib/connectivity";
+import { createQueryClient } from "../../lib/queryClient";
 import type { PublicScholarshipSummary } from "../../types/scholarship";
 import * as scholarshipsApi from "../scholarships/api";
 import { ThemeProvider } from "../theme/ThemeContext";
@@ -469,5 +476,92 @@ describe("ScholarshipPage content", () => {
 
     await screen.findByRole("article", { name: "Research Scholarship" });
     expect(programs).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * With the API down (scholarships never loaded), the page shows a "can't
+ * load" state with Retry in place of skeletons that would wait out the whole
+ * outage; scholarships already on screen stay. Real API client, retry policy
+ * and connectivity tracking — only `fetch` is stubbed.
+ */
+describe("ScholarshipPage during an outage", () => {
+  const backend = { up: true };
+  let stopConnectivity: () => void = () => {};
+
+  function json(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  }
+
+  function renderWithAppQueryClient(url: string) {
+    return render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ThemeProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes>
+              <Route path="/org/:slug/scholarship" element={<ScholarshipPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => true });
+    resetConnectivityForTests();
+    stopConnectivity = startConnectivity();
+    backend.up = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (!backend.up) throw new TypeError("Failed to fetch");
+        const url = String(input);
+        if (url.endsWith("/healthz")) return json({ status: "ok" });
+        if (url.endsWith("/scholarships")) return json([scholarship()]);
+        return json({ error: { code: "not_found", message: "Not found" } }, 404);
+      }),
+    );
+  });
+
+  afterEach(() => {
+    stopConnectivity();
+    resetConnectivityForTests();
+    onlineManager.setOnline(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("shows a contextual unavailable state with Retry, then loads by itself when the API is back", async () => {
+    backend.up = false;
+    renderWithAppQueryClient("/org/acme/scholarship");
+
+    expect(await screen.findByText("Scholarships can't load right now")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Loading scholarships" })).not.toBeInTheDocument();
+    // Not the old red error, and not the banner's wording again.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/couldn't reach the server/)).not.toBeInTheDocument();
+
+    backend.up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByRole("article", { name: "Research Scholarship" })).toBeInTheDocument();
+    expect(screen.queryByText(/can't load right now/)).not.toBeInTheDocument();
+  });
+
+  it("keeps loaded scholarships on screen when the API goes down", async () => {
+    renderWithAppQueryClient("/org/acme/scholarship");
+    await screen.findByRole("article", { name: "Research Scholarship" });
+
+    backend.up = false;
+    act(() => reportConnectivityProblem());
+    await waitFor(() => expect(getConnectivity().status).toBe("unreachable"));
+
+    expect(screen.getByRole("article", { name: "Research Scholarship" })).toBeInTheDocument();
+    expect(screen.queryByText(/can't load right now/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the normal skeleton while loading with the API reachable", () => {
+    renderWithAppQueryClient("/org/acme/scholarship");
+    expect(screen.getByRole("status", { name: "Loading scholarships" })).toBeInTheDocument();
   });
 });

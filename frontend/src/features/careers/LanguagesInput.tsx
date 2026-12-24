@@ -45,10 +45,13 @@ function normalize(raw: string): string {
  * chip. Typing filters the list and offers to add a language not listed.
  */
 export function LanguagesInput({
+  id,
   value,
   onChange,
   disabled,
 }: {
+  /** The text input's id, e.g. for a form error summary to focus it. */
+  id?: string;
   value: string[];
   onChange: (next: string[]) => void;
   disabled?: boolean;
@@ -57,7 +60,8 @@ export function LanguagesInput({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const inputId = useId();
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
   const listId = useId();
   const hintId = useId();
 

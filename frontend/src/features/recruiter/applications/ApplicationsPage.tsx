@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { Modal } from "../../../shared/components/Modal";
@@ -163,7 +164,7 @@ export function ApplicationsPage() {
       void queryClient.invalidateQueries({ queryKey: APPLICATIONS_QUERY_KEY });
     },
     onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setFormError(describeError(err));
     },
   });
 
@@ -194,7 +195,7 @@ export function ApplicationsPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "candidates"] });
     },
     onError: (err) => {
-      setDeleteError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setDeleteError(describeError(err));
     },
   });
 
@@ -370,9 +371,7 @@ export function ApplicationsPage() {
       )}
       {applicationsQuery.isError && canManageApplications && (
         <Alert>
-          {applicationsQuery.error instanceof ApiError
-            ? applicationsQuery.error.message
-            : "Could not load applications."}
+          {describeError(applicationsQuery.error, "Could not load applications.")}
         </Alert>
       )}
 

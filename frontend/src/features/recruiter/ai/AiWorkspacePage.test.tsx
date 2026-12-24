@@ -141,10 +141,11 @@ describe("AiWorkspacePage", () => {
     expect(screen.getByText("No AI analysis yet")).toBeInTheDocument();
   });
 
-  it("shows a permission notice instead of the workspace for a role without internal_ai.use", async () => {
+  it("shows Access Denied instead of the workspace for a role without internal_ai.use", async () => {
     mockUser = { full_name: "Ivy Interviewer", roles: ["INTERVIEWER"] };
     renderWorkspace();
-    expect(await screen.findByText(/you do not have permission to use the internal ai/i)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "You don't have access to this page." })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Return to My Dashboard/ })).toHaveAttribute("href", "/recruiter");
     expect(screen.queryByText("Find candidates for a job")).not.toBeInTheDocument();
   });
 

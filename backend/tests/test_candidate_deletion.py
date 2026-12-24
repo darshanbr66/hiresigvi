@@ -592,12 +592,16 @@ async def test_a_failure_part_way_leaves_every_row_and_file_in_place(
         return await record_activity(*args, **kwargs)
 
     monkeypatch.setattr(activity_service, "record_activity", fail)
-    with pytest.raises(RuntimeError, match="audit write failed"):
-        if target == "candidate":
-            await _delete_candidate(client, ctx["admin_headers"], candidate_id)
-        else:
-            await _delete_application(client, ctx["admin_headers"], some_application)
+    if target == "candidate":
+        response = await _delete_candidate(client, ctx["admin_headers"], candidate_id)
+    else:
+        response = await _delete_application(client, ctx["admin_headers"], some_application)
     monkeypatch.undo()
+    # The failure is answered as the generic 500 (app/core/middleware.py::
+    # UnhandledErrorMiddleware), never with its own text.
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert "audit write failed" not in response.text
 
     assert await _state(db_session, candidate_id) == before
     assert all([await _exists(f) for f in _files(before)])

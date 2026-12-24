@@ -4,9 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { Alert } from "../../shared/components/Alert";
 import { EmptyState } from "../../shared/components/EmptyState";
 import { Icon, type IconName } from "../../shared/components/Icon";
+import { PendingPlaceholder } from "../../shared/components/PendingPlaceholder";
 import { Reveal } from "../../shared/components/Reveal";
 import { Skeleton } from "../../shared/components/Skeleton";
 import type { PublicScholarshipSummary } from "../../types/scholarship";
@@ -330,16 +332,18 @@ function ApplySection({
 
 function PageSkeleton() {
   return (
-    <div className="sx-wrap sx-skeleton" role="status" aria-label="Loading scholarships">
-      {[0, 1].map((i) => (
-        <div key={i} className="sx-skeleton-row" aria-hidden="true">
-          <Skeleton height="0.75rem" width="18%" />
-          <Skeleton height="1.6rem" width="55%" />
-          <Skeleton height="0.9rem" width="80%" />
-          <Skeleton height="0.9rem" width="65%" />
-        </div>
-      ))}
-    </div>
+    <PendingPlaceholder what="scholarships" className="sx-wrap sx-error">
+      <div className="sx-wrap sx-skeleton" role="status" aria-label="Loading scholarships">
+        {[0, 1].map((i) => (
+          <div key={i} className="sx-skeleton-row" aria-hidden="true">
+            <Skeleton height="0.75rem" width="18%" />
+            <Skeleton height="1.6rem" width="55%" />
+            <Skeleton height="0.9rem" width="80%" />
+            <Skeleton height="0.9rem" width="65%" />
+          </div>
+        ))}
+      </div>
+    </PendingPlaceholder>
   );
 }
 
@@ -495,9 +499,7 @@ export function ScholarshipPage() {
         {scholarshipsQuery.isError && !notFound && (
           <div className="sx-wrap sx-error">
             <Alert>
-              {scholarshipsQuery.error instanceof ApiError
-                ? scholarshipsQuery.error.message
-                : "Could not load scholarships. Please try again shortly."}
+              {describeError(scholarshipsQuery.error, "Could not load scholarships. Please try again shortly.")}
             </Alert>
           </div>
         )}

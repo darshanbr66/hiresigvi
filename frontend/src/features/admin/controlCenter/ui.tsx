@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
 
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return "—";
@@ -41,10 +42,6 @@ export function Pill({ tone, children }: { tone: PillTone; children: ReactNode }
   return <span className={`cc-pill cc-pill-${tone}`}>{children}</span>;
 }
 
-export function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
-
 /** Loading / error wrapper for one query's content. */
 export function QueryState({
   isPending,
@@ -59,12 +56,14 @@ export function QueryState({
 }) {
   if (isPending) {
     return (
-      <p role="status" className="muted">
-        Loading {label}…
-      </p>
+      <PendingPlaceholder what={label}>
+        <p role="status" className="muted">
+          Loading {label}…
+        </p>
+      </PendingPlaceholder>
     );
   }
-  if (error) return <Alert>{errorMessage(error, `Could not load ${label}.`)}</Alert>;
+  if (error) return <Alert>{describeError(error, `Could not load ${label}.`)}</Alert>;
   return <>{children}</>;
 }
 

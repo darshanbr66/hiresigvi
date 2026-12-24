@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { Alert } from "../../../shared/components/Alert";
 import { BarList } from "../../../shared/components/BarList";
 import { MetricCard } from "../../../shared/components/MetricCard";
 import { humanizeStatus, pipelineColor } from "../../../shared/lib/statusTone";
 import { useAuth } from "../../auth/AuthContext";
 import { getReportOverview } from "./api";
+import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholder";
 
 /**
  * Every number here comes from `GET /api/v1/recruiter/reports/overview`,
@@ -28,12 +29,10 @@ export function ReportsPage() {
         <p className="muted">A live snapshot of your hiring pipeline.</p>
       </section>
 
-      {reportQuery.isPending && <p role="status">Loading report…</p>}
+      {reportQuery.isPending && <PendingPlaceholder><p role="status">Loading report…</p></PendingPlaceholder>}
       {reportQuery.isError && (
         <Alert>
-          {reportQuery.error instanceof ApiError
-            ? reportQuery.error.message
-            : "Could not load the report."}
+          {describeError(reportQuery.error, "Could not load the report.")}
         </Alert>
       )}
 

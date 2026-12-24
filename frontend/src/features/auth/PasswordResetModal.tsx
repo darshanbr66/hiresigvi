@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { Alert } from "../../shared/components/Alert";
 import { Modal } from "../../shared/components/Modal";
 import { PasswordInput } from "../../shared/components/PasswordInput";
@@ -48,7 +48,7 @@ export function PasswordResetModal({
     try {
       await onSubmit(newPassword);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to reach the server.");
+      setError(describeError(err));
       setIsSaving(false);
     }
   }

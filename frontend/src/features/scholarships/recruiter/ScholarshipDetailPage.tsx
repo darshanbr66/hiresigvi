@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../lib/apiClient";
+import { describeError } from "../../../lib/describeError";
 import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
@@ -156,7 +157,7 @@ export function ScholarshipDetailPage() {
     },
     onError: (err) => {
       const problems = err instanceof ApiError && Array.isArray(err.data?.problems) ? err.data.problems.map(String) : [];
-      setActionError({ message: err instanceof ApiError ? err.message : "Unable to reach the server.", problems });
+      setActionError({ message: describeError(err), problems });
       setPending(null);
     },
   });
@@ -168,7 +169,7 @@ export function ScholarshipDetailPage() {
         <p>
           <BackLink to="/recruiter/scholarships">Back to scholarships</BackLink>
         </p>
-        <Alert>{query.error instanceof ApiError ? query.error.message : "Could not load the scholarship."}</Alert>
+        <Alert>{describeError(query.error, "Could not load the scholarship.")}</Alert>
       </div>
     );
   }
@@ -216,7 +217,7 @@ export function ScholarshipDetailPage() {
       </div>
 
       {s.status !== "PUBLISHED" && s.status !== "ARCHIVED" && s.publication_problems.length > 0 && (
-        <Alert>
+        <Alert variant="warning">
           Complete these before publishing:
           <ul>
             {s.publication_problems.map((p) => (

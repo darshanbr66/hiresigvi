@@ -73,8 +73,11 @@ def get_candidate_intake_rate_limiters() -> CandidateIntakeRateLimiters:
 
 
 def enforce(limiter: SlidingWindowRateLimiter, request: Request) -> None:
-    if not limiter.allow(client_key(request)):
-        raise TooManyRequestsError(RATE_LIMITED_MESSAGE, code="rate_limited")
+    key = client_key(request)
+    if not limiter.allow(key):
+        raise TooManyRequestsError(
+            RATE_LIMITED_MESSAGE, code="rate_limited", retry_after=limiter.retry_after(key)
+        )
 
 
 async def resolve_organization(db: AsyncSession, slug: str) -> Organization:

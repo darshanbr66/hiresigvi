@@ -325,9 +325,12 @@ async def test_a_failure_part_way_rolls_back_rows_and_keeps_files(
         raise RuntimeError("audit write failed")
 
     monkeypatch.setattr(activity_service, "record_activity", fail)
-    with pytest.raises(RuntimeError, match="audit write failed"):
-        await client.post(_grant_url(str(candidate_id)), headers=ctx["admin_headers"])
+    response = await client.post(_grant_url(str(candidate_id)), headers=ctx["admin_headers"])
     monkeypatch.undo()
+    # Answered as the generic 500 (app/core/middleware.py::UnhandledErrorMiddleware).
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert "audit write failed" not in response.text
 
     after = await _snapshot(db_session, candidate_id)
     assert [a.id for a in after["applications"]] == before_app_ids

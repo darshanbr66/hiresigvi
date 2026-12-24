@@ -17,6 +17,9 @@ import "./styles/scholarship.css";
 import "./styles/loading.css";
 import "./styles/control-center.css";
 import "./styles/dashboard-ui.css";
+import "./styles/connection.css";
+import "./styles/errors.css";
+import { startConnectivity } from "./lib/connectivity";
 import { initBrandLoading } from "./shared/lib/brandLoading";
 
 const rootElement = document.getElementById("root");
@@ -25,6 +28,9 @@ if (!rootElement) {
 }
 
 initBrandLoading();
+// Before the first render, so TanStack Query follows the API's reachability
+// from the very first query (lib/connectivity.ts).
+startConnectivity();
 
 createRoot(rootElement).render(
   <StrictMode>

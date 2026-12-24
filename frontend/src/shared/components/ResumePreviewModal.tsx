@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError } from "../../lib/apiClient";
+import { describeError } from "../../lib/describeError";
 import { triggerBlobDownload } from "../../lib/downloadBlob";
 import { Alert } from "./Alert";
 import { Modal } from "./Modal";
@@ -44,7 +44,7 @@ export function ResumePreviewModal({
         if (cancelled) return;
         setState({
           status: "error",
-          message: err instanceof ApiError ? err.message : `Could not load the ${subject}.`,
+          message: describeError(err, `Could not load the ${subject}.`),
         });
       }
     }

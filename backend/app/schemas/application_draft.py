@@ -11,7 +11,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.core.phone import InvalidPhoneNumberError, normalize_phone
 from app.models.application_draft import EducationCheckStatus
-from app.schemas.candidate import ApplicantBackground, BlankToNone
+from app.schemas.candidate import ApplicantBackground, BlankToNone, clean_person_name
 from app.services.education.specializations import (
     CATEGORY_MAX_LENGTH,
     SPECIALIZATION_MAX_LENGTH,
@@ -37,13 +37,7 @@ class DraftStart(DraftAuth):
     @field_validator("full_name")
     @classmethod
     def _check_name(cls, value: str) -> str:
-        cleaned = " ".join(value.split())
-        letters = sum(ch.isalpha() for ch in cleaned)
-        if letters < 2:
-            raise ValueError("Enter your full name.")
-        if any(ch.isdigit() for ch in cleaned) or any(ch in "<>{}[]@#$%^*=_|\\/" for ch in cleaned):
-            raise ValueError("A name can contain letters, spaces, dots, hyphens and apostrophes.")
-        return cleaned
+        return clean_person_name(value)
 
     @field_validator("phone")
     @classmethod

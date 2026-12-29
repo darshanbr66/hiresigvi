@@ -136,7 +136,9 @@ ZODIAC_PUBLIC_KNOWLEDGE: tuple[KnowledgeEntry, ...] = (
             "openings of type Internship (the Internships card on the homepage). An internship "
             "listing may state its duration, whether it is paid, and whether conversion to "
             "full-time is possible - but only when the team has published that for the "
-            "listing. Nothing about duration, stipend or conversion is promised in general."
+            "listing. Nothing about duration, stipend or conversion is promised in general. "
+            "Applying for an internship takes one short page: full name, email (confirmed with "
+            "a one-time code), mobile number and a PDF resume."
         ),
         keywords=_kw("internship internships intern interns stipend student students summer"),
         url=INTERNSHIPS_PATH,
@@ -243,7 +245,8 @@ ZODIAC_PUBLIC_KNOWLEDGE: tuple[KnowledgeEntry, ...] = (
         id="application-requirements",
         title="What the application form asks for",
         content=(
-            "Required: full name; email (confirmed with a one-time code); phone; date and "
+            "For an internship: only full name, email (confirmed with a one-time code), mobile "
+            "number and a PDF resume. For a job, required: full name; email (confirmed with a one-time code); phone; date and "
             "place of birth; languages known; whether you are a Fresher or Experienced; "
             "current and preferred location; qualification; and a resume (PDF, DOC or DOCX, "
             "up to 10 MB). Experienced applicants also give years of experience, current "

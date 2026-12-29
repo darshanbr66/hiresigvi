@@ -114,7 +114,12 @@ normalized to E.164 (`app/core/phone.py`), so different formats of the same
 number collide on this index.
 Check `ck_candidates_verified_identity_complete`: when `email_verified_at` is
 set (self-service applicants), `phone`, `date_of_birth`, `place_of_birth` and
-at least one `languages` entry are required. `languages` has a GIN index for
+at least one `languages` entry are required. An internship or scholarship
+applicant isn't asked for those, so a profile created by one keeps
+`email_verified_at` NULL; an internship applicant's verification is recorded
+as a `CANDIDATE_EMAIL_VERIFIED` activity (a scholarship applicant's on the
+scholarship application). The recruiter API's `email_verified_at` includes
+those (`candidate_service.email_verified_times`). `languages` has a GIN index for
 filtering by language.
 
 Self-declared education (migration `3c4d5e6f7081`, written when a candidate

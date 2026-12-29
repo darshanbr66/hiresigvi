@@ -614,6 +614,28 @@ recruitment team's public contact address. Only a SUPER_ADMIN sets it
 published through `GET /api/v1/public/organizations/{slug}`, and it is never
 hardcoded.
 
+### 6a. Internship applications (one page)
+
+A job of type `INTERNSHIP` doesn't use the step-by-step flow above. Its page
+shows one short form
+(`frontend/src/features/careers/internships/InternshipApplicationForm.tsx`):
+full name, email with the one-time code, mobile number and a PDF resume,
+sent in one request to `POST .../jobs/{job_id}/internship-application`
+(`app/services/internship_application_service.py`). There is no draft, and
+no background or education is asked for. The endpoint refuses (404) any job
+that isn't an internship, so it can't be used to skip another role's
+questions.
+
+Everything after that is the shared submission
+(`public_application_service.submit_application`): the same email
+verification, identity, one-application-per-job and reapply rules, resume
+checks and storage, AI screening, confirmation email and recruiter
+pipeline. A returning candidate's name and mobile number are updated; the
+rest of their profile is kept. A new profile has no date/place of birth or
+languages, so its `email_verified_at` column stays NULL (`docs/database.md`);
+recruiters still see the email as verified, from the recorded verification. A campus drive link keeps the full flow, whatever
+its job's type.
+
 ## 7. Deleting candidates and applications — implemented
 
 HR deletion is **permanent** (`app/services/candidate_deletion_service.py`).

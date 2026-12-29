@@ -1,8 +1,19 @@
 import re
 import uuid
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, SQLColumnExpression, exists, func, literal, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    SQLColumnExpression,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    union_all,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +23,7 @@ from app.models.application import Application
 from app.models.candidate import Candidate
 from app.models.candidate_resume_profile import CandidateResumeProfile
 from app.models.job import Job
+from app.models.scholarship import ScholarshipApplication
 from app.models.screening import ScreeningRun
 from app.models.user import User
 from app.schemas.candidate import (
@@ -270,6 +282,42 @@ async def get_candidate(db: AsyncSession, candidate_id: uuid.UUID) -> Candidate 
     """RLS scopes this to the caller's own tenant — a cross-tenant id
     returns None exactly as if the row didn't exist (docs/security.md § 2)."""
     return await db.get(Candidate, candidate_id)
+
+
+async def email_verified_times(
+    db: AsyncSession, organization_id: uuid.UUID, candidates: Sequence[Candidate]
+) -> dict[uuid.UUID, datetime]:
+    """When each candidate last proved they own their email address, for
+    those who have — what recruiters are shown.
+
+    `Candidate.email_verified_at` alone would call internship and
+    scholarship applicants unverified: it is only set on a profile that also
+    has date/place of birth and languages
+    (ck_candidates_verified_identity_complete), which they aren't asked for.
+    Their one-time code is on record as the CANDIDATE_EMAIL_VERIFIED
+    activity or on the scholarship application."""
+    times = {c.id: c.email_verified_at for c in candidates if c.email_verified_at is not None}
+    missing = [c.id for c in candidates if c.id not in times]
+    if not missing:
+        return times
+    recorded = union_all(
+        select(Activity.entity_id.label("candidate_id"), Activity.created_at.label("at")).where(
+            Activity.organization_id == organization_id,
+            Activity.action == "CANDIDATE_EMAIL_VERIFIED",
+            Activity.entity_type == "candidate",
+            Activity.entity_id.in_(missing),
+        ),
+        select(ScholarshipApplication.candidate_id, ScholarshipApplication.email_verified_at).where(
+            ScholarshipApplication.organization_id == organization_id,
+            ScholarshipApplication.candidate_id.in_(missing),
+        ),
+    ).subquery()
+    rows = await db.execute(
+        select(recorded.c.candidate_id, func.max(recorded.c.at)).group_by(recorded.c.candidate_id)
+    )
+    for candidate_id, verified_at in rows.all():
+        times[candidate_id] = verified_at
+    return times
 
 
 async def update_candidate(

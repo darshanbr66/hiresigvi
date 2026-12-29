@@ -8,6 +8,7 @@ import { PendingPlaceholder } from "../../shared/components/PendingPlaceholder";
 import { Skeleton, SkeletonCard } from "../../shared/components/Skeleton";
 import type { PublicJobDetail } from "../../types/careers";
 import { PublicHeader } from "../public/PublicHeader";
+import { InternshipApplicationForm } from "./internships/InternshipApplicationForm";
 import { INTERNSHIP_COPY } from "./internships/internshipListing";
 import { getOpenJob } from "./api";
 import { JobApplicationForm } from "./JobApplicationForm";
@@ -152,7 +153,11 @@ export function JobDetailPage() {
               )}
 
               <div id="apply">
-                <JobApplicationForm slug={slug} jobId={jobId} contactEmail={job.organization.careers_contact_email} />
+                {isInternship ? (
+                  <InternshipApplicationForm slug={slug} jobId={jobId} />
+                ) : (
+                  <JobApplicationForm slug={slug} jobId={jobId} contactEmail={job.organization.careers_contact_email} />
+                )}
               </div>
             </>
           )}

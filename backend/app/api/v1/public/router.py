@@ -7,6 +7,7 @@ from app.api.v1.public.apply_flow import careers_router as apply_flow_careers_ro
 from app.api.v1.public.assessments import router as assessments_router
 from app.api.v1.public.campus_drives import router as campus_drives_router
 from app.api.v1.public.candidate_intake import router as candidate_intake_router
+from app.api.v1.public.internships import router as internships_router
 from app.api.v1.public.jobs import router as jobs_router
 from app.api.v1.public.programs import listing_router as program_listing_router
 from app.api.v1.public.programs import router as programs_router
@@ -23,6 +24,7 @@ router.include_router(assessments_router)
 router.include_router(campus_drives_router)
 router.include_router(apply_flow_careers_router)
 router.include_router(apply_flow_campus_router)
+router.include_router(internships_router)
 router.include_router(program_listing_router)
 router.include_router(programs_router)
 router.include_router(scholarship_listing_router)

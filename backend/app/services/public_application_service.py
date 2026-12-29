@@ -53,7 +53,7 @@ from app.models.email_verification import EmailVerification
 from app.models.job import Job, JobStatus
 from app.models.organization import Organization
 from app.models.screening import ScreeningDecision, ScreeningRun, ScreeningStatus
-from app.schemas.candidate import PublicApplicantProfile
+from app.schemas.candidate import InternshipApplicantProfile, PublicApplicantProfile
 from app.schemas.public import PublicApplicationOutcome
 from app.services import (
     activity_service,
@@ -637,22 +637,37 @@ async def _identify_applicant(
     return by_email
 
 
+def _mark_email_verified(candidate: Candidate, verification: EmailVerification) -> None:
+    """`Candidate.email_verified_at` stands for a complete verified identity
+    (ck_candidates_verified_identity_complete). An internship application
+    doesn't ask for date/place of birth or languages, so for a profile
+    without them only the CANDIDATE_EMAIL_VERIFIED activity records the
+    verification — as for scholarship applicants."""
+    if (
+        candidate.phone
+        and candidate.date_of_birth
+        and candidate.place_of_birth
+        and candidate.languages
+    ):
+        candidate.email_verified_at = verification.verified_at
+
+
 async def _refresh_returning_profile(
     db: AsyncSession,
     *,
     organization: Organization,
     candidate: Candidate,
-    profile: PublicApplicantProfile,
+    profile: PublicApplicantProfile | InternshipApplicantProfile,
     verification: EmailVerification,
     campus_drive: CampusDrive | None,
 ) -> None:
     """A returning candidate keeps the same profile; the details they just
     submitted (with a freshly verified email) are their current ones, so
-    they replace the stored values. Source, history and every earlier
-    application stay untouched."""
+    they replace the stored values; what the form didn't ask for is kept.
+    Source, history and every earlier application stay untouched."""
     for field, value in profile.model_dump().items():
         setattr(candidate, field, value)
-    candidate.email_verified_at = verification.verified_at
+    _mark_email_verified(candidate, verification)
     try:
         async with db.begin_nested():
             await db.flush()
@@ -697,7 +712,7 @@ async def _create_new_profile(
     *,
     organization: Organization,
     email: str,
-    profile: PublicApplicantProfile,
+    profile: PublicApplicantProfile | InternshipApplicantProfile,
     verification: EmailVerification,
     campus_drive: CampusDrive | None,
 ) -> Candidate:
@@ -705,9 +720,9 @@ async def _create_new_profile(
         organization_id=organization.id,
         email=email,
         source=CandidateSource.CAMPUS_IMPORT if campus_drive else CandidateSource.PORTAL,
-        email_verified_at=verification.verified_at,
         **profile.model_dump(),
     )
+    _mark_email_verified(candidate, verification)
     db.add(candidate)
     try:
         async with db.begin_nested():
@@ -756,7 +771,7 @@ async def submit_application(
     job_id: uuid.UUID,
     email: str,
     verification_token: str | None,
-    profile: PublicApplicantProfile,
+    profile: PublicApplicantProfile | InternshipApplicantProfile,
     resume_filename: str,
     resume_content_type: str,
     resume_bytes: bytes,

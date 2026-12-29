@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError, NotFoundError
 from app.db.session import get_db
 from app.integrations.storage import ResumeStorage, get_resume_storage
+from app.models.candidate import Candidate
 from app.models.candidate_reapply_grant import CandidateReapplyGrant
 from app.models.user import User
 from app.schemas.application import (
@@ -96,9 +97,16 @@ async def list_candidates(
         limit=size if paged else None,
         offset=(number - 1) * size if paged else 0,
     )
+    verified = await candidate_service.email_verified_times(
+        db, organization_id, [candidate for candidate, _ in rows]
+    )
     items = [
         CandidateListItemResponse.model_validate(
-            {**CandidateResponse.model_validate(candidate).model_dump(), "skills": skills}
+            {
+                **CandidateResponse.model_validate(candidate).model_dump(),
+                "skills": skills,
+                "email_verified_at": verified.get(candidate.id),
+            }
         )
         for candidate, skills in rows
     ]
@@ -141,6 +149,15 @@ async def search_for_reapply(
     return results
 
 
+async def _candidate_out(db: AsyncSession, candidate: Candidate) -> CandidateResponse:
+    verified = await candidate_service.email_verified_times(
+        db, candidate.organization_id, [candidate]
+    )
+    return CandidateResponse.model_validate(candidate).model_copy(
+        update={"email_verified_at": verified.get(candidate.id)}
+    )
+
+
 @router.get("/{candidate_id}", response_model=CandidateResponse)
 async def get_candidate(
     candidate_id: uuid.UUID,
@@ -150,7 +167,7 @@ async def get_candidate(
     candidate = await candidate_service.get_candidate(db, candidate_id)
     if candidate is None:
         raise NotFoundError("Candidate not found.")
-    return CandidateResponse.model_validate(candidate)
+    return await _candidate_out(db, candidate)
 
 
 @router.patch("/{candidate_id}", response_model=CandidateResponse)
@@ -164,7 +181,7 @@ async def update_candidate(
     if candidate is None:
         raise NotFoundError("Candidate not found.")
     updated = await candidate_service.update_candidate(db, candidate, payload, actor=current_user)
-    return CandidateResponse.model_validate(updated)
+    return await _candidate_out(db, updated)
 
 
 @router.post("/{candidate_id}/delete", response_model=DeletionResultResponse)

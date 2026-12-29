@@ -234,6 +234,33 @@ export async function applyToProgram(
   };
 }
 
+// --- Internships: one page, one request ---
+
+/** The internship application: contact details, the verified email's token
+ * and the resume. Nothing else is asked or sent (apart from the browser
+ * details every careers-site application records). */
+export function applyForInternship(
+  slug: string,
+  jobId: string,
+  applicant: { full_name: string; phone: string } & DraftAuth,
+  resume: File,
+  onProgress: (fraction: number) => void,
+  systemInfo: ClientSystemInfo | null = null,
+) {
+  const formData = new FormData();
+  formData.append("full_name", applicant.full_name);
+  formData.append("email", applicant.email);
+  formData.append("email_verification_token", applicant.email_verification_token);
+  formData.append("phone", applicant.phone);
+  formData.append("resume", resume);
+  appendSystemInfo(formData, systemInfo);
+  return apiClient.postFormWithProgress<PublicApplicationResult>(
+    `/api/v1/public/organizations/${slug}/jobs/${jobId}/internship-application`,
+    formData,
+    onProgress,
+  );
+}
+
 // --- Progressive apply flow (careers-site jobs and campus drive links) ---
 // `base` is the job's or the drive's public path (applyFlowBase). Every draft
 // call carries the email + the verification token; the server, not the

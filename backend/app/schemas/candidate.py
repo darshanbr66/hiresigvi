@@ -231,6 +231,17 @@ class ApplicantBackground(BaseModel):
         return self
 
 
+def clean_person_name(value: str) -> str:
+    """The full name typed on a careers-site form, with whitespace tidied;
+    refuses values that can't be a name."""
+    cleaned = " ".join(value.split())
+    if sum(ch.isalpha() for ch in cleaned) < 2:
+        raise ValueError("Enter your full name.")
+    if any(ch.isdigit() for ch in cleaned) or any(ch in "<>{}[]@#$%^*=_|\\/" for ch in cleaned):
+        raise ValueError("A name can contain letters, spaces, dots, hyphens and apostrophes.")
+    return cleaned
+
+
 class PublicApplicantProfile(ApplicantBackground):
     """Everything the public (self-service) application form collects: the
     background (`ApplicantBackground`, with all of its rules) plus the full
@@ -253,6 +264,29 @@ class PublicApplicantProfile(ApplicantBackground):
         if not cleaned:
             raise ValueError("Full name is required.")
         return cleaned
+
+    @field_validator("phone")
+    @classmethod
+    def _normalize_phone(cls, value: str) -> str:
+        try:
+            return normalize_phone(value)
+        except InvalidPhoneNumberError as exc:
+            raise ValueError(str(exc)) from exc
+
+
+class InternshipApplicantProfile(BaseModel):
+    """What an internship application asks for besides the verified email and
+    the resume (docs/recruitment-workflow.md § 6a). Only these two fields
+    exist here, so saving it never touches anything else on a returning
+    candidate's profile."""
+
+    full_name: str = Field(min_length=1)
+    phone: str = Field(min_length=1, max_length=32)
+
+    @field_validator("full_name")
+    @classmethod
+    def _check_full_name(cls, value: str) -> str:
+        return clean_person_name(value)
 
     @field_validator("phone")
     @classmethod

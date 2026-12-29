@@ -57,9 +57,8 @@ export const INTERNSHIP_COPY = {
   viewDetails: "View details",
   applyNow: "Apply now",
   backLink: "Back to internships",
-  summaryOpen: { one: "Open internship", other: "Open internships" },
-  summaryPaid: "Paid",
-  summaryPaidAll: "All",
+  summaryOpen: "Open internships",
+  summaryPaid: "Paid internships",
   summaryDuration: "Duration",
   summaryWorkMode: { one: "Work mode", other: "Work modes" },
   stepsTitle: "How to apply",
@@ -140,21 +139,15 @@ export function filterOptions(jobs: PublicJobSummary[]) {
 }
 
 
-/** The facts beside the hero heading: counts and ranges over what is
- * published, each shown only when at least one listing states it. */
+/** The facts beside the hero heading, over every published internship
+ * (search and filters don't change them): the open and paid counts always,
+ * duration and work mode only when at least one listing states them. An
+ * internship that doesn't state its pay status isn't counted as paid. */
 export function internshipSummary(jobs: PublicJobSummary[]): { label: string; value: string }[] {
   const facts: { label: string; value: string }[] = [
-    {
-      label: jobs.length === 1 ? INTERNSHIP_COPY.summaryOpen.one : INTERNSHIP_COPY.summaryOpen.other,
-      value: String(jobs.length),
-    },
+    { label: INTERNSHIP_COPY.summaryOpen, value: String(jobs.length) },
+    { label: INTERNSHIP_COPY.summaryPaid, value: String(jobs.filter((job) => job.is_paid === true).length) },
   ];
-  const paid = jobs.filter((job) => job.is_paid === true).length;
-  if (paid > 0)
-    facts.push({
-      label: INTERNSHIP_COPY.summaryPaid,
-      value: paid === jobs.length ? INTERNSHIP_COPY.summaryPaidAll : String(paid),
-    });
   const durations = jobs.map((job) => job.duration_months).filter((m): m is number => !!m);
   if (durations.length > 0) {
     const min = Math.min(...durations);

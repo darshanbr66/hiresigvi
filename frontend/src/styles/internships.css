@@ -13,8 +13,7 @@
  * and a three-step "How to apply" band.
  *
  * Contrast (WCAG AA): the Paid badge is #17663a on #e3f5ea (6.2:1), and
- * #6ee7b7 on its dark tint over #141e29 (8.7:1); the stipend label is
- * --cr-brand-text on --cr-brand-soft (4.6:1 light, 6.0:1 dark).
+ * #6ee7b7 on its dark tint over #141e29 (8.7:1).
  */
 
 .careers-page {
@@ -112,7 +111,7 @@
 }
 
 /* Phones: the same facts as a compact, wrapping summary ("Open internships
-   12  Paid 10  …") instead of a two-by-two panel. The panel was ~190px tall on
+   12  Paid internships 10  …") instead of a two-by-two panel. The panel was ~190px tall on
    a phone, which pushed the search and filters down into the bottom-right
    corner where the Zodi launcher floats; compact, they sit above it at
    common phone sizes. Same markup and data — styling only. */
@@ -286,7 +285,7 @@
 }
 
 /* The opening card's look (white surface, hairline, brand-blue edge bar)
-   with room for details, stipend and two actions. The card is not one big
+   with room for details and two actions. The card is not one big
    link — it holds two — so the title link carries the focus ring. */
 .intern-card {
   position: relative;
@@ -444,32 +443,6 @@
 }
 
 .intern-detail span {
-  overflow-wrap: anywhere;
-}
-
-.intern-stipend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.5rem;
-  margin: 0.25rem 0 0;
-  padding: 0.55rem 0.75rem;
-  border-radius: var(--radius-md);
-  background: var(--cr-brand-soft);
-}
-
-.intern-stipend-label {
-  color: var(--cr-brand-text);
-  font-size: var(--text-meta);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.intern-stipend-value {
-  color: var(--cr-heading);
-  font-size: var(--text-label);
-  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 

@@ -7,7 +7,6 @@ import { useClientPagination } from "../../../shared/hooks/useClientPagination";
 import type { PublicJobSummary } from "../../../types/careers";
 import { WORK_MODE_LABELS, type WorkMode } from "../../../types/recruitment";
 import { OpportunityGlyph } from "../../public/HomeGraphics";
-import { formatCompensation } from "../jobFacts";
 import {
   EMPTY_FILTERS,
   INTERNSHIP_COPY,
@@ -102,12 +101,11 @@ function postedOn(value: string): string | null {
   });
 }
 
-/** One internship: what the recruiter published, nothing more. Pay status
- * and stipend are shown only when stated (an unpaid internship never
- * carries a stipend — the backend rejects one). */
+/** One internship: what the recruiter published, nothing more. Paid/Unpaid
+ * is shown only when stated; the stipend amount is never on the card — it
+ * lives on the internship's own page (JobDetailPage). */
 export function InternshipCard({ slug, orgName, job }: { slug: string; orgName: string; job: PublicJobSummary }) {
   const titleId = useId();
-  const stipend = job.is_paid === false ? null : formatCompensation(job);
   const posted = postedOn(job.created_at);
   const href = `/org/${slug}/jobs/${job.id}`;
   return (
@@ -135,13 +133,6 @@ export function InternshipCard({ slug, orgName, job }: { slug: string; orgName: 
           </Detail>
         )}
       </ul>
-
-      {stipend && (
-        <p className="intern-stipend">
-          <span className="intern-stipend-label">{INTERNSHIP_COPY.stipend}</span>
-          <span className="intern-stipend-value">{stipend}</span>
-        </p>
-      )}
 
       <div className="intern-card-foot">
         {posted && <span className="intern-card-posted">

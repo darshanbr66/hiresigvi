@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../lib/apiClient";
@@ -63,7 +63,7 @@ const FULL_TIME = job({ id: "ft", title: "Patent Analyst", employment_type: "FUL
 
 function renderAt(url: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <MemoryRouter initialEntries={[url]}>
@@ -74,7 +74,15 @@ function renderAt(url: string) {
       </ThemeProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
+
+/** The hero's summary as [label, value] pairs. */
+const factsIn = (glance: HTMLElement) =>
+  [...glance.querySelectorAll(".intern-hero-fact")].map((f) => [
+    f.querySelector("dt")?.textContent,
+    f.querySelector("dd")?.textContent,
+  ]);
 
 beforeEach(() => {
   vi.spyOn(careersApi, "getPublicOrganization").mockResolvedValue({
@@ -100,16 +108,34 @@ describe("Internships view", () => {
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Internship Opportunities");
     const glance = await screen.findByRole("complementary", { name: "Internships at a glance" });
-    const facts = [...glance.querySelectorAll(".intern-hero-fact")].map((f) => [
-      f.querySelector("dt")?.textContent,
-      f.querySelector("dd")?.textContent,
-    ]);
-    expect(facts).toEqual([
+    expect(factsIn(glance)).toEqual([
       ["Open internships", "2"],
-      ["Paid", "1"],
+      ["Paid internships", "1"],
       ["Duration", "3–6 months"],
       ["Work modes", "On-site · Remote"],
     ]);
+  });
+
+  it("updates the summary when the published internships change, not when they are filtered", async () => {
+    const list = mockJobs([PAID, UNPAID]);
+    const queryClient = renderAt("/org/zodiac-patent?view=internships");
+    const glance = await screen.findByRole("complementary", { name: "Internships at a glance" });
+    const counts = () => factsIn(glance).slice(0, 2);
+    expect(counts()).toEqual([["Open internships", "2"], ["Paid internships", "1"]]);
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "drafting" } });
+    expect(screen.queryByRole("heading", { level: 2, name: "Patent Research Intern" })).toBeNull();
+    expect(counts()).toEqual([["Open internships", "2"], ["Paid internships", "1"]]);
+
+    // two more published, one of them paid
+    list.mockResolvedValue([PAID, UNPAID, { ...PAID, id: "paid-2" }, BARE, FULL_TIME]);
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(counts()).toEqual([["Open internships", "4"], ["Paid internships", "2"]]));
+
+    // the paid ones closed
+    list.mockResolvedValue([UNPAID]);
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(counts()).toEqual([["Open internships", "1"], ["Paid internships", "0"]]));
   });
 
   it("lists internships only, newest first, each with the details that were published", async () => {
@@ -134,7 +160,8 @@ describe("Internships view", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["Bengaluru", "6 months", "On-site", "3 openings"]);
-    expect(paid).toHaveTextContent("StipendINR 10,000 – 15,000 per month");
+    // the stipend is on the internship's own page only
+    expect(paid).not.toHaveTextContent(/stipend|INR|10,000|15,000|per month/i);
 
     const unpaid = await cardFor("Drafting Intern");
     expect(within(unpaid).getByText("Unpaid")).toBeInTheDocument();
@@ -294,8 +321,11 @@ describe("internship listing helpers", () => {
     expect(filterOptions([PAID, UNPAID]).offersPay).toBe(true);
     expect(filterOptions([PAID, BARE]).offersPay).toBe(true);
     expect(filterOptions([BARE, { ...BARE, id: "bare-2" }]).offersPay).toBe(false);
-    expect(internshipSummary([BARE])).toEqual([{ label: "Open internship", value: "1" }]);
-    expect(internshipSummary([PAID])).toContainEqual({ label: "Paid", value: "All" });
+    expect(internshipSummary([BARE])).toEqual([
+      { label: "Open internships", value: "1" },
+      { label: "Paid internships", value: "0" },
+    ]);
+    expect(internshipSummary([PAID])).toContainEqual({ label: "Paid internships", value: "1" });
     expect(internshipSummary([PAID])).toContainEqual({ label: "Duration", value: "6 months" });
   });
 });

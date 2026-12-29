@@ -175,6 +175,8 @@ class ScholarshipApplicationSummary(BaseModel):
     specialization: str
     terms_version_accepted: int
     submitted_at: datetime
+    #: Only ever set for an Org Admin; nobody else is served a deleted application.
+    deleted_at: datetime | None = None
 
 
 class ScholarshipApplicationDetail(ScholarshipApplicationSummary):

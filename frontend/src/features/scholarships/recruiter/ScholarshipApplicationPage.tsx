@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { describeError } from "../../../lib/describeError";
 import { triggerBlobDownload } from "../../../lib/downloadBlob";
+import { ActionsMenu } from "../../../shared/components/ActionsMenu";
 import { Alert } from "../../../shared/components/Alert";
 import { BackLink } from "../../../shared/components/BackLink";
 import { ResumePreviewModal } from "../../../shared/components/ResumePreviewModal";
@@ -23,6 +24,7 @@ import {
   getScholarshipApplication,
 } from "../api";
 import { APPLICATION_STATUS_BADGE, APPLICATION_TRANSITIONS, MANAGE_ROLES, formatDateTime } from "../format";
+import { useApplicationDelete } from "./useApplicationDelete";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -44,6 +46,7 @@ export function ScholarshipApplicationPage() {
   const { scholarshipId = "", applicationId = "" } = useParams<{ scholarshipId: string; applicationId: string }>();
   const { accessToken, user } = useAuth();
   const token = accessToken as string;
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const canManage = user?.roles.some((r) => MANAGE_ROLES.includes(r)) ?? false;
@@ -98,6 +101,19 @@ export function ScholarshipApplicationPage() {
     onError: (err) => setDownloadError(describeError(err, "Could not download the resume.")),
   });
 
+  const deletion = useApplicationDelete({
+    scholarshipId,
+    token,
+    roles: user?.roles ?? [],
+    onDeleted: () => {
+      navigate(`/recruiter/scholarships/${scholarshipId}`);
+      // This application is gone: drop it first so it isn't fetched again.
+      queryClient.removeQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "scholarship", scholarshipId] });
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "scholarships"] });
+    },
+  });
+
   const back = (
     <p>
       <BackLink to={`/recruiter/scholarships/${scholarshipId}`}>
@@ -132,8 +148,20 @@ export function ScholarshipApplicationPage() {
           <button type="button" className="btn btn-primary" onClick={() => { setDownloadError(null); download.mutate(); }} disabled={download.isPending}>
             {download.isPending ? <Spinner label="Downloading…" /> : "Download resume"}
           </button>
+          {deletion.label && (
+            <ActionsMenu
+              label="More application actions"
+              items={[{ label: deletion.label, danger: true, onSelect: () => deletion.requestDelete(a) }]}
+            />
+          )}
         </div>
       </div>
+      {a.deleted_at && (
+        <Alert variant="info">
+          This application was deleted from the applicant list on {formatDateTime(a.deleted_at)}.
+        </Alert>
+      )}
+      {deletion.error && <Alert>{deletion.error}</Alert>}
       {downloadError && <Alert>{downloadError}</Alert>}
 
       <div className="detail-grid">
@@ -236,6 +264,7 @@ export function ScholarshipApplicationPage() {
         <p style={{ whiteSpace: "pre-wrap" }}>{a.terms_text_accepted}</p>
       </section>
 
+      {deletion.dialog}
       {previewing && (
         <ResumePreviewModal
           filename={a.resume_filename}

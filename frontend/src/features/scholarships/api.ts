@@ -55,9 +55,26 @@ export function listScholarshipApplications(
   id: string,
   token: string,
   status?: ScholarshipApplicationStatus,
+  /** The deleted applications instead (Org Admin only). */
+  deleted = false,
 ) {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (deleted) params.set("deleted", "true");
+  const search = params.toString();
   const path = `${HR}/${id}/applications`;
-  return apiClient.get<ScholarshipApplicationSummary[]>(status ? `${path}?status=${status}` : path, token);
+  return apiClient.get<ScholarshipApplicationSummary[]>(search ? `${path}?${search}` : path, token);
+}
+
+/** Takes an application out of the applicant list. */
+export function deleteScholarshipApplication(id: string, applicationId: string, token: string) {
+  return apiClient.delete(`${HR}/${id}/applications/${applicationId}`, token);
+}
+
+/** Permanent deletion (Org Admin only). The server refuses (409, with the
+ * reason) an application that must be kept. */
+export function purgeScholarshipApplication(id: string, applicationId: string, token: string) {
+  return apiClient.delete(`${HR}/${id}/applications/${applicationId}/permanent`, token);
 }
 
 export function getScholarshipApplication(id: string, applicationId: string, token: string) {

@@ -451,7 +451,7 @@ in the linked docs):
 /api/v1/recruiter/programs/{id}/versions                      -- configuration history, § 2a
 /api/v1/recruiter/programs/funding-preview                    -- authoritative fee split, nothing saved
 GET|PUT /api/v1/recruiter/program-settings                    -- organization defaults, § 1a (PUT: program.settings.manage)
-/api/v1/recruiter/scholarships[/{id}], /{id}/status, /{id}/applications[/{app_id}[/resume|/status]], /applications/{app_id}  -- docs/scholarships.md § 7
+/api/v1/recruiter/scholarships[/{id}], /{id}/status, /{id}/applications[/{app_id}[/resume|/status|/permanent]], /applications/{app_id}  -- docs/scholarships.md § 7
 /api/v1/recruiter/applications/{id}/interviews[/{interview_id}/outcome|/close]   -- docs/recruitment-workflow.md § 2a
 ```
 

@@ -104,6 +104,7 @@ from app.models.program import (
 )
 from app.models.resume import Resume
 from app.models.resume_chunk import ResumeChunk
+from app.models.scholarship import ScholarshipApplication
 from app.models.user import User
 from app.services import activity_service, candidate_lifecycle_service
 
@@ -118,7 +119,7 @@ class StoredFile:
 
     storage_provider: str
     storage_path: str
-    kind: str  # resume | academic_document | tenth_marks_card
+    kind: str  # resume | academic_document | tenth_marks_card | scholarship_resume
 
 
 @dataclass(frozen=True)
@@ -491,7 +492,7 @@ async def _delete_one_application(
         ),
         reason=reason,
     )
-    await _commit_and_remove_files(db, organization_id, candidate.id, purged.files)
+    await commit_and_remove_files(db, organization_id, candidate.id, purged.files)
     return DeletionResult(
         candidate_id=candidate.id,
         candidate_deleted=False,
@@ -595,7 +596,7 @@ async def _delete_whole_candidate(
         application_ids=application_ids,
         removed_entities=purged.removed_entities,
     )
-    await _commit_and_remove_files(db, organization_id, candidate_id, files, lifecycle.id)
+    await commit_and_remove_files(db, organization_id, candidate_id, files, lifecycle.id)
     return DeletionResult(
         candidate_id=candidate_id, candidate_deleted=True, deleted_application_ids=application_ids
     )
@@ -853,8 +854,12 @@ class _Identity:
 
 #: Audit entity types whose entries are about a row that names the candidate
 #: (by our own format, or in a staff-typed title), with the table of that row.
-_ORPHANABLE: dict[str, type[Application] | type[CalendarEvent] | type[Note]] = {
+_ORPHANABLE: dict[
+    str,
+    type[Application] | type[CalendarEvent] | type[Note] | type[ScholarshipApplication],
+] = {
     "application": Application,
+    "scholarship_application": ScholarshipApplication,
     "calendar_event": CalendarEvent,
     "note": Note,
 }
@@ -973,6 +978,11 @@ async def is_file_referenced(
             ProgramEnrollment.agreement_document_storage_provider == storage_provider,
             ProgramEnrollment.agreement_document_storage_path == storage_path,
         ),
+        select(ScholarshipApplication.id).where(
+            ScholarshipApplication.organization_id == organization_id,
+            ScholarshipApplication.resume_storage_provider == storage_provider,
+            ScholarshipApplication.resume_storage_path == storage_path,
+        ),
     )
     for query in checks:
         if await db.scalar(query.limit(1)) is not None:
@@ -980,13 +990,16 @@ async def is_file_referenced(
     return False
 
 
-async def _commit_and_remove_files(
+async def commit_and_remove_files(
     db: AsyncSession,
     organization_id: uuid.UUID,
     candidate_id: uuid.UUID,
     files: list[StoredFile],
     identity_id: uuid.UUID | None = None,
 ) -> None:
+    """Commits the deletion, then removes the stored files it orphaned —
+    never one that another row still references. Also used by
+    scholarship_application_deletion_service."""
     await db.commit()
     # RLS tenant context is transaction-scoped (SET LOCAL): re-apply it for
     # the reference checks and anything the request still reads.

@@ -280,7 +280,7 @@ describe("ScholarshipDetailPage", () => {
     const link = await screen.findByRole("link", { name: "Asha Rao" });
     expect(link).toHaveAttribute("href", "/recruiter/scholarships/sch-1/applications/app-1");
     fireEvent.change(screen.getByLabelText("Filter applicants by status"), { target: { value: "SELECTED" } });
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith("sch-1", "test-token", "SELECTED"));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith("sch-1", "test-token", "SELECTED", false));
   });
 
   it("offers no status actions to read-only roles", async () => {

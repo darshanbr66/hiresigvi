@@ -9,6 +9,15 @@ export interface DeletableItem {
   title: string;
 }
 
+/** Replaces the standard texts where "permanently, can't be undone" isn't the
+ * whole story. Each function gets the item's title. */
+export interface DeleteWording {
+  title: (title: string) => string;
+  message: string;
+  confirmLabel: string;
+  success: (title: string) => string;
+}
+
 /**
  * Permanent deletion behind an explicit confirmation. `requestDelete(item)`
  * opens the confirmation dialog (render `dialog`); nothing is sent until the
@@ -21,11 +30,13 @@ export function useConfirmedDelete<T extends DeletableItem>({
   noun,
   remove,
   onDeleted,
+  wording,
 }: {
   /** Lower-case, e.g. "program". */
   noun: string;
   remove: (id: string) => Promise<unknown>;
   onDeleted: (item: T) => void;
+  wording?: DeleteWording;
 }): {
   requestDelete: (item: T) => void;
   dialog: ReactNode;
@@ -42,7 +53,7 @@ export function useConfirmedDelete<T extends DeletableItem>({
     onSuccess: (_, item) => {
       setTarget(null);
       setError(null);
-      showToast(`${capitalized} "${item.title}" was deleted.`, "success");
+      showToast(wording?.success(item.title) ?? `${capitalized} "${item.title}" was deleted.`, "success");
       onDeleted(item);
     },
     onError: (err) => {
@@ -53,9 +64,9 @@ export function useConfirmedDelete<T extends DeletableItem>({
 
   const dialog = target ? (
     <ConfirmDialog
-      title={`Delete "${target.title}"?`}
-      message={`Are you sure you want to delete this ${noun}? This action cannot be undone.`}
-      confirmLabel={`Delete ${noun}`}
+      title={wording?.title(target.title) ?? `Delete "${target.title}"?`}
+      message={wording?.message ?? `Are you sure you want to delete this ${noun}? This action cannot be undone.`}
+      confirmLabel={wording?.confirmLabel ?? `Delete ${noun}`}
       isConfirming={mutation.isPending}
       onConfirm={() => mutation.mutate(target)}
       onCancel={() => {

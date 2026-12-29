@@ -149,3 +149,5 @@ export const APPLICATION_TRANSITIONS: Record<ScholarshipApplicationStatus, Schol
 };
 
 export const MANAGE_ROLES = ["ORG_ADMIN", "RECRUITER"];
+/** May permanently delete an application, and see deleted ones. */
+export const PURGE_ROLES = ["ORG_ADMIN"];

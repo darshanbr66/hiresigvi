@@ -158,7 +158,11 @@ async def list_scholarships(
 
 
 async def application_counts(
-    db: AsyncSession, organization_id: uuid.UUID, scholarship_ids: list[uuid.UUID] | None = None
+    db: AsyncSession,
+    organization_id: uuid.UUID,
+    scholarship_ids: list[uuid.UUID] | None = None,
+    *,
+    include_deleted: bool = False,
 ) -> dict[uuid.UUID, int]:
     query = (
         select(ScholarshipApplication.scholarship_id, func.count())
@@ -167,6 +171,8 @@ async def application_counts(
     )
     if scholarship_ids is not None:
         query = query.where(ScholarshipApplication.scholarship_id.in_(scholarship_ids))
+    if not include_deleted:
+        query = query.where(ScholarshipApplication.deleted_at.is_(None))
     return {row[0]: row[1] for row in (await db.execute(query)).all()}
 
 
@@ -330,8 +336,11 @@ async def _deletion_state(db: AsyncSession, scholarship: Scholarship) -> tuple[l
     reasons: list[str] = []
     if scholarship.status == ScholarshipPublicationStatus.PUBLISHED:
         reasons.append("it is published, so candidates can open it and apply right now")
+    # Deleted applications count too: they are still stored records.
     count = (
-        await application_counts(db, scholarship.organization_id, [scholarship.id])
+        await application_counts(
+            db, scholarship.organization_id, [scholarship.id], include_deleted=True
+        )
     ).get(scholarship.id, 0)
     if count:
         noun = "application has" if count == 1 else "applications have"
@@ -406,12 +415,18 @@ async def list_applications(
     scholarship: Scholarship,
     *,
     status: ScholarshipApplicationStatus | None = None,
+    deleted: bool = False,
 ) -> list[ScholarshipApplication]:
+    """The applicant list; `deleted=True` lists only the deleted ones instead
+    (the route allows that to Org Admins only)."""
     query = (
         select(ScholarshipApplication)
         .where(
             ScholarshipApplication.organization_id == scholarship.organization_id,
             ScholarshipApplication.scholarship_id == scholarship.id,
+            ScholarshipApplication.deleted_at.is_not(None)
+            if deleted
+            else ScholarshipApplication.deleted_at.is_(None),
         )
         .order_by(ScholarshipApplication.submitted_at.desc())
     )
@@ -421,22 +436,35 @@ async def list_applications(
 
 
 async def get_application(
-    db: AsyncSession, scholarship: Scholarship, application_id: uuid.UUID
+    db: AsyncSession,
+    scholarship: Scholarship,
+    application_id: uuid.UUID,
+    *,
+    include_deleted: bool = False,
+    for_update: bool = False,
 ) -> ScholarshipApplication:
-    application = await db.scalar(
-        select(ScholarshipApplication).where(
-            ScholarshipApplication.organization_id == scholarship.organization_id,
-            ScholarshipApplication.scholarship_id == scholarship.id,
-            ScholarshipApplication.id == application_id,
-        )
+    """A deleted application is a 404 unless `include_deleted`. `for_update`
+    locks the row and re-reads it, so a deletion and a review decision racing
+    each other are decided one after the other, on current data."""
+    query = select(ScholarshipApplication).where(
+        ScholarshipApplication.organization_id == scholarship.organization_id,
+        ScholarshipApplication.scholarship_id == scholarship.id,
+        ScholarshipApplication.id == application_id,
     )
-    if application is None:
+    if for_update:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    application: ScholarshipApplication | None = await db.scalar(query)
+    if application is None or (application.deleted_at is not None and not include_deleted):
         raise NotFoundError(_APPLICATION_NOT_FOUND)
     return application
 
 
 async def find_application(
-    db: AsyncSession, organization_id: uuid.UUID, application_id: uuid.UUID
+    db: AsyncSession,
+    organization_id: uuid.UUID,
+    application_id: uuid.UUID,
+    *,
+    include_deleted: bool = False,
 ) -> ScholarshipApplication:
     """An application of this organization by its id alone (an in-app
     notification knows only the application). Another organization's is a
@@ -447,7 +475,7 @@ async def find_application(
             ScholarshipApplication.id == application_id,
         )
     )
-    if application is None:
+    if application is None or (application.deleted_at is not None and not include_deleted):
         raise NotFoundError(_APPLICATION_NOT_FOUND)
     return application
 

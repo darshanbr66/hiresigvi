@@ -124,6 +124,8 @@ export interface ScholarshipApplicationSummary {
   specialization: string;
   terms_version_accepted: number;
   submitted_at: string;
+  /** Only ever set for an Org Admin. */
+  deleted_at?: string | null;
 }
 
 export interface ScholarshipApplicationDetail extends ScholarshipApplicationSummary {

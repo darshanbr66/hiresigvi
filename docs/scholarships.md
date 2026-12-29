@@ -133,12 +133,30 @@ who made it, when, and an optional note.
 **v1 sends no Selected/Not Selected emails.** HR contacts candidates
 directly.
 
+## 3a. Deleting an application
+
+Two separate operations, each on exactly one application
+(`app/services/scholarship_application_deletion_service.py`):
+
+- **Delete** (`scholarship.manage`; the action recruiters have) sets `deleted_at` / `deleted_by_user_id`. The application leaves the applicant lists and every count, and is a 404 for everyone except an Org Admin. Nothing else changes: it is still the person's one application to that scholarship (applying again is `already_applied`), the applicant's private status link keeps working, and the scholarship itself still can't be deleted.
+- **Permanent Delete** (`scholarship.application_purge`; ORG_ADMIN only) removes the application row, the in-app notifications about it and its own resume file, whether or not it had been deleted before. The person may then apply again.
+
+Rules for permanent deletion:
+
+- A `SELECTED` application is this module's only record of an award, so it is refused with `409 scholarship_application_delete_blocked` and the reason. A selection recorded by mistake is first moved back to Under review, which is logged.
+- The candidate's profile, job applications, program enrollments (awards, disbursements, fee payments) and other scholarship applications are never touched. The candidate is kept even if this was their only application.
+- The row is locked first, and everything commits together. The resume file is removed only after the commit, and only if no resume, academic document, 10th-marks card, program agreement or other scholarship application uses it. A file that can't be removed becomes a `FileCleanupTask` for retry (as for candidate deletion).
+- There is no restore.
+
+Activity entries: `SCHOLARSHIP_APPLICATION_DELETED` and `SCHOLARSHIP_APPLICATION_PERMANENTLY_DELETED`, each with the actor, time and application. If the candidate is permanently deleted later, their name is redacted from these entries like the rest of their audit trail.
+
 ## 4. Permissions
 
 | Permission | Granted to | Allows |
 |---|---|---|
 | `scholarship.read` | ORG_ADMIN, RECRUITER, HIRING_MANAGER | View scholarships, applications and resumes. |
-| `scholarship.manage` | ORG_ADMIN, RECRUITER | Create, edit, publish, close, archive and delete (§ 1, "Deleting a scholarship") scholarships; change application status. Receives the in-app "New scholarship application" notification. |
+| `scholarship.manage` | ORG_ADMIN, RECRUITER | Create, edit, publish, close, archive and delete (§ 1, "Deleting a scholarship") scholarships; change application status; delete an application from the applicant list (§ 3a). Receives the in-app "New scholarship application" notification. |
+| `scholarship.application_purge` | ORG_ADMIN | See deleted applications; permanently delete an application (§ 3a). |
 
 ## 5. Data and security
 
@@ -147,7 +165,7 @@ directly.
 - Public endpoints resolve the organization from the scholarship or slug on the server.
 - Audit log actions:
   - `SCHOLARSHIP_CREATED`, `SCHOLARSHIP_UPDATED`, `SCHOLARSHIP_<STATUS>`
-  - `SCHOLARSHIP_APPLICATION_SUBMITTED`, `SCHOLARSHIP_APPLICATION_STATUS_CHANGED`
+  - `SCHOLARSHIP_APPLICATION_SUBMITTED`, `SCHOLARSHIP_APPLICATION_STATUS_CHANGED`, `SCHOLARSHIP_APPLICATION_DELETED`, `SCHOLARSHIP_APPLICATION_PERMANENTLY_DELETED`
   - `SCHOLARSHIP_CONFIRMATION_EMAIL_<SENT|FAILED|UNCERTAIN>`, `SCHOLARSHIP_STATUS_LINK_REPLACED`
 - In-app notifications use type `SCHOLARSHIP_APPLICATION_RECEIVED`. A partial unique index allows at most one per application and recipient. A notification failure never affects the submission.
 - `scholarship_applications.candidate_id` is `ON DELETE RESTRICT`: permanently deleting a candidate who has a scholarship application is refused rather than silently losing it (see § 6).
@@ -173,11 +191,13 @@ GET    /{id}                                        detail incl. publication_pro
 PATCH  /{id}                                        edit (bumps terms_version when § 1 says so)
 POST   /{id}/status                                 {status}
 DELETE /{id}                                        permanent; 409 scholarship_delete_blocked when published or applied to
-GET    /{id}/applications?status=
+GET    /{id}/applications?status=&deleted=          deleted=true: the deleted ones instead (scholarship.application_purge)
 GET    /{id}/applications/{app_id}                  incl. accepted terms text, resume metadata
 GET    /{id}/applications/{app_id}/resume           streams the PDF
 GET    /applications/{app_id}                       an application by id alone (where the notification links)
 POST   /{id}/applications/{app_id}/status           {status, note?}
+DELETE /{id}/applications/{app_id}                  leaves the applicant list (scholarship.manage)
+DELETE /{id}/applications/{app_id}/permanent        permanent (scholarship.application_purge); 409 scholarship_application_delete_blocked
 ```
 
 Public (`/api/v1/public`, rate-limited where abuse-prone):
@@ -204,6 +224,7 @@ HIRING_MANAGER; ORG_ADMIN and RECRUITER manage.
 - `/recruiter/scholarships/:id`: details, what still blocks publishing, the Publish / Close / Reopen / Archive actions (each confirmed; only the moves the workflow allows), an actions menu (⋯) with **Delete**, and the applicants with a status filter.
 - **Delete** (list or detail) always asks first: "Are you sure you want to delete this scholarship? This action cannot be undone." Nothing is sent until HR confirms. On success the list refreshes (the detail page returns to the list) and a success message is shown; a refusal shows the server's explanation and the scholarship stays. The menu is hidden from read-only roles, and the server re-checks `scholarship.manage` on every request.
 - `/recruiter/scholarships/:id/applications/:appId`: the applicant's declaration, the exact terms text and version accepted, the resume (Download resume, or the filename, which opens the PDF in a preview with its own Download; both go through the authenticated, organization-scoped API and save the file under the applicant's original filename, exact even when it isn't ASCII; a missing file, lost session or missing permission shows a clear message), and the status change with an optional internal note (only the allowed next statuses are offered). Status changes send no email.
+- **Deleting an application** (the ⋯ menu of an applicant row or of the application page, `useApplicationDelete`): **Delete** for a recruiter, **Permanent Delete** for an Org Admin, always confirmed. The list and counts refresh, or the application page returns to the list; a refusal shows the server's reason. An Org Admin can switch the applicant list to "Deleted applicants"; recruiters are not shown that it exists.
 - `/recruiter/scholarships/applications/:appId`: where the "New scholarship application" notification links; it redirects to the page above.
 
 ## 9. Candidate pages

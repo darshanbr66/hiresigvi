@@ -36,6 +36,7 @@ import {
   awardLine,
   formatDateTime,
 } from "../format";
+import { useApplicationDelete } from "./useApplicationDelete";
 
 const APPLICATION_FILTERS = Object.keys(APPLICATION_STATUS_LABELS) as ScholarshipApplicationStatus[];
 
@@ -125,6 +126,7 @@ export function ScholarshipDetailPage() {
   const [pending, setPending] = useState<ScholarshipStatus | null>(null);
   const [actionError, setActionError] = useState<{ message: string; problems: string[] } | null>(null);
   const [appFilter, setAppFilter] = useState<ScholarshipApplicationStatus | "">("");
+  const [showDeleted, setShowDeleted] = useState(false);
 
   const query = useQuery({
     queryKey: ["recruiter", "scholarship", scholarshipId],
@@ -132,8 +134,8 @@ export function ScholarshipDetailPage() {
     enabled: accessToken !== null,
   });
   const applications = useQuery({
-    queryKey: ["recruiter", "scholarship", scholarshipId, "applications", appFilter],
-    queryFn: () => listScholarshipApplications(scholarshipId, token, appFilter || undefined),
+    queryKey: ["recruiter", "scholarship", scholarshipId, "applications", appFilter, showDeleted],
+    queryFn: () => listScholarshipApplications(scholarshipId, token, appFilter || undefined, showDeleted),
     enabled: accessToken !== null && query.isSuccess,
   });
 
@@ -146,6 +148,18 @@ export function ScholarshipDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["recruiter", "scholarships"] });
     },
   });
+
+  const applicationDeletion = useApplicationDelete({
+    scholarshipId,
+    token,
+    roles: user?.roles ?? [],
+    onDeleted: () => {
+      // The applicant list and this scholarship's count, then the counts on the list page.
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "scholarship", scholarshipId] });
+      void queryClient.invalidateQueries({ queryKey: ["recruiter", "scholarships"] });
+    },
+  });
+  const deleteLabel = applicationDeletion.label;
 
   const statusMutation = useMutation({
     mutationFn: (status: ScholarshipStatus) => changeScholarshipStatus(scholarshipId, status, token),
@@ -245,27 +259,49 @@ export function ScholarshipDetailPage() {
       <section className="card stack-sm">
         <div className="page-header">
           <h2>Applicants ({s.application_count})</h2>
-          <label className="field" style={{ margin: 0 }}>
-            <span className="sr-only">Filter applicants by status</span>
-            <select
-              className="filter-select"
-              value={appFilter}
-              onChange={(e) => setAppFilter(e.target.value as ScholarshipApplicationStatus | "")}
-            >
-              <option value="">All statuses</option>
-              {APPLICATION_FILTERS.map((st) => (
-                <option key={st} value={st}>
-                  {APPLICATION_STATUS_LABELS[st]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="btn-group">
+            {applicationDeletion.canPurge && (
+              <label className="field" style={{ margin: 0 }}>
+                <span className="sr-only">Show current or deleted applicants</span>
+                <select
+                  className="filter-select"
+                  value={showDeleted ? "deleted" : "current"}
+                  onChange={(e) => setShowDeleted(e.target.value === "deleted")}
+                >
+                  <option value="current">Current applicants</option>
+                  <option value="deleted">Deleted applicants</option>
+                </select>
+              </label>
+            )}
+            <label className="field" style={{ margin: 0 }}>
+              <span className="sr-only">Filter applicants by status</span>
+              <select
+                className="filter-select"
+                value={appFilter}
+                onChange={(e) => setAppFilter(e.target.value as ScholarshipApplicationStatus | "")}
+              >
+                <option value="">All statuses</option>
+                {APPLICATION_FILTERS.map((st) => (
+                  <option key={st} value={st}>
+                    {APPLICATION_STATUS_LABELS[st]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
+        {applicationDeletion.error && <Alert>{applicationDeletion.error}</Alert>}
         {applications.isPending && <SkeletonTable columns={5} />}
         {applications.isError && <Alert>Could not load applicants.</Alert>}
         {applications.isSuccess &&
           (applications.data.length === 0 ? (
-            <EmptyState icon="candidates" title={appFilter ? "No applicants with this status" : "No applicants yet"} compact />
+            <EmptyState
+              icon="candidates"
+              title={
+                appFilter ? "No applicants with this status" : showDeleted ? "No deleted applicants" : "No applicants yet"
+              }
+              compact
+            />
           ) : (
             <div className="table-scroll">
               <table className="data-table">
@@ -276,6 +312,11 @@ export function ScholarshipDetailPage() {
                     <th>Institution</th>
                     <th>Status</th>
                     <th>Submitted</th>
+                    {deleteLabel && (
+                      <th>
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -300,6 +341,20 @@ export function ScholarshipDetailPage() {
                           </span>
                         </td>
                         <td>{formatDateTime(a.submitted_at)}</td>
+                        {deleteLabel && (
+                          <td className="cell-actions">
+                            <ActionsMenu
+                              label={`Actions for ${a.full_name}'s application`}
+                              items={[
+                                {
+                                  label: deleteLabel,
+                                  danger: true,
+                                  onSelect: () => applicationDeletion.requestDelete(a),
+                                },
+                              ]}
+                            />
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -310,6 +365,7 @@ export function ScholarshipDetailPage() {
       </section>
 
       {deletion.dialog}
+      {applicationDeletion.dialog}
       {pending && (
         <ConfirmDialog
           title={`${ACTIONS[pending].label(s.status)} "${s.title}"?`}

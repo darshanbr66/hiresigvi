@@ -204,5 +204,13 @@ class ScholarshipApplication(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMi
     #: the applicant.
     review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # --- deletion (scholarship_application_deletion_service) ---
+    #: Set when HR deleted the application: it leaves every list and count,
+    #: and only an Org Admin can still open or permanently delete it.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
     scholarship: Mapped[Scholarship] = relationship(Scholarship, lazy="raise")
     candidate: Mapped[Candidate] = relationship(Candidate, lazy="raise")

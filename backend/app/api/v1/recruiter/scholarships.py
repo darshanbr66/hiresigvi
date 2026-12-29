@@ -3,7 +3,9 @@
 Permissions: `scholarship.read` to view scholarships and their applications,
 `scholarship.manage` to create, edit, publish/close/archive, delete (only
 when nothing must be kept — `scholarship_service.delete_scholarship`) and to
-record review decisions. Every lookup is scoped to the caller's organization in the
+record review decisions and delete an application from the applicant list;
+`scholarship.application_purge` (Org Admin) to see deleted applications and
+to delete one permanently. Every lookup is scoped to the caller's organization in the
 service (and by RLS); route handlers hold no business logic.
 """
 
@@ -13,8 +15,8 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_permission
-from app.core.exceptions import NotFoundError
+from app.api.deps import granted_permission_codes, require_permission
+from app.core.exceptions import ForbiddenError, NotFoundError
 from app.db.session import get_db
 from app.integrations.storage import StorageError, get_resume_storage_for_provider
 from app.models.candidate import EducationLevel
@@ -35,18 +37,25 @@ from app.schemas.scholarship import (
     ScholarshipSummary,
     ScholarshipUpdateRequest,
 )
-from app.services import scholarship_service
+from app.services import scholarship_application_deletion_service, scholarship_service
 from app.services.resume_export_service import content_disposition
 
 router = APIRouter(prefix="/scholarships", tags=["recruiter-scholarships"])
 
 _READ = require_permission("scholarship.read")
 _MANAGE = require_permission("scholarship.manage")
+_PURGE_CODE = "scholarship.application_purge"
+_PURGE = require_permission(_PURGE_CODE)
 
 
 def _org(user: User) -> uuid.UUID:
     assert user.organization_id is not None
     return user.organization_id
+
+
+async def _sees_deleted(db: AsyncSession, user: User) -> bool:
+    """Whether deleted applications exist as far as this user is concerned."""
+    return _PURGE_CODE in await granted_permission_codes(db, user)
 
 
 async def _response(db: AsyncSession, scholarship: Scholarship) -> ScholarshipResponse:
@@ -148,7 +157,12 @@ async def find_application(
     db: AsyncSession = Depends(get_db),
 ) -> ScholarshipApplicationDetail:
     """An application by its id alone — where an in-app notification links."""
-    application = await scholarship_service.find_application(db, _org(current_user), application_id)
+    application = await scholarship_service.find_application(
+        db,
+        _org(current_user),
+        application_id,
+        include_deleted=await _sees_deleted(db, current_user),
+    )
     return await _detail(db, application)
 
 
@@ -206,12 +220,16 @@ async def change_scholarship_status(
 async def list_applications(
     scholarship_id: uuid.UUID,
     application_status: ScholarshipApplicationStatus | None = Query(default=None, alias="status"),
+    deleted: bool = Query(default=False),
     current_user: User = Depends(_READ),
     db: AsyncSession = Depends(get_db),
 ) -> list[ScholarshipApplicationSummary]:
+    """The applicants. `deleted=true` lists the deleted ones instead (Org Admin)."""
+    if deleted and not await _sees_deleted(db, current_user):
+        raise ForbiddenError("You do not have permission to perform this action.")
     scholarship = await scholarship_service.get_scholarship(db, _org(current_user), scholarship_id)
     applications = await scholarship_service.list_applications(
-        db, scholarship, status=application_status
+        db, scholarship, status=application_status, deleted=deleted
     )
     return [ScholarshipApplicationSummary.model_validate(a) for a in applications]
 
@@ -226,7 +244,12 @@ async def get_application(
     db: AsyncSession = Depends(get_db),
 ) -> ScholarshipApplicationDetail:
     scholarship = await scholarship_service.get_scholarship(db, _org(current_user), scholarship_id)
-    application = await scholarship_service.get_application(db, scholarship, application_id)
+    application = await scholarship_service.get_application(
+        db,
+        scholarship,
+        application_id,
+        include_deleted=await _sees_deleted(db, current_user),
+    )
     return await _detail(db, application)
 
 
@@ -242,7 +265,13 @@ async def change_application_status(
     db: AsyncSession = Depends(get_db),
 ) -> ScholarshipApplicationDetail:
     scholarship = await scholarship_service.get_scholarship(db, _org(current_user), scholarship_id)
-    application = await scholarship_service.get_application(db, scholarship, application_id)
+    application = await scholarship_service.get_application(
+        db,
+        scholarship,
+        application_id,
+        include_deleted=await _sees_deleted(db, current_user),
+        for_update=True,
+    )
     application = await scholarship_service.change_application_status(
         db,
         actor=current_user,
@@ -252,6 +281,46 @@ async def change_application_status(
         note=payload.note,
     )
     return await _detail(db, application)
+
+
+@router.delete(
+    "/{scholarship_id}/applications/{application_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_application(
+    scholarship_id: uuid.UUID,
+    application_id: uuid.UUID,
+    current_user: User = Depends(_MANAGE),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Takes the application out of the applicant list; 404 if it already is."""
+    scholarship = await scholarship_service.get_scholarship(db, _org(current_user), scholarship_id)
+    application = await scholarship_service.get_application(
+        db, scholarship, application_id, for_update=True
+    )
+    await scholarship_application_deletion_service.delete_application(
+        db, actor=current_user, scholarship=scholarship, application=application
+    )
+
+
+@router.delete(
+    "/{scholarship_id}/applications/{application_id}/permanent",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def purge_application(
+    scholarship_id: uuid.UUID,
+    application_id: uuid.UUID,
+    current_user: User = Depends(_PURGE),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Permanent deletion, of a listed or an already deleted application; 409
+    `scholarship_application_delete_blocked` when it must be kept."""
+    scholarship = await scholarship_service.get_scholarship(db, _org(current_user), scholarship_id)
+    application = await scholarship_service.get_application(
+        db, scholarship, application_id, include_deleted=True, for_update=True
+    )
+    await scholarship_application_deletion_service.purge_application(
+        db, actor=current_user, scholarship=scholarship, application=application
+    )
 
 
 @router.get("/{scholarship_id}/applications/{application_id}/resume")
@@ -265,7 +334,12 @@ async def download_resume(
     Postgres (organization-scoped lookup) before storage is touched; the
     storage path is never returned to any client."""
     scholarship = await scholarship_service.get_scholarship(db, _org(current_user), scholarship_id)
-    application = await scholarship_service.get_application(db, scholarship, application_id)
+    application = await scholarship_service.get_application(
+        db,
+        scholarship,
+        application_id,
+        include_deleted=await _sees_deleted(db, current_user),
+    )
     try:
         storage = get_resume_storage_for_provider(application.resume_storage_provider)
         chunks = await storage.open_stream(application.resume_storage_path)

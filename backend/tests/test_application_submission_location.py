@@ -747,7 +747,7 @@ async def _assert_final_schema(db_connection: AsyncConnection) -> None:
 async def test_database_is_at_the_ip_location_schema(db_connection: AsyncConnection) -> None:
     assert (
         await db_connection.scalar(text("SELECT version_num FROM alembic_version"))
-        == "b5c6d7e8f9a0"
+        == "c6d7e8f9a0b1"
     )
     await _assert_final_schema(db_connection)
 

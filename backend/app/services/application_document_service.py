@@ -31,6 +31,7 @@ from app.integrations.storage import StorageError, get_resume_storage_for_provid
 from app.models.application import Application, ApplicationEducationStatus
 from app.models.application_draft import AcademicDocument, EducationVerificationRun
 from app.services.education import catalog, document_check
+from app.services.education.marksheet_check import MARKSHEET_IDENTIFIED
 
 logger = get_logger(__name__)
 
@@ -51,6 +52,9 @@ class DocumentVerification(StrEnum):
     #: confidently, or the check failed — a recruiter must review it.
     MANUAL_VERIFICATION_REQUIRED = "MANUAL_VERIFICATION_REQUIRED"
     NOT_UPLOADED = "NOT_UPLOADED"
+    #: An internship's marksheet: the AI recognized the kind of document and
+    #: nothing more — its contents are for HR to verify.
+    MARKSHEET_IDENTIFIED = "MARKSHEET_IDENTIFIED"
 
 
 def academic_verification(
@@ -66,6 +70,8 @@ def academic_verification(
         return DocumentVerification.NOT_UPLOADED, None
     if education_status == ApplicationEducationStatus.VERIFIED:
         return DocumentVerification.AI_VERIFIED, None
+    if latest_run is not None and latest_run.reason_code == MARKSHEET_IDENTIFIED:
+        return DocumentVerification.MARKSHEET_IDENTIFIED, None
     return DocumentVerification.MANUAL_VERIFICATION_REQUIRED, document_check.manual_review_reason(
         latest_run.outcome if latest_run else None,
         latest_run.reason_code if latest_run else None,
@@ -138,12 +144,12 @@ class OpenedDocument:
 async def _academic_document(
     db: AsyncSession, application: Application
 ) -> tuple[_StoredDocument | None, str | None]:
+    """The stored document and its qualification key."""
     document = await db.scalar(
         select(AcademicDocument).where(AcademicDocument.application_id == application.id)
     )
     if document is None:
         return None, None
-    option = catalog.get_option(document.qualification_key)
     stored = _StoredDocument(
         storage_provider=document.storage_provider,
         storage_path=document.storage_path,
@@ -152,7 +158,7 @@ async def _academic_document(
         size_bytes=document.size_bytes,
         uploaded_at=document.created_at,
     )
-    return stored, option.label if option else document.qualification_key
+    return stored, document.qualification_key
 
 
 def _tenth_marks_card(application: Application) -> _StoredDocument | None:
@@ -191,7 +197,7 @@ async def list_documents(db: AsyncSession, application: Application) -> list[Edu
     """The academic document (always listed for an application that went
     through the Education step, uploaded or not) and the 10th marks card
     (always listed; optional)."""
-    academic, qualification = await _academic_document(db, application)
+    academic, qualification_key = await _academic_document(db, application)
     marks_card = _tenth_marks_card(application)
     documents: list[EducationDocument] = []
     if academic is not None or application.education_verification_status is not None:
@@ -200,14 +206,20 @@ async def list_documents(db: AsyncSession, application: Application) -> list[Edu
             education_status=application.education_verification_status,
             latest_run=await latest_check(db, application.id) if academic is not None else None,
         )
-        described = _describe(
-            EducationDocumentKind.ACADEMIC_DOCUMENT,
-            "Academic document",
-            (
+        if qualification_key == catalog.HIGHEST_RELEVANT_KEY:
+            label, description = "Marksheet", "Marksheet for the highest relevant qualification"
+        else:
+            qualification = catalog.qualification_label(qualification_key)
+            label = "Academic document"
+            description = (
                 f"Marks card or certificate for {qualification}"
                 if qualification
                 else "Marks card or certificate for the highest qualification"
-            ),
+            )
+        described = _describe(
+            EducationDocumentKind.ACADEMIC_DOCUMENT,
+            label,
+            description,
             required=True,
             stored=academic,
             available=await _is_available(academic) if academic else False,

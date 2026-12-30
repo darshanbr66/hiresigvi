@@ -138,7 +138,8 @@ ZODIAC_PUBLIC_KNOWLEDGE: tuple[KnowledgeEntry, ...] = (
             "full-time is possible - but only when the team has published that for the "
             "listing. Nothing about duration, stipend or conversion is promised in general. "
             "Applying for an internship takes one short page: full name, email (confirmed with "
-            "a one-time code), mobile number and a PDF resume."
+            "a one-time code), mobile number, a PDF resume and the marksheet of your highest "
+            "relevant qualification."
         ),
         keywords=_kw("internship internships intern interns stipend student students summer"),
         url=INTERNSHIPS_PATH,
@@ -246,7 +247,9 @@ ZODIAC_PUBLIC_KNOWLEDGE: tuple[KnowledgeEntry, ...] = (
         title="What the application form asks for",
         content=(
             "For an internship: only full name, email (confirmed with a one-time code), mobile "
-            "number and a PDF resume. For a job, required: full name; email (confirmed with a one-time code); phone; date and "
+            "number, a PDF resume and the marksheet of your highest relevant qualification "
+            "(PDF, PNG or JPG, up to 5 MB). For a job, required: full name; email "
+            "(confirmed with a one-time code); phone; date and "
             "place of birth; languages known; whether you are a Fresher or Experienced; "
             "current and preferred location; qualification; and a resume (PDF, DOC or DOCX, "
             "up to 10 MB). Experienced applicants also give years of experience, current "
@@ -257,7 +260,7 @@ ZODIAC_PUBLIC_KNOWLEDGE: tuple[KnowledgeEntry, ...] = (
         ),
         keywords=_kw(
             "information fields form upload pdf docx size documents required "
-            "mandatory notice period linkedin github qualification marks details"
+            "mandatory notice period linkedin github qualification marks marksheet details"
         ),
         url=CAREERS_PATH,
     ),

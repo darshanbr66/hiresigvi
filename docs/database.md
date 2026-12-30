@@ -310,13 +310,16 @@ table tenant-owned with the standard RLS policy):
   NULL, application_id NULL, qualification_key, storage_provider,
   storage_path, original_filename, content_type, size_bytes, sha256` —
   metadata of the uploaded marks card/certificate (bytes in the storage
-  abstraction). Linked to the candidate and application at submission.
+  abstraction). Linked to the candidate and application at submission. An
+  internship's marksheet is stored here too, with no draft and
+  `qualification_key = 'HIGHEST_RELEVANT'` (the applicant doesn't name one).
 - **education_verification_runs** `id, organization_id, draft_id NULL,
   application_id NULL, academic_document_id NULL, qualification_key,
   specialization_category NULL, specialization NULL (`1e2f3a4b5c6d`), outcome
   (MATCH/MISMATCH/UNCLEAR/FAILED), reason_code, confidence NULL,
   candidate_message, analysis JSONB NULL, provider, model, error_message,
   qualification_source_hash` — every AI consistency check, kept as history.
+  For an internship's marksheet: its document-type check only.
 - **job_qualification_profiles** `id, organization_id, job_id UNIQUE,
   source_hash, status (READY/UNAVAILABLE), requirements JSONB NULL,
   provider, model, error_message, analyzed_at` — a cache of the job's

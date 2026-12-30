@@ -69,13 +69,15 @@ def validate_marks_card(*, filename: str, content: bytes) -> MarksCardUpload:
     )
 
 
-def validate_academic_document(*, filename: str, content: bytes) -> MarksCardUpload:
+def validate_academic_document(
+    *, filename: str, content: bytes, label: str = "academic document"
+) -> MarksCardUpload:
     """The apply flow's mandatory academic document (marks card or
     certificate) — the same formats and signature checks as the marks card."""
     return validate_document(
         filename=filename,
         content=content,
-        label="academic document",
+        label=label,
         max_mb=get_settings().max_academic_document_size_mb,
     )
 

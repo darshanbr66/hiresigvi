@@ -66,7 +66,9 @@ class ApplicationSource(StrEnum):
 
 class ApplicationEducationStatus(StrEnum):
     """The academic-document check a self-service application was submitted
-    with (app/services/application_draft_service.py). NULL = none was made:
+    with (app/services/application_draft_service.py). NULL = none was made
+    (an internship's marksheet only has its document type identified, on its
+    EducationVerificationRun):
     HR-created/imported/matched applications, programs, and every
     application from before the check existed."""
 

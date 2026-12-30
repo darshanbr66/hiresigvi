@@ -619,10 +619,11 @@ hardcoded.
 A job of type `INTERNSHIP` doesn't use the step-by-step flow above. Its page
 shows one short form
 (`frontend/src/features/careers/internships/InternshipApplicationForm.tsx`):
-full name, email with the one-time code, mobile number and a PDF resume,
-sent in one request to `POST .../jobs/{job_id}/internship-application`
+full name, email with the one-time code, mobile number, a PDF resume and
+the marksheet of the applicant's highest relevant qualification (PDF, PNG or
+JPG), all required and sent in one request to `POST .../jobs/{job_id}/internship-application`
 (`app/services/internship_application_service.py`). There is no draft, and
-no background or education is asked for. The endpoint refuses (404) any job
+no background or education details are asked for. The endpoint refuses (404) any job
 that isn't an internship, so it can't be used to skip another role's
 questions.
 
@@ -631,7 +632,38 @@ Everything after that is the shared submission
 verification, identity, one-application-per-job and reapply rules, resume
 checks and storage, AI screening, confirmation email and recruiter
 pipeline. A returning candidate's name and mobile number are updated; the
-rest of their profile is kept. A new profile has no date/place of birth or
+rest of their profile is kept.
+
+**One page, revealed in parts.** The form starts with the contact details
+and the one-time code; the marksheet appears once the email is verified, the
+resume once the marksheet is accepted, and the submit button once both files
+are valid. Changing the verified email hides what follows until the new one is
+verified; details and files are kept. This is presentation only: the
+submission enforces everything again.
+
+**Marksheet check.** When the file is chosen
+(`POST .../internship-application/marksheet-check`, needing the verified email)
+and again at submission, the AI identifies the *type* of document only
+(`app/services/education/marksheet_check.py`); marks, qualification and
+eligibility are never judged:
+
+| AI's answer | Applicant | Recruiter sees |
+|---|---|---|
+| Marksheet | Accepted | "Identified as a marksheet" |
+| Aadhaar, PAN, other ID, resume or unrelated, confidence ≥ 0.85 | Asked for a marksheet instead (`marksheet_unrelated_document`); their verification stays valid | — |
+| Unrelated with less confidence, a certificate, or uncertain | Accepted | "Manual verification required", with the reason |
+| AI unavailable, failing or slower than 40 s | Accepted, told nothing about it | "Manual verification required", with the reason |
+
+An accepted file's result is remembered by its content for two hours in the
+server process, so submitting the same file gets the same answer without
+another AI call; if it is gone, the file is checked again. The check stores
+nothing: at submission the file is stored as the application's `academic_documents` row and the
+result as an `education_verification_runs` row, so the Education documents
+card (View / Download), tenant isolation, deletion and storage diagnostics
+are the existing ones. `applications.education_verification_status` stays
+NULL: no qualification was checked.
+
+A new profile has no date/place of birth or
 languages, so its `email_verified_at` column stays NULL (`docs/database.md`);
 recruiters still see the email as verified, from the recorded verification. A campus drive link keeps the full flow, whatever
 its job's type.

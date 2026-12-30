@@ -68,6 +68,23 @@ async function verifyEmail() {
 const attachResume = (file = pdf()) =>
   fireEvent.change(screen.getByLabelText(/^Resume/), { target: { files: [file] } });
 
+const attachMarksheet = (file = new File(["%PDF-1.4"], "marks.pdf", { type: "application/pdf" })) =>
+  fireEvent.change(screen.getByLabelText(/qualification marksheet/), { target: { files: [file] } });
+
+async function attachDocuments() {
+  attachMarksheet();
+  await screen.findByText(/Marksheet accepted/);
+  attachResume();
+}
+
+const labels = () =>
+  [...(document.querySelector("form") as HTMLFormElement).querySelectorAll("label")].map((l) =>
+    l.textContent?.replace(" *", ""),
+  );
+const submitButton = () => screen.queryByRole("button", { name: "Submit application" });
+const CONTACT = ["Full name", "Email address", "Mobile number"];
+const MARKSHEET = "Highest relevant qualification marksheet";
+const check = () => vi.mocked(careersApi.checkInternshipMarksheet);
 const requestCode = () => vi.mocked(careersApi.requestEmailCode);
 const apply = () => vi.mocked(careersApi.applyForInternship);
 
@@ -82,6 +99,7 @@ beforeEach(() => {
     verification_token: "tok",
     expires_at: "2026-12-29T01:00:00Z",
   });
+  vi.spyOn(careersApi, "checkInternshipMarksheet").mockResolvedValue({ accepted: true });
   vi.spyOn(careersApi, "applyForInternship").mockResolvedValue(RESULT);
 });
 
@@ -90,18 +108,41 @@ afterEach(() => {
 });
 
 describe("InternshipApplicationForm", () => {
-  it("asks only for contact details, the email code and a resume, on one page", async () => {
+  it("reveals each part once the one before it is done, on one page", async () => {
     await renderPage();
-
     expect(screen.getByRole("heading", { name: "Apply for this internship" })).toBeInTheDocument();
-    const form = screen.getByRole("button", { name: "Submit application" }).closest("form") as HTMLFormElement;
-    expect([...form.querySelectorAll("label")].map((l) => l.textContent?.replace(" *", ""))).toEqual([
-      "Full name",
-      "Email address",
-      "Mobile number",
-      "Resume",
-    ]);
-    expect(screen.queryByText(/Step 1/)).toBeNull();
+    expect(labels()).toEqual(CONTACT);
+    expect(screen.getByRole("button", { name: "Send verification code" })).toBeInTheDocument();
+    expect(submitButton()).toBeNull();
+
+    fillContact();
+    await verifyEmail();
+    expect(labels()).toEqual([...CONTACT, MARKSHEET]);
+    expect(screen.getByLabelText(/qualification marksheet/)).toBeRequired();
+    expect(document.querySelector("form")).toHaveTextContent(
+      "Upload the marksheet for your highest qualification relevant to this internship. PDF, PNG or JPG, up to 5 MB.",
+    );
+    expect(submitButton()).toBeNull();
+
+    // The resume waits for the server to accept the marksheet.
+    let accept: (value: { accepted: boolean }) => void = () => {};
+    check().mockReturnValueOnce(new Promise((resolve) => (accept = resolve)));
+    attachMarksheet();
+    expect(await screen.findByText(/checking your marksheet/)).toBeInTheDocument();
+    expect(labels()).toEqual([...CONTACT, MARKSHEET]);
+    accept({ accepted: true });
+    await screen.findByText(/Marksheet accepted/);
+    expect(labels()).toEqual([...CONTACT, MARKSHEET, "Resume"]);
+    expect(screen.getByLabelText(/^Resume/)).toBeRequired();
+    expect(screen.getByText("PDF only, up to 10 MB.")).toBeInTheDocument();
+    expect(submitButton()).toBeNull();
+
+    attachResume();
+    expect(submitButton()).toBeEnabled();
+    expect(screen.getByLabelText(/Full name/)).toHaveValue("Asha Rao");
+    const [slug, jobId, auth, file] = check().mock.calls[0];
+    expect([slug, jobId, file.name]).toEqual(["acme", "job-1", "marks.pdf"]);
+    expect(auth).toEqual({ email: "asha@example.com", email_verification_token: "tok" });
   });
 
   it("leaves other roles on the step-by-step form", async () => {
@@ -117,14 +158,14 @@ describe("InternshipApplicationForm", () => {
     fillContact();
     await verifyEmail();
     expect(requestCode()).toHaveBeenCalledWith("acme", "asha@example.com", "job-1");
-    attachResume();
+    await attachDocuments();
     click("Submit application");
     fireEvent.submit(screen.getByLabelText(/Full name/).closest("form") as HTMLFormElement);
 
     expect(await screen.findByRole("heading", { name: "Application Submitted" })).toBeInTheDocument();
     expect(apply()).toHaveBeenCalledTimes(1);
-    const [slug, jobId, applicant, resume] = apply().mock.calls[0];
-    expect([slug, jobId, resume.name]).toEqual(["acme", "job-1", "asha.pdf"]);
+    const [slug, jobId, applicant, files] = apply().mock.calls[0];
+    expect([slug, jobId, files.resume.name, files.marksheet.name]).toEqual(["acme", "job-1", "asha.pdf", "marks.pdf"]);
     expect(applicant).toEqual({
       full_name: "Asha Rao",
       email: "asha@example.com",
@@ -137,26 +178,53 @@ describe("InternshipApplicationForm", () => {
     );
   });
 
-  it("won't submit until every detail, the verification and the resume are there", async () => {
+  it("won't submit while anything is missing", async () => {
     await renderPage();
-    click("Submit application");
-    expect(await screen.findByText("Please fix 4 problems before continuing")).toBeInTheDocument();
-
+    const form = document.querySelector("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    expect(await screen.findByText("Please fix 3 problems before continuing")).toBeInTheDocument();
     fillContact();
-    attachResume();
-    click("Submit application");
+    fireEvent.submit(form);
     expect(await screen.findByText("Verify your email address before submitting.")).toBeInTheDocument();
+    await verifyEmail();
+    fireEvent.submit(form);
+    await attachDocuments();
+    fill("Full name", "");
+    click("Submit application");
+    await waitFor(() => expect(screen.getByLabelText(/Full name/)).toHaveAttribute("aria-invalid", "true"));
     expect(apply()).not.toHaveBeenCalled();
   });
 
-  it("asks for a new code when the verified email is changed", async () => {
+  it("hides the documents when the verified email changes, and keeps them for the next verification", async () => {
     await renderPage();
     fillContact();
     await verifyEmail();
+    await attachDocuments();
     fill("Email address", "other@example.com");
 
     expect(screen.queryByText(/Email verified/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Send verification code" })).toBeInTheDocument();
+    expect(labels()).toEqual(CONTACT);
+    expect(submitButton()).toBeNull();
+    fireEvent.submit(document.querySelector("form") as HTMLFormElement);
+    expect(apply()).not.toHaveBeenCalled();
+
+    vi.mocked(careersApi.verifyEmailCode).mockResolvedValue({
+      verification_token: "tok-2",
+      expires_at: "2026-12-29T01:00:00Z",
+    });
+    click("Send verification code");
+    fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "654321" } });
+    click("Verify email");
+    await screen.findByText(/Email verified: other@example.com/);
+    expect(screen.getByText("marks.pdf")).toBeInTheDocument();
+    expect(screen.getByText("asha.pdf")).toBeInTheDocument();
+    click("Submit application");
+    await screen.findByRole("heading", { name: "Application Submitted" });
+    expect(apply().mock.calls[0][2]).toMatchObject({
+      email: "other@example.com",
+      email_verification_token: "tok-2",
+      full_name: "Asha Rao",
+    });
   });
 
   it("shows a wrong code under the code field, and Enter there never submits the application", async () => {
@@ -199,7 +267,7 @@ describe("InternshipApplicationForm", () => {
     await renderPage();
     fillContact();
     await verifyEmail();
-    attachResume();
+    await attachDocuments();
     apply().mockRejectedValueOnce(
       new ApiError("This mobile number is already registered.", 409, "phone_already_registered"),
     );
@@ -213,13 +281,15 @@ describe("InternshipApplicationForm", () => {
     expect(await screen.findByRole("heading", { name: "You've already applied" })).toBeInTheDocument();
   });
 
-  it("refuses a file that isn't a PDF, and keeps the form when the upload fails", async () => {
+  it("refuses a resume that isn't a PDF, and keeps the form when the submission fails", async () => {
     await renderPage();
-    attachResume(new File(["x"], "resume.docx"));
-    expect(screen.getByText("Please upload your resume as a PDF file.")).toBeInTheDocument();
-
     fillContact();
     await verifyEmail();
+    attachMarksheet();
+    await screen.findByText(/Marksheet accepted/);
+    attachResume(new File(["x"], "resume.docx"));
+    expect(screen.getByText("Please upload your resume as a PDF file.")).toBeInTheDocument();
+    expect(submitButton()).toBeNull();
     attachResume();
     apply().mockRejectedValueOnce(new ApiError("The connection was lost.", 0, "network_error"));
     click("Submit application");
@@ -234,11 +304,71 @@ describe("InternshipApplicationForm", () => {
     await renderPage();
     fillContact();
     await verifyEmail();
-    attachResume();
+    await attachDocuments();
     apply().mockRejectedValueOnce(new ApiError("Expired.", 422, "email_not_verified"));
     click("Submit application");
 
     expect(await screen.findByText(/Your email verification has expired/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send verification code" })).toBeInTheDocument();
+  });
+
+  it("never shows a qualification from the JD in the form", async () => {
+    await renderPage({ ...INTERNSHIP, eligibility_criteria: "B.Tech in VLSI" });
+    fillContact();
+    await verifyEmail();
+    expect(document.querySelector("form")).not.toHaveTextContent(/Qualification for this internship|B\.Tech/);
+  });
+
+  it("keeps the resume hidden until an unrelated or invalid marksheet is replaced", async () => {
+    await renderPage();
+    fillContact();
+    await verifyEmail();
+    const message = "This file looks like an Aadhaar card, not a marksheet.";
+    check().mockRejectedValueOnce(new ApiError(message, 422, "marksheet_unrelated_document"));
+    attachMarksheet();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText("marks.pdf")).toBeNull();
+    expect(labels()).toEqual([...CONTACT, MARKSHEET]);
+
+    attachMarksheet(new File(["x"], "marks.docx"));
+    expect(screen.getByText("The marksheet must be a PDF, PNG or JPG file.")).toBeInTheDocument();
+    expect(check()).toHaveBeenCalledTimes(1);
+    await attachDocuments();
+    expect(submitButton()).toBeEnabled();
+
+    // Removing it hides what follows; the resume is still there afterwards.
+    click("Remove marks.pdf");
+    expect(labels()).toEqual([...CONTACT, MARKSHEET]);
+    expect(submitButton()).toBeNull();
+    attachMarksheet();
+    await screen.findByText(/Marksheet accepted/);
+    expect(screen.getByText("asha.pdf")).toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it("offers another try when the marksheet upload fails", async () => {
+    await renderPage();
+    fillContact();
+    await verifyEmail();
+    check().mockRejectedValueOnce(new ApiError("The connection was lost.", 0, "network_error"));
+    attachMarksheet();
+    expect(await screen.findByText("The connection was lost.")).toBeInTheDocument();
+    expect(screen.getByText("marks.pdf")).toBeInTheDocument();
+    expect(labels()).not.toContain("Resume");
+    click("Try the upload again");
+    expect(await screen.findByText(/Marksheet accepted/)).toBeInTheDocument();
+    expect(screen.queryByText("The connection was lost.")).toBeNull();
+  });
+
+  it("goes back to the marksheet when the submission refuses it", async () => {
+    await renderPage();
+    fillContact();
+    await verifyEmail();
+    await attachDocuments();
+    apply().mockRejectedValueOnce(new ApiError("Not a marksheet.", 422, "marksheet_unrelated_document"));
+    click("Submit application");
+    expect(await screen.findByText("Not a marksheet.")).toBeInTheDocument();
+    expect(labels()).toEqual([...CONTACT, MARKSHEET]);
+    expect(submitButton()).toBeNull();
   });
 });

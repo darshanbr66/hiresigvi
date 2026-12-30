@@ -174,12 +174,19 @@ BY_KEY: dict[str, QualificationOption] = {option.key: option for option in CATAL
 OFFERED_KEYS: tuple[str, ...] = ("ME_MTECH", "PHD")
 
 
+#: Not a qualification: stored for an internship's marksheet, where the
+#: applicant uploads their highest relevant qualification's without naming it.
+HIGHEST_RELEVANT_KEY = "HIGHEST_RELEVANT"
+
+
 def get_option(key: str | None) -> QualificationOption | None:
     return BY_KEY.get(key) if key else None
 
 
 def qualification_label(key: str | None) -> str | None:
     """The label for a stored key (the key itself if it was retired)."""
+    if key == HIGHEST_RELEVANT_KEY:
+        return "Highest relevant qualification"
     option = get_option(key)
     return option.label if option else key
 

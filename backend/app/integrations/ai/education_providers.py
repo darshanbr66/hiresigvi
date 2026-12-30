@@ -29,13 +29,17 @@ from app.integrations.ai.base import (
 )
 from app.integrations.ai.education import (
     DOCUMENT_SYSTEM_PROMPT,
+    DOCUMENT_TYPE_SYSTEM_PROMPT,
     JOB_SYSTEM_PROMPT,
     AcademicDocumentAnalysis,
+    DocumentTypeAnalysis,
     EducationAIProvider,
     JobQualificationAnalysis,
     VocabularyEntry,
+    document_type_user_prompt,
     document_user_prompt,
     gemini_document_schema,
+    gemini_document_type_schema,
     gemini_job_schema,
     job_user_prompt,
     parse_model,
@@ -113,6 +117,19 @@ class GeminiEducationProvider(EducationAIProvider):
         )
         return parse_model(AcademicDocumentAnalysis, data, "document")
 
+    async def identify_document_type(
+        self, *, content: bytes, content_type: str, extracted_text: str | None
+    ) -> DocumentTypeAnalysis:
+        data = await self._client.generate_structured(
+            system_prompt=DOCUMENT_TYPE_SYSTEM_PROMPT,
+            user_content=document_type_user_prompt(None),
+            response_schema=gemini_document_type_schema(),
+            max_output_tokens=1024,
+            thinking_budget=self._thinking_budget,
+            attachments=[InlineFile(mime_type=content_type, data=content)],
+        )
+        return parse_model(DocumentTypeAnalysis, data, "document type")
+
 
 class GroqEducationProvider(EducationAIProvider):
     name = "groq"
@@ -161,6 +178,21 @@ class GroqEducationProvider(EducationAIProvider):
             schema=to_json_schema(gemini_document_schema([v.key for v in vocabulary])),
         )
         return parse_model(AcademicDocumentAnalysis, data, "document")
+
+    async def identify_document_type(
+        self, *, content: bytes, content_type: str, extracted_text: str | None
+    ) -> DocumentTypeAnalysis:
+        if not extracted_text:
+            raise AIProviderUnavailableError(
+                "Groq can only read a document with a text layer; this one has none."
+            )
+        data = await self._complete(
+            system_prompt=DOCUMENT_TYPE_SYSTEM_PROMPT,
+            user_content=document_type_user_prompt(extracted_text),
+            schema_name="document_type",
+            schema=to_json_schema(gemini_document_type_schema()),
+        )
+        return parse_model(DocumentTypeAnalysis, data, "document type")
 
     async def _complete(
         self, *, system_prompt: str, user_content: str, schema_name: str, schema: dict[str, Any]
@@ -266,6 +298,16 @@ class FallbackEducationAIProvider(EducationAIProvider):
             "academic document",
         )
 
+    async def identify_document_type(
+        self, *, content: bytes, content_type: str, extracted_text: str | None
+    ) -> DocumentTypeAnalysis:
+        return await self._first_success(
+            lambda p: p.identify_document_type(
+                content=content, content_type=content_type, extracted_text=extracted_text
+            ),
+            "document type",
+        )
+
 
 class UnconfiguredEducationAIProvider(EducationAIProvider):
     name = "none"
@@ -286,4 +328,9 @@ class UnconfiguredEducationAIProvider(EducationAIProvider):
         selected_branch: str | None,
         vocabulary: Sequence[VocabularyEntry],
     ) -> AcademicDocumentAnalysis:
+        raise AIProviderNotConfiguredError("No education AI provider is configured.")
+
+    async def identify_document_type(
+        self, *, content: bytes, content_type: str, extracted_text: str | None
+    ) -> DocumentTypeAnalysis:
         raise AIProviderNotConfiguredError("No education AI provider is configured.")

@@ -89,6 +89,14 @@ class PublicApplicationResult(BaseModel):
     submitted_at: datetime
 
 
+class MarksheetAccepted(BaseModel):
+    """The internship form's marksheet can be used. Says nothing about the
+    check itself: an uncertain or failed one is accepted too, and only HR is
+    told."""
+
+    accepted: bool = True
+
+
 class EmailVerificationRequest(BaseModel):
     email: EmailStr
     #: The careers-site job being applied for, so a candidate who already

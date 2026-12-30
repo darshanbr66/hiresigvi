@@ -73,6 +73,18 @@ describe("EducationDocumentsCard", () => {
     expect(within(row("10th marks card")).queryByText("AI verified")).not.toBeInTheDocument();
   });
 
+  it("asks HR to verify a marksheet whose type alone was identified", async () => {
+    vi.spyOn(api, "listEducationDocuments").mockResolvedValue({
+      documents: [doc({ label: "Marksheet", verification: "MARKSHEET_IDENTIFIED" })],
+    });
+    renderCard();
+    const marksheet = (await screen.findByText("Marksheet")).closest("li") as HTMLElement;
+    expect(within(marksheet).getByText("Identified as a marksheet")).toBeInTheDocument();
+    expect(within(marksheet).getByText(/Please verify its contents/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View marksheet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download marksheet" })).toBeInTheDocument();
+  });
+
   it("flags a document needing manual verification, with the reason and secure download", async () => {
     vi.spyOn(api, "listEducationDocuments").mockResolvedValue({
       documents: [

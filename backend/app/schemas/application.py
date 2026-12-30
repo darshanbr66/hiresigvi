@@ -127,7 +127,8 @@ class EducationDocumentEntry(BaseModel):
     size_bytes: int | None = None
     uploaded_at: datetime | None = None
     #: Academic document only: `AI_VERIFIED` | `MANUAL_VERIFICATION_REQUIRED`
-    #: | `NOT_UPLOADED` (None for the 10th marks card, never checked).
+    #: | `MARKSHEET_IDENTIFIED` (internships) | `NOT_UPLOADED` (None for the
+    #: 10th marks card, never checked).
     verification: str | None = None
     #: Why manual verification is required, in plain language (None
     #: otherwise). Never an internal error detail.

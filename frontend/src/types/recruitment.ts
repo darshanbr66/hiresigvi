@@ -367,7 +367,12 @@ export interface EducationDocument {
 }
 
 /** Where the academic document's verification stands. */
-export type DocumentVerification = "AI_VERIFIED" | "MANUAL_VERIFICATION_REQUIRED" | "NOT_UPLOADED";
+export type DocumentVerification =
+  | "AI_VERIFIED"
+  | "MANUAL_VERIFICATION_REQUIRED"
+  | "NOT_UPLOADED"
+  /** An internship's marksheet: only its document type was recognized. */
+  | "MARKSHEET_IDENTIFIED";
 
 export interface EducationDocumentsResponse {
   documents: EducationDocument[];

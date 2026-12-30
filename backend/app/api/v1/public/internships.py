@@ -24,13 +24,57 @@ from app.core.exceptions import AppError
 from app.db.session import get_db
 from app.integrations.storage import ResumeStorage, get_resume_storage
 from app.schemas.candidate import InternshipApplicantProfile
-from app.schemas.public import PublicApplicationResult
+from app.schemas.public import MarksheetAccepted, PublicApplicationResult
 from app.services import internship_application_service
 from app.services.submission_context_service import SubmissionContext
 
 router = APIRouter(
     prefix="/organizations/{slug}/jobs/{job_id}", tags=["public-internship-applications"]
 )
+
+
+async def _read_upload(upload: UploadFile, *, max_mb: int, what: str, code: str) -> bytes:
+    """At most one byte past the limit is read: an oversized upload is
+    rejected without being held in memory in full."""
+    content = await upload.read(max_mb * 1024 * 1024 + 1)
+    if len(content) > max_mb * 1024 * 1024:
+        raise AppError(f"{what} must be smaller than {max_mb}MB.", code=code)
+    return content
+
+
+async def _read_marksheet(marksheet: UploadFile) -> bytes:
+    return await _read_upload(
+        marksheet,
+        max_mb=get_settings().max_academic_document_size_mb,
+        what="The marksheet",
+        code="marksheet_file_too_large",
+    )
+
+
+@router.post("/internship-application/marksheet-check", response_model=MarksheetAccepted)
+async def check_marksheet(
+    slug: str,
+    job_id: uuid.UUID,
+    request: Request,
+    email: EmailStr = Form(...),
+    email_verification_token: str = Form(..., min_length=1, max_length=200),
+    marksheet: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    limiters: CandidateIntakeRateLimiters = Depends(get_candidate_intake_rate_limiters),
+) -> MarksheetAccepted:
+    enforce(limiters.document_check, request)
+    marksheet_bytes = await _read_marksheet(marksheet)
+    organization = await resolve_organization(db, slug)
+    await internship_application_service.check_marksheet(
+        db,
+        organization=organization,
+        job_id=job_id,
+        email=str(email),
+        verification_token=email_verification_token,
+        marksheet_filename=marksheet.filename or "",
+        marksheet_bytes=marksheet_bytes,
+    )
+    return MarksheetAccepted()
 
 
 @router.post(
@@ -45,6 +89,7 @@ async def apply_for_internship(
     email_verification_token: str = Form(..., min_length=1, max_length=200),
     phone: str = Form(..., min_length=1, max_length=32),
     resume: UploadFile = File(...),
+    marksheet: UploadFile = File(...),
     context: SubmissionContext = Depends(submission_context),
     db: AsyncSession = Depends(get_db),
     storage: ResumeStorage = Depends(get_resume_storage),
@@ -63,12 +108,10 @@ async def apply_for_internship(
                 )
             ]
         ) from exc
-    # At most one byte past the limit is read: an oversized upload is
-    # rejected without being held in memory in full.
-    max_mb = get_settings().max_resume_size_mb
-    resume_bytes = await resume.read(max_mb * 1024 * 1024 + 1)
-    if len(resume_bytes) > max_mb * 1024 * 1024:
-        raise AppError(f"Resume must be smaller than {max_mb}MB.", code="file_too_large")
+    resume_bytes = await _read_upload(
+        resume, max_mb=get_settings().max_resume_size_mb, what="Resume", code="file_too_large"
+    )
+    marksheet_bytes = await _read_marksheet(marksheet)
 
     organization = await resolve_organization(db, slug)
     result = await internship_application_service.submit(
@@ -81,6 +124,8 @@ async def apply_for_internship(
         profile=profile,
         resume_filename=resume.filename or "resume.pdf",
         resume_bytes=resume_bytes,
+        marksheet_filename=marksheet.filename or "",
+        marksheet_bytes=marksheet_bytes,
         submission_context=context,
     )
     application = result.application

@@ -76,7 +76,7 @@ export const INTERNSHIP_COPY = {
     {
       id: "apply",
       title: "Complete your application",
-      text: "Add your name and mobile number, upload your resume and submit — all on one page.",
+      text: "Add your name and mobile number, upload your resume and marksheet, and submit — all on one page.",
     },
   ],
 } as const;

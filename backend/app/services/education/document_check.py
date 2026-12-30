@@ -223,6 +223,10 @@ _UNCLEAR_REASONS = {
     "illegible": "the document could not be read clearly",
     "low_confidence": "the document's qualification could not be identified with confidence",
     "name_mismatch": "the name on the document may differ from the candidate's name",
+    # Internship marksheets (marksheet_check.py).
+    "possibly_unrelated": "the file may not be a marksheet",
+    "certificate_not_marksheet": "the file looks like a certificate rather than a marksheet",
+    "document_type_uncertain": "it may or may not be a marksheet",
 }
 
 

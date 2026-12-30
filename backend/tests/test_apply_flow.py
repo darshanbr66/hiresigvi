@@ -26,6 +26,7 @@ from app.integrations.ai import (
 )
 from app.integrations.ai.education import (
     AcademicDocumentAnalysis,
+    DocumentTypeAnalysis,
     EducationAIProvider,
     JobQualificationAnalysis,
     VocabularyEntry,
@@ -156,6 +157,12 @@ class FakeEducationAI(EducationAIProvider):
         if isinstance(result, Exception):
             raise result
         return result
+
+
+    async def identify_document_type(
+        self, *, content: bytes, content_type: str, extracted_text: str | None
+    ) -> DocumentTypeAnalysis:
+        raise AssertionError("Only the internship form identifies a document's type.")
 
 
 @pytest.fixture

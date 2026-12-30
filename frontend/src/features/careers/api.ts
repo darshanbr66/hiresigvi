@@ -236,14 +236,27 @@ export async function applyToProgram(
 
 // --- Internships: one page, one request ---
 
-/** The internship application: contact details, the verified email's token
- * and the resume. Nothing else is asked or sent (apart from the browser
+/** Whether the internship form can use this marksheet; refused with a
+ * `marksheet_*` error otherwise. The submission checks it again. */
+export function checkInternshipMarksheet(slug: string, jobId: string, auth: DraftAuth, marksheet: File) {
+  const formData = new FormData();
+  formData.append("email", auth.email);
+  formData.append("email_verification_token", auth.email_verification_token);
+  formData.append("marksheet", marksheet);
+  return apiClient.postForm<{ accepted: boolean }>(
+    `/api/v1/public/organizations/${slug}/jobs/${jobId}/internship-application/marksheet-check`,
+    formData,
+  );
+}
+
+/** The internship application: contact details, the verified email's token,
+ * the resume and the marksheet. Nothing else is asked or sent (apart from the browser
  * details every careers-site application records). */
 export function applyForInternship(
   slug: string,
   jobId: string,
   applicant: { full_name: string; phone: string } & DraftAuth,
-  resume: File,
+  files: { resume: File; marksheet: File },
   onProgress: (fraction: number) => void,
   systemInfo: ClientSystemInfo | null = null,
 ) {
@@ -252,7 +265,8 @@ export function applyForInternship(
   formData.append("email", applicant.email);
   formData.append("email_verification_token", applicant.email_verification_token);
   formData.append("phone", applicant.phone);
-  formData.append("resume", resume);
+  formData.append("resume", files.resume);
+  formData.append("marksheet", files.marksheet);
   appendSystemInfo(formData, systemInfo);
   return apiClient.postFormWithProgress<PublicApplicationResult>(
     `/api/v1/public/organizations/${slug}/jobs/${jobId}/internship-application`,

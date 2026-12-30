@@ -12,6 +12,7 @@ import { PendingPlaceholder } from "../../../shared/components/PendingPlaceholde
 const VERIFICATION: Record<DocumentVerification, { label: string; chip: string }> = {
   AI_VERIFIED: { label: "AI verified", chip: "chip-verified" },
   MANUAL_VERIFICATION_REQUIRED: { label: "Manual verification required", chip: "chip-pending" },
+  MARKSHEET_IDENTIFIED: { label: "Identified as a marksheet", chip: "chip-verified" },
   NOT_UPLOADED: { label: "Not uploaded", chip: "chip-pending" },
 };
 
@@ -29,7 +30,8 @@ function availability(document: EducationDocument): { label: string; chip: strin
  * document from the Education step and the optional 10th marks card — with
  * View and Download. The academic document also shows its verification:
  * AI verified, manual verification required (with the reason) or not
- * uploaded. Files are fetched through the authorized recruiter
+ * uploaded; an internship's marksheet only has its document type
+ * identified. Files are fetched through the authorized recruiter
  * endpoint (same access as the resume); no storage URL is ever shown.
  */
 export function EducationDocumentsCard({
@@ -87,6 +89,9 @@ export function EducationDocumentsCard({
                     <p className="education-document-reason">
                       <strong>Reason for manual review:</strong> {document.verification_reason}
                     </p>
+                  )}
+                  {document.verification === "MARKSHEET_IDENTIFIED" && (
+                    <p className="muted">Only the document type was checked. Please verify its contents.</p>
                   )}
                   {document.filename && (
                     <p className="education-document-file">

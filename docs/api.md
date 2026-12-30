@@ -48,8 +48,10 @@ POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply/draft/education
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/apply             (multipart: email, email_verification_token, resume, tenth_marks_card?,
                                                                               client_info? — JSON of browser/device details, security.md § 6b;
                                                                               the approximate location comes from the client IP, server-side)
+POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/internship-application/marksheet-check  (multipart: email, email_verification_token,
+                                                                              marksheet) — 200 when usable, 422 for an unrelated document; stores nothing
 POST /api/v1/public/organizations/{org_slug}/jobs/{job_id}/internship-application  (multipart: full_name, email, email_verification_token, phone,
-                                                                              resume, client_info?) — internships only (404 for any other job);
+                                                                              resume, marksheet, client_info?) — internships only (404 for any other job);
                                                                               recruitment-workflow.md § 6a
 GET  /api/v1/public/organizations/{org_slug}/programs                       -- published recruitment programs
 GET  /api/v1/public/programs/{program_id}                                   -- approved disclosures, eligibility, terms

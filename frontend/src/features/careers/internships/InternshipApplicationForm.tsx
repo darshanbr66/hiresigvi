@@ -11,12 +11,21 @@ import { labelWithWait, useRetryAfter } from "../../../shared/hooks/useRetryAfte
 import { fieldAria } from "../../../shared/lib/fieldAria";
 import type { PublicApplicationResult } from "../../../types/careers";
 import { AlreadyRegistered, ApplicationOutcome, ReapplyRestricted } from "../ApplicationOutcome";
-import { applyForInternship, checkApplicantStatus, requestEmailCode, verifyEmailCode } from "../api";
+import {
+  applyForInternship,
+  checkApplicantStatus,
+  checkInternshipMarksheet,
+  requestEmailCode,
+  verifyEmailCode,
+} from "../api";
 import { FormField } from "../apply/formFields";
 import { PhoneInput } from "../apply/PhoneInput";
 import { collectSystemInfo } from "../apply/systemInfo";
 import {
+  DOCUMENT_ACCEPT,
+  MAX_MARKS_CARD_MB,
   MAX_RESUME_MB,
+  documentFileError,
   emailError,
   formatFileSize,
   fullNameError,
@@ -25,7 +34,7 @@ import {
   splitPhone,
 } from "../apply/validation";
 
-type Field = "full_name" | "email" | "phone" | "code" | "resume";
+type Field = "full_name" | "email" | "phone" | "code" | "resume" | "marksheet";
 
 /** In form order, with the labels the error summary uses. */
 const FIELD_LABELS: [Field, string][] = [
@@ -33,6 +42,7 @@ const FIELD_LABELS: [Field, string][] = [
   ["email", "Email address"],
   ["phone", "Mobile number"],
   ["code", "Email verification"],
+  ["marksheet", "Marksheet"],
   ["resume", "Resume"],
 ];
 
@@ -42,10 +52,64 @@ const SERVER_FIELDS: Readonly<Record<string, Field>> = {
   phone: "phone",
   code: "code",
   resume: "resume",
+  marksheet: "marksheet",
 };
 
 const RESUME_HINT = `PDF only, up to ${MAX_RESUME_MB} MB.`;
+const MARKSHEET_HINT = `Upload the marksheet for your highest qualification relevant to this internship. PDF, PNG or JPG, up to ${MAX_MARKS_CARD_MB} MB.`;
 const ALREADY_APPLIED_MESSAGE = "You have already applied.";
+
+function FileField({
+  id,
+  label,
+  hint,
+  accept,
+  file,
+  message,
+  disabled,
+  onSelect,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  accept: string;
+  file: File | null;
+  message: string | undefined;
+  disabled: boolean;
+  onSelect: (file: File | null) => void;
+}) {
+  return (
+    <FormField id={id} label={label} hint={hint} message={message}>
+      {file ? (
+        <div className="file-selected">
+          <Icon name="notes" size={14} />
+          <span className="file-selected-name" title={file.name}>
+            {file.name}
+          </span>
+          <span className="file-selected-size">{formatFileSize(file.size)}</span>
+          <button
+            type="button"
+            className="chip-remove"
+            onClick={() => onSelect(null)}
+            aria-label={`Remove ${file.name}`}
+            disabled={disabled}
+          >
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+      ) : (
+        <input
+          {...fieldAria(id, message, hint)}
+          type="file"
+          required
+          accept={accept}
+          disabled={disabled}
+          onChange={(e) => onSelect(e.target.files?.[0] ?? null)}
+        />
+      )}
+    </FormField>
+  );
+}
 
 /** "+91 098765 43210" -> "+919876543210": what the server is sent. */
 function normalizedPhone(value: string): string {
@@ -54,8 +118,10 @@ function normalizedPhone(value: string): string {
 }
 
 /**
- * Applying for an internship: contact details, the email's one-time code
- * and a resume, on one page and in one request. Internships don't use the
+ * Applying for an internship: contact details, the email's one-time code,
+ * a marksheet and a resume, on one page. Each part appears once the one
+ * before it is done (verified email, accepted marksheet, valid resume, then
+ * the submit button); what was entered is kept while a part is hidden. All and in one request. Internships don't use the
  * regular role's step-by-step JobApplicationForm; only its building blocks
  * (fields, checks, email verification, outcome screens) are shared. The
  * server checks everything again.
@@ -68,6 +134,10 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
   const [resendIn, setResendIn] = useState(0);
   const [verification, setVerification] = useState<{ email: string; token: string } | null>(null);
   const [resume, setResume] = useState<File | null>(null);
+  const [marksheet, setMarksheet] = useState<File | null>(null);
+  // The server accepted this file. About the file, not the email address, so
+  // it still holds after verifying another one.
+  const [marksheetAccepted, setMarksheetAccepted] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -85,11 +155,14 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
     phone: useId(),
     code: useId(),
     resume: useId(),
+    marksheet: useId(),
   };
 
   const normalizedEmail = values.email.trim().toLowerCase();
   // Editing the address after verifying it asks for a new code.
   const verified = verification !== null && verification.email === normalizedEmail;
+  const resumeVisible = verified && marksheet !== null && marksheetAccepted;
+  const readyToSubmit = resumeVisible && resume !== null;
   const codeSent = !verified && codeSentTo !== null && codeSentTo === normalizedEmail;
 
   useEffect(() => {
@@ -161,6 +234,14 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
           setResume(null);
           showErrors({ resume: err.message });
           return;
+        case "marksheet_unrelated_document":
+        case "marksheet_file_too_large":
+        case "marksheet_invalid_file_type":
+        case "marksheet_invalid_file":
+          setMarksheet(null);
+          setMarksheetAccepted(false);
+          showErrors({ marksheet: err.message });
+          return;
       }
     }
     retryWait.noteError(err);
@@ -224,8 +305,20 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
     onError: (err) => handleError(err, "We couldn't verify the code."),
   });
 
+  const check = useMutation({
+    mutationFn: (input: { token: string; file: File }) =>
+      checkInternshipMarksheet(
+        slug,
+        jobId,
+        { email: normalizedEmail, email_verification_token: input.token },
+        input.file,
+      ),
+    onSuccess: () => setMarksheetAccepted(true),
+    onError: (err) => handleError(err, "We couldn't upload your marksheet. Please try again."),
+  });
+
   const submit = useMutation({
-    mutationFn: async (input: { token: string; resume: File }) => {
+    mutationFn: async (input: { token: string; resume: File; marksheet: File }) => {
       setProgress(0);
       return applyForInternship(
         slug,
@@ -236,7 +329,7 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
           email: normalizedEmail,
           email_verification_token: input.token,
         },
-        input.resume,
+        { resume: input.resume, marksheet: input.marksheet },
         setProgress,
         await collectSystemInfo(),
       );
@@ -245,7 +338,7 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
     onError: (err) => handleError(err, "Unable to submit your application. Please try again."),
   });
 
-  const busy = sendCode.isPending || verify.isPending || submit.isPending;
+  const busy = sendCode.isPending || verify.isPending || check.isPending || submit.isPending;
 
   function handleSendCode() {
     if (busy) return;
@@ -275,6 +368,20 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
     setResume(file && !problem ? file : null);
   }
 
+  function selectMarksheet(file: File | null) {
+    const problem = file ? documentFileError(file, MAX_MARKS_CARD_MB, "marksheet") : null;
+    setErrors((current) => ({ ...current, marksheet: problem ?? undefined }));
+    setMarksheetAccepted(false);
+    setMarksheet(file && !problem ? file : null);
+    if (file && !problem) checkMarksheet(file);
+  }
+
+  function checkMarksheet(file: File) {
+    if (busy || retryWait.waiting || !verified) return;
+    setFormError(null);
+    check.mutate({ token: verification.token, file });
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (busy || retryWait.waiting) return;
@@ -287,13 +394,14 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
     if (emailProblem) next.email = emailProblem;
     if (phoneProblem) next.phone = phoneProblem;
     if (!emailProblem && !verified) next.code = "Verify your email address before submitting.";
-    if (!resume) next.resume = errors.resume ?? "Please attach your resume as a PDF.";
-    if (Object.keys(next).length > 0 || !resume || !verification) {
+    if (Object.keys(next).length > 0) {
       showErrors(next);
       return;
     }
+    // Pressing Enter can submit the form before its button is there.
+    if (!readyToSubmit || !verification) return;
     setErrors({});
-    submit.mutate({ token: verification.token, resume });
+    submit.mutate({ token: verification.token, resume, marksheet });
   }
 
   if (result || refusal) {
@@ -312,14 +420,16 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
 
   const issues: FormIssue[] = FIELD_LABELS.flatMap(([field, label]) => {
     const message = errors[field];
-    return message ? [{ fieldId: ids[field], label, message }] : [];
+    const hidden = (field === "marksheet" && !verified) || (field === "resume" && !resumeVisible);
+    return message && !hidden ? [{ fieldId: ids[field], label, message }] : [];
   });
 
   return (
     <section className="card apply-card" aria-labelledby="apply-title">
       <h2 id="apply-title">Apply for this internship</h2>
       <p className="muted apply-intro">
-        Fields marked <span className="required-mark">*</span> are required.
+        Fields marked <span className="required-mark">*</span> are required. The next part appears as you complete
+        each one.
       </p>
       <form className="apply-step-body" onSubmit={handleSubmit} noValidate>
         <FormErrorSummary ref={summaryRef} issues={issues} />
@@ -444,55 +554,78 @@ export function InternshipApplicationForm({ slug, jobId }: { slug: string; jobId
           </div>
         )}
 
-        <FormField id={ids.resume} label="Resume" hint={RESUME_HINT} message={errors.resume}>
-          {resume ? (
-            <div className="file-selected">
-              <Icon name="notes" size={14} />
-              <span className="file-selected-name" title={resume.name}>
-                {resume.name}
-              </span>
-              <span className="file-selected-size">{formatFileSize(resume.size)}</span>
-              <button
-                type="button"
-                className="chip-remove"
-                onClick={() => selectResume(null)}
-                aria-label={`Remove ${resume.name}`}
-                disabled={submit.isPending}
-              >
-                <Icon name="x" size={12} />
-              </button>
-            </div>
-          ) : (
-            <input
-              {...fieldAria(ids.resume, errors.resume, RESUME_HINT)}
-              type="file"
-              required
-              accept=".pdf,application/pdf"
-              onChange={(e) => selectResume(e.target.files?.[0] ?? null)}
+        {verified && (
+          <>
+            <FileField
+              id={ids.marksheet}
+              label="Highest relevant qualification marksheet"
+              hint={MARKSHEET_HINT}
+              accept={DOCUMENT_ACCEPT}
+              file={marksheet}
+              message={errors.marksheet}
+              disabled={busy}
+              onSelect={selectMarksheet}
             />
-          )}
-        </FormField>
+            {check.isPending ? (
+              <div className="apply-processing" role="status">
+                <span className="spinner" aria-hidden="true" />
+                <span>Uploading and checking your marksheet… This can take up to a minute.</span>
+              </div>
+            ) : marksheetAccepted ? (
+              <p className="verify-status verify-status-ok" role="status">
+                <Icon name="check" size={15} /> Marksheet accepted.{!resume && " Now add your resume."}
+              </p>
+            ) : (
+              marksheet && (
+                <div className="apply-actions apply-actions-start">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => checkMarksheet(marksheet)}
+                    disabled={busy || retryWait.waiting}
+                  >
+                    {labelWithWait("Try the upload again", retryWait.remaining)}
+                  </button>
+                </div>
+              )
+            )}
+          </>
+        )}
+        {resumeVisible && (
+          <FileField
+            id={ids.resume}
+            label="Resume"
+            hint={RESUME_HINT}
+            accept=".pdf,application/pdf"
+            file={resume}
+            message={errors.resume}
+            disabled={submit.isPending}
+            onSelect={selectResume}
+          />
+        )}
 
         {submit.isPending && (
           <div className="apply-processing" role="status" aria-live="polite">
             <span className="spinner" aria-hidden="true" />
             <span>
               {progress < 1
-                ? `Uploading your resume… ${Math.round(progress * 100)}%`
+                ? `Uploading your documents… ${Math.round(progress * 100)}%`
                 : "Submitting your application. This can take up to a minute — please keep this page open."}
             </span>
           </div>
         )}
         {shownFormError && <Alert>{shownFormError}</Alert>}
-        <div className="apply-actions apply-actions-end">
-          <button type="submit" className="btn btn-primary" disabled={busy || retryWait.waiting}>
-            {submit.isPending ? (
-              <Spinner label="Submitting…" />
-            ) : (
-              labelWithWait("Submit application", retryWait.remaining)
-            )}
-          </button>
-        </div>
+        {readyToSubmit && (
+          <div className="apply-actions apply-actions-end">
+            <button type="submit" className="btn btn-primary" disabled={busy || retryWait.waiting}>
+              {submit.isPending ? (
+                <Spinner label="Submitting…" />
+              ) : (
+                labelWithWait("Submit application", retryWait.remaining)
+              )}
+            </button>
+          </div>
+        )}
       </form>
     </section>
   );
